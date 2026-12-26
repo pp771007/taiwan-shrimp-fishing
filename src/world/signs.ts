@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RENEW_PRICE, TICKETS } from '../engine/balance.ts';
 import { canvasTexture, scatter } from './kit.ts';
+import { MARK, drawMark } from './mark.ts';
 
 export const FONT = { ui: '"Shrimp UI"', hand: '"Shrimp Hand"', sign: '"Shrimp Sign"', led: '"Shrimp LED"' };
 
@@ -41,7 +42,7 @@ export function signTexture(): THREE.CanvasTexture {
             g.fillStyle = glow;
             g.fillRect(48, 50 + i * 62, 1440, 60);
         }
-        drawShrimp(g, 205, 196, 1.28, '#ffe9b8', '#ff8a3c');
+        drawMark(g, 158, 228, 0.82, MARK);
         g.font = `900 214px ${FONT.sign}`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
@@ -52,46 +53,6 @@ export function signTexture(): THREE.CanvasTexture {
         g.fillStyle = '#fffdf0';
         g.fillText('台灣釣蝦場', 900, 204);
     });
-}
-
-/** 招牌與海報上那隻捲起來的蝦 */
-export function drawShrimp(g: G, x: number, y: number, k: number, light: string, dark: string): void {
-    g.save();
-    g.translate(x, y);
-    g.scale(k, k);
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    g.strokeStyle = light;
-    g.lineWidth = 5;
-    for (const [a, b] of [[-66, -112], [-20, -128]] as const) {
-        g.beginPath();
-        g.moveTo(48, -52);
-        g.quadraticCurveTo(70, b, a, b + 14);
-        g.stroke();
-    }
-    // 身體一節一節
-    for (let i = 0; i < 7; i++) {
-        const t = (i / 6) * Math.PI * 1.18 - 0.62;
-        const r = 62;
-        const w = 36 - i * 3.1;
-        g.fillStyle = i % 2 ? dark : light;
-        g.beginPath();
-        g.ellipse(Math.cos(t) * r * 0.86, Math.sin(t) * r, w, w * 0.8, t, 0, Math.PI * 2);
-        g.fill();
-    }
-    g.fillStyle = dark;
-    g.beginPath();
-    g.moveTo(-52, 14);
-    g.lineTo(-104, -6);
-    g.lineTo(-92, 26);
-    g.lineTo(-108, 52);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#2b0d08';
-    g.beginPath();
-    g.arc(52, -48, 7, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
 }
 
 /** 手寫價目表：麥克筆寫在黃色壁報紙上 */
@@ -162,7 +123,7 @@ export function poster(kind: 'grill' | 'rule' | 'contest'): THREE.CanvasTexture 
                 g.fill();
             }
             g.restore();
-            drawShrimp(g, 262, 300, 1.7, '#fff0c9', '#ff6a30');
+            drawMark(g, 196, 336, 1.12, { shell: '#ff6a30', pale: '#fff0c9', claw: '#ff9a4d', ink: '#6d0d04' });
             g.font = `900 120px ${FONT.sign}`;
             g.lineWidth = 18;
             g.strokeStyle = '#6d0d04';
@@ -200,7 +161,7 @@ export function poster(kind: 'grill' | 'rule' | 'contest'): THREE.CanvasTexture 
             g.fillStyle = '#fff';
             g.fillText('蝦王賽', 0, 0);
             g.restore();
-            drawShrimp(g, 262, 440, 1.35, '#fff', '#e8482c');
+            drawMark(g, 206, 476, 0.94, { ...MARK, ink: '#081d4a' });
             g.fillStyle = '#081d4a';
             g.font = `56px ${FONT.hand}`;
             g.fillText('榜首限定', 256, 642);
