@@ -39,4 +39,4 @@ three.js ＋ Vue ＋ TypeScript。沒有外部素材檔：模型、貼圖、圖�
 
 ## 授權
 
-Copyright (c) 2026 Peter. All rights reserved. 詳見 [LICENSE](LICENSE)；字型依 [SIL OFL 1.1](public/fonts/LICENSE.txt)。
+Copyright (c) 2026 Peter. All rights reserved. 可以玩、可以看程式怎麼寫；未經同意不可以修改、重新發布，或叫 AI 改作、重做、訓練。詳見 [LICENSE](LICENSE)；字型依 [SIL OFL 1.1](public/fonts/LICENSE.txt)。

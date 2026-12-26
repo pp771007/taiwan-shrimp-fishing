@@ -4,6 +4,9 @@ Copyright (c) 2026 Peter. All rights reserved.
 
 No part of this project — source code, images, 3D models, music or any other asset — may be copied, modified, distributed or used for any purpose without prior written permission.
 
+以上包含透過 AI 工具進行的複製、修改、改作、還原與重做，以及用於訓練或微調 AI 模型。
+This includes copying, modifying, adapting, reverse engineering or re-implementing it with AI tools, and training or fine-tuning AI models on it.
+
 例外 / Exceptions:
 本專案使用的第三方元件依其各自的授權：public/fonts/ 的四套字型子集依 SIL Open Font License 1.1，全文見 public/fonts/LICENSE.txt；npm 套件依各自的授權。
 Third-party components keep their own licenses: the four font subsets in public/fonts/ are under the SIL Open Font License 1.1, see public/fonts/LICENSE.txt; npm packages are under their own licenses.
