@@ -25,11 +25,10 @@ onUnmounted(() => onFrame.delete(roll));
 </script>
 
 <template>
-    <span :key="bump" class="chip coins" :class="{ bump }"><Icon name="coin" />{{ money(shown) }}</span>
+    <span :key="bump" class="led cash" :class="{ bump }"><Icon name="coin" />{{ money(shown) }}</span>
 </template>
 
 <style scoped>
-.coins { font-variant-numeric: tabular-nums; }
 .bump { animation: bump 0.4s; }
 @keyframes bump { 35% { transform: scale(1.14); } }
 </style>

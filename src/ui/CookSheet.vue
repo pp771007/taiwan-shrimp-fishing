@@ -19,7 +19,7 @@ const toggle = (i: number) => {
 </script>
 
 <template>
-    <Paper title="鹽烤蝦" icon="grill">
+    <Paper title="鹽烤蝦" icon="grill" look="steel">
         <template #end><span class="pen">{{ pick.length }} / {{ ROOM }}</span></template>
         <p class="why">吃飽手會穩，這張單的線比較不容易斷。</p>
         <div class="grid">
@@ -33,12 +33,13 @@ const toggle = (i: number) => {
 </template>
 
 <style scoped>
-.pen { font-size: 19px; }
-.why { margin-bottom: 10px; font-size: 16px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 9px; }
-.one { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 112px; padding: 6px 4px 8px; border: 2.5px solid #c9a674; border-radius: 14px; background: #fffaf0; font-size: 16px; line-height: 1.2; }
-.one img { width: 100%; height: 58px; object-fit: contain; }
-.one.on { border-color: #c8372c; background: #ffeeb0; box-shadow: 0 0 0 2px #c8372c; }
-.one:disabled { opacity: 0.45; }
-.one .icon { position: absolute; top: -7px; right: -6px; width: 30px; height: 30px; }
+.pen { font-size: 20px; }
+.why { margin-bottom: 12px; font-size: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 12px 9px; }
+.one { position: relative; display: flex; flex-direction: column; align-items: center; font-size: 18px; line-height: 1.2; }
+/* 小吃攤的美耐皿盤，選到的換紅盤 */
+.one img { width: 94px; height: 94px; margin-bottom: 3px; padding: 11px; border-radius: 50%; background: radial-gradient(circle, #f3fbf1 0 56%, #b9dfc3 57% 59%, #5fb98a 60% 66%, #3f9a6d 67%); box-shadow: 0 4px 6px rgb(0 0 0 / 0.38), inset 0 2px 3px rgb(255 255 255 / 0.55); object-fit: contain; }
+.one.on img { background: radial-gradient(circle, #fff4ec 0 56%, #f6b7a2 57% 59%, #e8483c 60% 66%, #c5281e 67%); }
+.one:disabled { opacity: 0.5; }
+.one .icon { position: absolute; top: -4px; right: 0; width: 36px; height: 36px; }
 </style>

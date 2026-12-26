@@ -39,12 +39,12 @@ const inMatch = computed(() => s.game.match !== null);
 </script>
 
 <template>
-    <Paper title="設定" icon="gear">
+    <Paper title="設定" icon="gear" look="switchbox">
         <template v-if="page === 'main'">
-            <label class="line"><Icon name="music" /><span class="name">音樂</span><input v-model.number="settings.music" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.music }" /></label>
-            <label class="line"><Icon name="sound" /><span class="name">音效</span><input v-model.number="settings.sound" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.sound }" @change="s.audio.play('nibble')" /></label>
-            <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow">震動</span><input v-model="settings.vibrate" type="checkbox" role="switch" /></label>
-            <label class="line"><Icon name="leaf" /><span class="grow">省電畫面</span><input v-model="settings.saver" type="checkbox" role="switch" /></label>
+            <label class="line"><Icon name="music" /><span class="label">音樂</span><input v-model.number="settings.music" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.music }" /></label>
+            <label class="line"><Icon name="sound" /><span class="label">音效</span><input v-model.number="settings.sound" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.sound }" @change="s.audio.play('nibble')" /></label>
+            <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow"><span class="label">震動</span></span><input v-model="settings.vibrate" type="checkbox" role="switch" /></label>
+            <label class="line"><Icon name="leaf" /><span class="grow"><span class="label">省電畫面</span></span><input v-model="settings.saver" type="checkbox" role="switch" /></label>
             <div v-if="!inMatch" class="saves">
                 <button class="btn small" @click="page = 'out'">帶走存檔</button>
                 <button class="btn small" @click="page = 'in'">放入存檔</button>
@@ -76,23 +76,27 @@ const inMatch = computed(() => s.game.match !== null);
 </template>
 
 <style scoped>
-.line { min-height: 56px; font-size: 19px; }
-.line .icon { width: 34px; height: 34px; }
-.name { min-width: 2.4em; white-space: nowrap; }
-input[type='range'] { flex: 1; min-width: 0; height: 44px; margin: 0; appearance: none; background: none; }
-input[type='range']::-webkit-slider-runnable-track { height: 14px; border: 2.5px solid #6b4327; border-radius: 8px; background: linear-gradient(90deg, #ffbf2b calc(var(--v) * 100%), #fffaf0 0); }
-input[type='range']::-moz-range-track { height: 10px; border: 2.5px solid #6b4327; border-radius: 8px; background: linear-gradient(90deg, #ffbf2b calc(var(--v) * 100%), #fffaf0 0); }
-input[type='range']::-webkit-slider-thumb { width: 30px; height: 30px; margin-top: -10px; appearance: none; border: 3px solid #5d0d08; border-radius: 50%; background: linear-gradient(#ff8468, #e8352a 60%); box-shadow: 0 2px 4px rgb(0 0 0 / 0.3); }
-input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 3px solid #5d0d08; border-radius: 50%; background: #e8352a; }
-input[role='switch'] { position: relative; width: 66px; height: 36px; margin: 0; appearance: none; border: 2.5px solid #6b4327; border-radius: 20px; background: #d8cdb9; transition: background 0.15s; }
-input[role='switch']::before { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 3px rgb(0 0 0 / 0.35); transition: transform 0.15s; }
-input[role='switch']:checked { background: #24a06f; }
-input[role='switch']:checked::before { transform: translateX(30px); }
+.line { min-height: 60px; border-bottom: 1px solid rgb(0 0 0 / 0.16); box-shadow: 0 1px rgb(255 255 255 / 0.45); }
+.line .icon { width: 36px; height: 36px; }
+/* 擴大機的推桿：旁邊印著刻度 */
+input[type='range'] { flex: 1; min-width: 0; height: 48px; margin: 0; appearance: none; background: repeating-linear-gradient(90deg, #5d5644 0 1.5px, transparent 1.5px calc((100% - 1.5px) / 10)) 50% 50% / calc(100% - 24px) 34px no-repeat; }
+input[type='range']::-webkit-slider-runnable-track { height: 12px; border: 2px solid #6f6955; border-radius: 6px; background: linear-gradient(90deg, #ff5a2c calc(var(--v) * 100%), #1c1a18 0); box-shadow: 0 1px rgb(255 255 255 / 0.6); }
+input[type='range']::-moz-range-track { height: 9px; border: 2px solid #6f6955; border-radius: 6px; background: linear-gradient(90deg, #ff5a2c calc(var(--v) * 100%), #1c1a18 0); }
+input[type='range']::-webkit-slider-thumb { width: 24px; height: 40px; margin-top: -16px; appearance: none; border: 1.5px solid #26231f; border-radius: 4px; background: linear-gradient(90deg, #4c4740, #2d2a26 30% 44%, #fff 44% 56%, #2d2a26 56% 70%, #4c4740); box-shadow: 0 4px 5px rgb(0 0 0 / 0.45); }
+input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px solid #26231f; border-radius: 4px; background: linear-gradient(90deg, #4c4740, #2d2a26 30% 44%, #fff 44% 56%, #2d2a26 56% 70%, #4c4740); }
+/* 翹板開關：開的時候按下去的那邊亮紅燈 */
+input[role='switch'] { position: relative; width: 72px; height: 44px; margin: 0; appearance: none; border: 3px solid #f3efe0; border-radius: 5px; background: linear-gradient(90deg, #2a2724 50%, #57524a 50%); box-shadow: 0 0 0 1.5px #8b8671, 0 2px 4px rgb(0 0 0 / 0.35); transition: background 0.15s; }
+input[role='switch']::before, input[role='switch']::after { content: ''; position: absolute; top: 50%; translate: -50% -50%; }
+input[role='switch']::before { left: 25%; width: 3px; height: 15px; border-radius: 2px; background: #8d867a; }
+input[role='switch']::after { left: 75%; width: 14px; height: 14px; border: 3px solid #d8d2c4; border-radius: 50%; }
+input[role='switch']:checked { background: linear-gradient(90deg, #ff4a26 50%, #a11408 50%); }
+input[role='switch']:checked::before { background: #fff; box-shadow: 0 0 8px #fff; }
+input[role='switch']:checked::after { border-color: #d9705f; }
 .saves { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; }
 .saves .btn { flex: 1; white-space: nowrap; }
 .ver { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 14px; font-size: 14px; }
 .ver a { display: inline-block; padding: 10px 4px; color: inherit; }
 .page { display: grid; gap: 12px; }
-textarea, .type input { width: 100%; padding: 10px; border: 2.5px solid #b9966a; border-radius: 12px; background: #fff; font-size: 16px; line-height: 1.4; resize: none; user-select: text; -webkit-user-select: text; word-break: break-all; }
+textarea, .type input { width: 100%; padding: 10px; border: 2px solid #8b8671; border-radius: 3px; background: #fffef6; box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.18); font-size: 16px; line-height: 1.4; resize: none; user-select: text; -webkit-user-select: text; word-break: break-all; }
 .type { display: grid; gap: 6px; }
 </style>

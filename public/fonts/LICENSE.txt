@@ -2,8 +2,8 @@
 Fonts used by this game. Each file is a renamed subset, distributed under the SIL Open Font License 1.1.
 
 ===========================================================
-ui.woff2 — subset of Huninn / jf open 粉圓
-Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn)
+ui.woff2 — subset of LXGW Marker Gothic / 霞鶩漫黑
+Copyright 2024 The LXGW Marker Gothic Project Authors (https://github.com/lxgw/LxgwMarkerGothic)
 
 ===========================================================
 hand.woff2 — subset of LXGW WenKai TC / 霞鶩文楷

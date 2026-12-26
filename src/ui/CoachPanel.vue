@@ -14,9 +14,9 @@ const { coach } = s;
 </template>
 
 <style scoped>
-.say { position: absolute; top: calc(var(--edge-t) + 104px); left: 50%; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 28px); padding: 8px 18px 9px 8px; border: 3px solid var(--ink); border-radius: 34px; background: #fff; box-shadow: 0 5px 10px rgb(0 0 0 / 0.35); translate: -50% 0; animation: pop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.say { position: absolute; top: calc(var(--edge-t) + 104px); left: 50%; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 28px); padding: 8px 20px 9px 10px; border: 3px solid var(--ink); border-radius: 30px 42px 34px 46px / 36px 30px 44px 32px; background: #fff; box-shadow: 0 5px 10px rgb(0 0 0 / 0.35); translate: -50% 0; animation: pop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .say img { width: 50px; height: 50px; flex: none; border-radius: 50%; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; }
-.say p { font-size: 19px; line-height: 1.35; }
+.say p { font-size: 21px; line-height: 1.3; }
 .hand { position: absolute; top: 58%; left: 34%; }
 /* 拉扯的時候中間是「拉／放」，手讓到左邊 */
 .hand.hold, .hand.release { left: 9%; }

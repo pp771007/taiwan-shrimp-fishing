@@ -18,14 +18,14 @@ const rows = computed(() => {
 </script>
 
 <template>
-    <Paper title="蝦王榜" icon="crown">
-        <template #end><small>一小時釣多重</small></template>
+    <Paper title="蝦王榜" icon="crown" look="honor">
+        <p class="what">一小時釣多重</p>
         <ol>
             <li v-for="(r, i) in rows" :key="r.id" class="line" :class="{ me: r.me, beaten: r.beaten, next: r.next }">
-                <b class="pen no">{{ i + 1 }}</b>
+                <b class="no">{{ i + 1 }}</b>
                 <span class="faces"><template v-if="!r.me"><img v-for="f in rivalFaces(r.id)" :key="f" :src="s.face(f)" alt="" /></template><Icon v-else name="crown" /></span>
                 <div class="grow"><h3>{{ r.name }}</h3><p class="dim">{{ r.title }}</p></div>
-                <span class="pen end"><span class="n">{{ r.hourG }}</span><small> 克</small></span>
+                <span class="end"><span class="n">{{ r.hourG }}</span><small> 克</small></span>
             </li>
         </ol>
         <template v-if="g.canCompete" #footer>
@@ -38,22 +38,26 @@ const rows = computed(() => {
 </template>
 
 <style scoped>
-header small { font-family: 'Shrimp UI', sans-serif; font-size: 15px; }
-ol { margin: 0; padding: 0; list-style: none; }
-.no { width: 26px; font-size: 25px; font-weight: 400; text-align: center; }
-.faces { display: flex; justify-content: center; width: 52px; flex: none; }
-.faces img { width: 44px; height: 44px; border: 2.5px solid #fff; border-radius: 50%; background: #bfe3d3; box-shadow: 0 0 0 2px #c9a674; object-fit: cover; object-position: 50% 20%; }
-.faces img:not(:only-child) { width: 35px; height: 35px; }
-.faces img + img { margin-left: -14px; }
+.what { color: #8d150e; font-size: 17px; text-align: right; }
+ol { margin: 0; padding: 0; border-top: 1.5px solid #d8443a; font-family: 'Shrimp Hand', serif; list-style: none; }
+.line { gap: 7px; padding-block: 7px; }
+.no { width: 24px; color: var(--red); font-size: 25px; text-align: center; }
+/* 證件照 */
+.faces { display: flex; justify-content: center; width: 46px; flex: none; }
+.faces img { width: 38px; height: 44px; border: 2px solid #fff; background: #a9cfe8; box-shadow: 0 1px 2px rgb(80 30 0 / 0.5); object-fit: cover; object-position: 50% 20%; }
+.faces img:not(:only-child) { width: 29px; height: 36px; }
+.faces img + img { margin-left: -8px; translate: 0 5px; }
 .faces .icon { width: 42px; height: 42px; }
-h3 { font-size: 19px; line-height: 1.25; }
-.line p { font-size: 15px; line-height: 1.3; }
+h3 { font-size: 22px; line-height: 1.2; }
+.line p { font-family: 'Shrimp UI', sans-serif; font-size: 16px; line-height: 1.25; }
 .end { font-size: 24px; white-space: nowrap; }
-.end small { font-size: 15px; }
-.me { margin-inline: -6px; padding-inline: 8px; border-radius: 12px; background: #ffd65c; }
+.end small { font-size: 16px; }
+/* 自己那一條是另外貼上去的紅紙 */
+.me { margin: -1px -7px; padding-inline: 7px; background: var(--grain), var(--red); box-shadow: 0 2px 5px rgb(90 20 0 / 0.5); color: #ffe27a; rotate: -0.6deg; }
+.me .no { color: inherit; }
 .me p { display: none; }
 .beaten img { filter: grayscale(0.7); }
-.beaten .n { text-decoration: line-through; text-decoration-color: var(--paper-red); text-decoration-thickness: 2.5px; }
-.next { background: linear-gradient(90deg, #ffeeb0, transparent); }
-.foot { text-align: center; font-size: 16px; }
+.beaten .n { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2.5px; }
+.next { background: linear-gradient(90deg, rgb(255 255 255 / 0.75), transparent); }
+.foot { font-size: 17px; text-align: center; }
 </style>

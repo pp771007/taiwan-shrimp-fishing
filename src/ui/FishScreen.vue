@@ -33,7 +33,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
                 <button class="led" :class="{ low: left < LOW_MS }" aria-label="剩下的時間" @click="s.sheet.value = 'time'">{{ clock(left) }}</button>
                 <div class="right">
                     <Coins v-if="!g.match" v-show="s.sheet.value !== 'gear'" />
-                    <button class="chip round" aria-label="設定" @click="s.sheet.value = 'settings'"><Icon name="gear" /></button>
+                    <button class="bare" aria-label="設定" @click="s.sheet.value = 'settings'"><Icon name="gear" /></button>
                 </div>
             </div>
             <ol v-if="g.match" class="score">
@@ -48,14 +48,14 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 
         <Transition name="fade">
             <div v-if="!quiet" class="tools">
-                <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" />蝦網<span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
+                <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
                 <span class="gap" />
                 <button v-if="g.save.sip || drinks" class="cell" @click="s.sheet.value = 'drinks'">
                     <Icon :name="g.save.sip ? `drink:${g.save.sip.drink}` : 'drink'" />
-                    <template v-if="g.save.sip">{{ clock(g.save.sip.leftMs) }}</template><template v-else>飲料</template>
+                    <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
                     <span v-if="drinks" class="count">{{ drinks }}</span>
                 </button>
-                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" />餌<span v-if="uses" class="count">{{ uses }}</span></button>
+                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
             </div>
         </Transition>
 
@@ -72,23 +72,26 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 .row { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
 .right { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .led.low { animation: blink 1s steps(2, jump-none) infinite; }
-@keyframes blink { 50% { color: #ffd23f; box-shadow: inset 0 0 18px rgb(255 60 20 / 0.7), 0 0 0 1.5px #ff5a2c, 0 4px 8px rgb(0 0 0 / 0.4); } }
+@keyframes blink { 50% { --lit: #ffd23f; --haze: rgb(255 60 20 / 0.8); } }
 
-.goal { display: flex; align-items: center; gap: 7px; height: 38px; padding: 3px 12px 3px 4px; border-radius: 20px; background: rgb(18 26 22 / 0.62); color: #fff; font-size: 16px; }
+/* 要贏的那個人：貼在紙膠帶上，釣多重畫在尺上 */
+.goal { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 15px 5px 5px; background: var(--grain), #f8efd6; clip-path: var(--torn); font-size: 17px; }
 .faces { display: flex; }
-.faces img { width: 32px; height: 32px; border: 2px solid #fff; border-radius: 50%; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; }
-.faces img + img { margin-left: -12px; }
-.bar { width: 62px; height: 11px; overflow: hidden; border: 2px solid #fff; border-radius: 8px; background: rgb(0 0 0 / 0.4); }
-.bar i { display: block; height: 100%; background: linear-gradient(#ffe98f, #ffb01f); transition: width 0.5s; }
+.faces img { width: 34px; height: 34px; border-radius: 3px; background: #bfe3d3; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
+.faces img + img { margin-left: -9px; rotate: 4deg; }
+.bar { width: 64px; height: 15px; background: repeating-linear-gradient(90deg, var(--ink) 0 1.4px, transparent 1.4px 8px) 0 100% / 100% 5px no-repeat, linear-gradient(var(--ink) 0 0) 0 100% / 100% 1.6px no-repeat; }
+.bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); transition: width 0.5s; }
 .num { font-variant-numeric: tabular-nums; }
-.num small { margin-left: 1px; font-size: 14px; opacity: 0.8; }
+.num small { margin-left: 1px; color: var(--dim); font-size: 15px; }
 
-.score { display: grid; gap: 2px; min-width: 128px; margin: 0; padding: 7px 10px; border-radius: 12px; background: rgb(18 26 22 / 0.7); color: #fff; font-size: 16px; list-style: none; }
-.score li { display: flex; justify-content: space-between; gap: 12px; padding: 1px 6px; border-radius: 6px; }
-.score b { font-family: 'Shrimp LED', sans-serif; font-size: 19px; font-weight: 400; line-height: 1.2; }
-.score .me { background: #ffd23f; color: var(--ink); }
+/* 比賽的計分看板 */
+.score { display: grid; gap: 1px; min-width: 138px; margin: 0; padding: 7px 8px; border: 4px solid; border-color: #b9bcbd #8d9193 #6f7375 #a3a7a9; border-radius: 4px; background: radial-gradient(circle, transparent 0.9px, rgb(0 0 0 / 0.5) 1.4px) 0 0 / 3px 3px, #160705; box-shadow: 0 4px 8px rgb(0 0 0 / 0.42); color: #ffb13b; font-family: 'Shrimp LED', 'Shrimp UI', monospace; font-size: 17px; text-shadow: 0 0 7px currentcolor; list-style: none; }
+.score li { display: flex; justify-content: space-between; gap: 14px; padding: 2px 5px; }
+.score b { font-size: 20px; font-weight: 400; line-height: 1.2; }
+.score .me { background: #ff5a2c; color: #160705; text-shadow: none; }
 
-.tools { position: absolute; right: var(--edge-r); bottom: var(--edge-b); left: var(--edge-l); display: flex; align-items: flex-end; gap: 9px; }
+.tools { position: absolute; right: var(--edge-r); bottom: var(--edge-b); left: var(--edge-l); display: flex; align-items: flex-end; gap: 6px; }
+.tools .icon { width: 54px; height: 54px; }
 .gap { flex: 1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

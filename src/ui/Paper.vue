@@ -2,13 +2,14 @@
 import { useSession } from '../app/session.ts';
 import Icon from './Icon.vue';
 
-defineProps<{ title: string; icon: string }>();
+/** `look` 是店裡的哪一樣東西，長相在 looks.css */
+withDefaults(defineProps<{ title: string; icon: string; look?: 'slip' | 'peg' | 'wall' | 'honor' | 'poster' | 'fridge' | 'steel' | 'switchbox' }>(), { look: 'slip' });
 const { sheet } = useSession();
 </script>
 
 <template>
     <div class="sheet" role="dialog" :aria-label="title">
-        <div class="paper">
+        <div class="paper" :class="look">
             <header>
                 <Icon :name="icon" />
                 <h2>{{ title }}</h2>
@@ -20,7 +21,3 @@ const { sheet } = useSession();
         </div>
     </div>
 </template>
-
-<style scoped>
-h2 { font: inherit; }
-</style>

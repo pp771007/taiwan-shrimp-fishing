@@ -14,7 +14,7 @@ const renew = () => {
 </script>
 
 <template>
-    <Paper v-if="g.match" title="蝦王賽" icon="trophy">
+    <Paper v-if="g.match" title="蝦王賽" icon="trophy" look="poster">
         <template #footer><button class="btn wide" @click="s.toCounter()">放棄比賽</button></template>
     </Paper>
     <Paper v-else title="時間" icon="clock">
@@ -32,8 +32,8 @@ const renew = () => {
 </template>
 
 <style scoped>
-.led { min-height: 38px; font-size: 22px; }
-.acts { display: grid; gap: 10px; }
-.acts p { font-size: 16px; text-align: center; }
+.led { min-height: 42px; font-size: 24px; }
+.acts { display: grid; gap: 12px; padding-top: 8px; }
+.acts p { font-size: 17px; text-align: center; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 </style>

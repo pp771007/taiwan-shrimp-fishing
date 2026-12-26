@@ -95,7 +95,7 @@ const turn = (h: number) => (h / FULL) * 360;
 
 <style scoped>
 .grill { position: absolute; inset: 0; overflow: hidden; }
-.how { position: absolute; top: calc(var(--edge-t) + 14px); left: 50%; width: max-content; max-width: calc(100% - 24px); padding: 9px 20px 11px; border: 3px solid var(--ink); border-radius: 26px; background: #fff; font-size: 19px; translate: -50% 0; }
+.how { position: absolute; top: calc(var(--edge-t) + 14px); left: 50%; width: max-content; max-width: calc(100% - 24px); padding: 12px 24px 14px; background: var(--grain), var(--yellow); clip-path: var(--cut); color: var(--navy); font-size: 21px; line-height: 1.3; translate: -50% 0; }
 .spot { position: absolute; top: 0; left: 0; width: 124px; height: 124px; }
 .spot svg { width: 100%; height: 100%; overflow: visible; }
 circle { fill: none; }
@@ -104,8 +104,8 @@ circle { fill: none; }
 .good { stroke: #6fe05e; stroke-width: 9; }
 .burn { stroke: #6b1410; stroke-width: 9; }
 .hand { fill: #fff; stroke: #3b2219; stroke-width: 2.500; stroke-linejoin: round; }
-.spot span { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 42px; height: 42px; border: 3px solid #6b4327; border-radius: 50%; background: linear-gradient(#fffdf6, #f7e7c4); font-size: 21px; line-height: 1; }
-.ripe span { border-color: #0c412c; background: linear-gradient(#7ce0b0, #24a06f); color: #fff; animation: beat 0.36s ease-in-out infinite alternate; }
+.spot span { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; background: var(--grain), #f8efd6; box-shadow: 0 2px 4px rgb(0 0 0 / 0.45); font-size: 24px; line-height: 1; }
+.ripe span { background: #1f9a55; color: #fff; animation: beat 0.36s ease-in-out infinite alternate; }
 @keyframes beat { to { scale: 1.2; } }
 .done svg, .done span { opacity: 0; transition: opacity 0.2s; }
 .spot i { position: absolute; top: 26%; left: 50%; color: #ffe0d8; font-family: 'Shrimp Sign', sans-serif; font-size: 30px; font-style: normal; text-shadow: 2px 0 #7d110b, -2px 0 #7d110b, 0 2px #7d110b, 0 -2px #7d110b, 0 4px #7d110b; white-space: nowrap; translate: -50% 0; animation: up 1.1s forwards; pointer-events: none; }

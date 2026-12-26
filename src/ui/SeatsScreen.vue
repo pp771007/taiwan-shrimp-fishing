@@ -49,12 +49,12 @@ const pick = (id: number) => {
             @click="pick(x.id)"
         ><span>{{ x.id + 1 }}</span></button>
 
-        <button class="btn small back" @click="s.toCounter()"><Icon name="door" />櫃台</button>
+        <button class="btn small green back" @click="s.toCounter()"><Icon name="door" />櫃台</button>
 
-        <div class="paper foot">
+        <div class="paper foot" :class="{ hint: picked === null }">
             <template v-if="picked === null"><p>挑一張空椅子。看誰一直中，就坐他旁邊。</p></template>
             <template v-else>
-                <div class="which"><b class="pen">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tag">{{ t }}</span></div>
+                <div class="which"><b class="sign">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tape">{{ t }}</span></div>
                 <button class="btn red big wide" @click="s.sit(picked)">坐這裡</button>
             </template>
         </div>
@@ -67,24 +67,26 @@ const pick = (id: number) => {
 .plate span {
     display: grid;
     place-items: center;
-    width: 36px;
+    width: 38px;
     height: 36px;
-    border: 3px solid #6b4a00;
-    border-radius: 9px;
-    background: linear-gradient(#ffe98f, #ffc72e);
-    box-shadow: inset 0 -3px 0 #d99a12, 0 3px 5px rgb(0 0 0 / 0.4);
-    font-size: 20px;
+    border-radius: 3px;
+    background: var(--grain), #f7c93a;
+    box-shadow: inset 0 0 0 3px #f7c93a, inset 0 0 0 4.6px var(--navy), 0 3px 5px rgb(0 0 0 / 0.5);
+    color: var(--navy);
+    font-family: 'Shrimp Sign', sans-serif;
+    font-size: 19px;
     line-height: 1;
     transition: scale 0.16s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 .plate.on { z-index: 1; }
-.plate.on span { scale: 1.42; border-color: #5d0d08; background: linear-gradient(#ff8468, #e8352a 60%); box-shadow: inset 0 -3px 0 #a3150f, 0 0 0 3px #fff, 0 5px 9px rgb(0 0 0 / 0.5); color: #fff; }
+.plate.on span { scale: 1.46; background: var(--red); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 3.2px #ffd23f, 0 0 0 2px var(--cream), 0 5px 9px rgb(0 0 0 / 0.55); color: #fffdf0; }
 .back { position: absolute; top: var(--edge-t); left: var(--edge-l); }
-.foot { position: absolute; inset: auto 0 0; padding-top: 22px; }
-.foot p { padding: 4px 0 8px; text-align: center; font-size: 18px; }
-.which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.which b { margin-right: 4px; font-size: 32px; font-weight: 400; line-height: 1.1; }
-.tag { padding: 3px 11px 4px; border-radius: 14px; background: #dff0e4; color: #17573d; font-size: 15px; }
+/* 牆上那種黃底紅框的告示 */
+.foot { position: absolute; inset: auto 10px max(12px, env(safe-area-inset-bottom)); padding: 20px 20px 18px; background: var(--grain), var(--yellow); box-shadow: 0 5px 12px rgb(0 0 0 / 0.45); clip-path: var(--cut); }
+.foot::before { content: ''; position: absolute; inset: 7px; border: 2.4px solid var(--red); border-radius: 180px 8px 220px 9px / 9px 160px 8px 180px; pointer-events: none; }
+.foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
+.which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
+.which b { --o: #fffbe0; margin-right: 6px; color: var(--red); font-size: 36px; line-height: 1.1; }
 @media (min-aspect-ratio: 1/1) {
     .foot { inset: auto auto 14px 50%; width: min(420px, 60%); translate: -50% 0; }
 }

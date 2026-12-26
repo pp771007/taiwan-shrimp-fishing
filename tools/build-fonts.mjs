@@ -8,7 +8,7 @@ import { usedChars } from './font-chars.mjs';
 
 const GF = 'https://raw.githubusercontent.com/google/fonts/main/ofl';
 const FONTS = [
-    { out: 'ui', url: `${GF}/huninn/Huninn-Regular.ttf` },
+    { out: 'ui', url: `${GF}/lxgwmarkergothic/LXGWMarkerGothic-Regular.ttf` },
     { out: 'hand', url: `${GF}/lxgwwenkaitc/LXGWWenKaiTC-Bold.ttf` },
     { out: 'sign', url: `${GF}/notosanstc/NotoSansTC%5Bwght%5D.ttf`, axes: { wght: 900 } },
     { out: 'led', url: 'https://raw.githubusercontent.com/ACh-K/Cubic-11/main/fonts/ttf/Cubic_11.ttf' },

@@ -24,7 +24,8 @@ const quote = computed(() => g.value.quote());
 </template>
 
 <style scoped>
-.pen { font-size: 21px; }
+.pen { font-size: 22px; }
+.line { padding-block: 5px; }
 .line img { width: 54px; height: 44px; object-fit: contain; }
 .empty { padding: 18px 0 26px; text-align: center; }
 </style>

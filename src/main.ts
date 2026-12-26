@@ -5,6 +5,7 @@ import { attachGestures } from './app/gestures.ts';
 import { watchForUpdate } from './pwa.ts';
 import App from './ui/App.vue';
 import './ui/skin.css';
+import './ui/looks.css';
 import { loadFonts } from './world/signs.ts';
 
 const shutter = document.getElementById('shutter')!;
