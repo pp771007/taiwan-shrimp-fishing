@@ -3,8 +3,8 @@
  * 不碰畫面。畫面每一格讀 `float`、`load`、`fight` 來畫，發生了什麼從 `events` 拿。
  */
 import {
-    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, SPECIES, depthOf, speciesOf,
-    type Bait, type BaitId, type Depth, type DrinkId, type Hook, type Rig, type Rod, type Species, type SpeciesId,
+    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_CHANCE, SPECIES, depthOf, speciesOf,
+    type Bait, type BaitId, type ColorId, type Depth, type DrinkId, type Hook, type Rig, type Rod, type Species, type SpeciesId,
 } from './balance.ts';
 import { clampCast, type Pool, type Seat } from './pool.ts';
 import { clamp, type Rng } from './rng.ts';
@@ -12,6 +12,7 @@ import { clamp, type Rng } from './rng.ts';
 export interface Catch {
     species: SpeciesId;
     g: number;
+    color?: ColorId;
 }
 
 export type Phase = 'ready' | 'flying' | 'soak' | 'bite' | 'fight' | 'landed' | 'busy';
@@ -33,7 +34,7 @@ export type FishEvent =
     | { type: 'cast' | 'splash' | 'reel' | 'jig' | 'spook' | 'tangle' | 'noodle' | 'stolen' | 'dissolved' | 'cut' | 'left' | 'second' | 'flick' | 'claw' }
     | { type: 'beat'; kind: BeatKind }
     | { type: 'miss'; why: MissWhy }
-    | { type: 'hooked'; grade: Grade; double: boolean }
+    | { type: 'hooked'; grade: Grade; double: boolean; color: ColorId | null }
     | { type: 'lose'; why: LoseWhy; species: SpeciesId }
     | { type: 'landed'; catches: Catch[] };
 
@@ -107,6 +108,9 @@ const HOLD_SPOOK_MS = 520;
 const HOLD_NOTICE_MS = 1300;
 const FLICK_WARN_MS = 300;
 const SLIP_MS = 1500;
+/** 連續落空幾次之後開始放水、再幾次放到最多 */
+const MERCY_AFTER = 2;
+const MERCY_FULL = 3;
 /** 在這個範圍裡再下竿算同一個點，聚好的蝦還在 */
 const SAME_SPOT_M = 0.55;
 
@@ -126,6 +130,8 @@ export class Fishing {
     /** 繃著線 */
     holding = false;
     streak = 0;
+    /** 連續落空幾次 */
+    private dry = 0;
     phaseT = 0;
     phaseMs = 0;
     private script: Beat[] = [];
@@ -157,6 +163,11 @@ export class Fishing {
     /** 蝦王正在這條線附近 */
     get stalked(): boolean {
         return this.env?.lure === 'king' && (this.phase === 'flying' || this.phase === 'soak' || this.phase === 'bite' || this.phase === 'fight');
+    }
+
+    /** 0–1：一直釣不到的人，下一隻老實一點、咬久一點、力氣小一點 */
+    private get mercy(): number {
+        return clamp((this.dry - MERCY_AFTER) / MERCY_FULL, 0, 1);
     }
 
     /** 第二隻也咬上了 */
@@ -363,7 +374,8 @@ export class Fishing {
         const env = this.env!;
         const rng = this.rng;
         const first = this.choose(env.lure);
-        const wits = clamp(first.cunning * (0.35 + 0.65 * env.seasoned) + 0.22 * env.seasoned, 0, 1);
+        const { mercy } = this;
+        const wits = clamp(first.cunning * (0.35 + 0.65 * env.seasoned) + 0.22 * env.seasoned, 0, 1) * (1 - mercy);
         const dir = rng.chance(0.5) ? 1 : -1;
         const beats: Beat[] = [];
         const add = (kind: BeatKind, min: number, max: number, amp = 1) => beats.push({ kind, ms: rng.range(min, max), amp, dir });
@@ -371,7 +383,7 @@ export class Fishing {
         this.hooked = [first];
         this.joinAt = Infinity;
 
-        if (!env.lure && env.seasoned > 0.3 && rng.chance(0.07)) {
+        if (!env.lure && !mercy && env.seasoned > 0.3 && rng.chance(0.07)) {
             add('brush', 900, 1300);
         } else {
             const nibbles = 1 + depthOf(env.depth).noise + rng.int(0, Math.round(wits * 2.4));
@@ -387,7 +399,7 @@ export class Fishing {
                 add('carry', 900, 1700);
                 add('rest', 260, 480);
             }
-            const linger = (env.drink() === 'tea' ? 1.5 : 1) * (1.18 - 0.42 * wits) * (env.seasoned === 0 ? 1.35 : 1);
+            const linger = (env.drink() === 'tea' ? 1.5 : 1) * (1.18 - 0.42 * wits) * (env.seasoned === 0 ? 1.35 : 1 + 0.35 * mercy);
             const take: Beat = { kind: 'take', ms: rng.range(...TAKE_MS) * linger, amp: 1, dir };
             const double = clamp(env.rig.double * (env.drink() === 'ramune' ? 2 : 1), 0, 0.92);
             if (first.id !== 'king' && rng.chance(double)) {
@@ -430,7 +442,7 @@ export class Fishing {
         if (this.beatT < beat.ms) return;
         if (this.nextBeat()) return;
         if (beat.kind === 'dive' && this.rng.chance(0.75 * depthOf(this.env!.depth).cut)) {
-            this.streak = 0;
+            this.empty();
             this.events.push({ type: 'cut' });
             this.enter('busy', CUT_MS);
             return;
@@ -442,7 +454,7 @@ export class Fishing {
     /** 蝦子走了：餌還在就繼續等，被吃光就收回來 */
     private afterLeave(ate: boolean): void {
         if (ate && !this.rng.chance(this.env!.bait.tough)) {
-            this.streak = 0;
+            this.empty();
             this.events.push({ type: 'stolen' });
             this.enter('busy', STOLEN_MS);
             return;
@@ -451,8 +463,14 @@ export class Fishing {
         this.enter('soak', 0);
     }
 
-    private miss(why: MissWhy): void {
+    /** 這一竿沒了 */
+    private empty(): void {
         this.streak = 0;
+        this.dry++;
+    }
+
+    private miss(why: MissWhy): void {
+        this.empty();
         this.events.push({ type: 'miss', why });
         this.enter('busy', MISS_MS);
     }
@@ -461,12 +479,15 @@ export class Fishing {
         const env = this.env!;
         const double = this.joined && this.hooked.length > 1;
         const list = double ? this.hooked : this.hooked.slice(0, 1);
-        const catches = list.map((s) => ({ species: s.id, g: Math.round(this.weigh(s)) }));
+        const catches = list.map((s): Catch => {
+            const color = COLORFUL.includes(s.id) && this.rng.chance(COLOR_CHANCE) ? this.rng.weighted(COLORS, (c) => c.weight).id : null;
+            return { species: s.id, g: Math.round(this.weigh(s)), ...(color && { color }) };
+        });
         const gripe = { shallow: 1.12, solid: 1, deep: 0.88, snag: 1.2 }[grade];
         const grip = { shallow: 0.82, solid: 1, deep: 1.14, snag: 0.86 }[grade];
         const strength = Math.max(...list.map((s) => s.strength)) * (double ? 1.16 : 1) * gripe
-            * (env.drink() === 'sport' ? 0.72 : 1) * (env.seasoned === 0 ? 0.85 : 1);
-        this.events.push({ type: 'hooked', grade, double });
+            * (env.drink() === 'sport' ? 0.72 : 1) * (env.seasoned === 0 ? 0.85 : 1) * (1 - 0.3 * this.mercy);
+        this.events.push({ type: 'hooked', grade, double, color: catches.find((c) => c.color)?.color ?? null });
         this.enter('fight', 0);
         this.fight = {
             catches, grade, strength,
@@ -527,6 +548,7 @@ export class Fishing {
         if (f.slackMs > SLIP_MS) return this.lose('slip');
         if (f.lift >= 1) {
             this.streak++;
+            this.dry = 0;
             this.catches = f.catches;
             this.events.push({ type: 'landed', catches: f.catches });
             this.enter('landed', 0);
@@ -534,7 +556,7 @@ export class Fishing {
     }
 
     private lose(why: LoseWhy): void {
-        this.streak = 0;
+        this.empty();
         this.events.push({ type: 'lose', why, species: this.fight!.catches[0]!.species });
         this.enter('busy', MISS_MS);
     }

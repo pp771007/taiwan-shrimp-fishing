@@ -20,7 +20,7 @@ describe('兩個分頁', () => {
 describe('帶走與放入存檔', () => {
     it('帶到另一台，進度一樣', () => {
         const save = newSave();
-        Object.assign(save, { coins: 4321, rank: 5, net: [{ species: 'blue', g: 182 }], closet: ['hat:bamboo'] });
+        Object.assign(save, { coins: 4321, rank: 5, net: [{ species: 'blue', g: 182, color: 'gold' }], dex: { blue: { count: 3, bestG: 200, colors: ['white', 'gold'] } }, closet: ['hat:bamboo'] });
         save.me = { name: '蝦仔𠮷', look: { ...save.me.look, hair: 'perm', faceW: 0.8 } };
         save.dex.blue = { count: 3, bestG: 190 };
         save.ownedRods.push('soft');

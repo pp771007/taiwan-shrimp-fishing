@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSession, type Card } from '../app/session.ts';
-import { speciesOf } from '../engine/balance.ts';
+import { SIZES, nameOf, speciesOf } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 
 const props = defineProps<{ card: Card }>();
@@ -17,10 +17,11 @@ const teach = computed(() => s.game.save.stats.caught < 3);
         <strong v-if="two" class="sign huge">雙弓！</strong>
         <div class="pop" :class="{ two }">
             <section v-for="(c, i) in card.items" :key="i">
-                <h3>{{ speciesOf(c.species).name }}</h3>
+                <h3 :class="c.color">{{ nameOf(c) }}</h3>
                 <p class="weight"><b>{{ c.g }}</b><small>克</small></p>
+                <i v-if="c.size" class="seal flat size" :class="`s${c.size}`">{{ SIZES[c.size - 1]!.name }}</i>
                 <span v-if="c.fresh" class="tape">第一次釣到</span>
-                <span v-else-if="c.record" class="tape">最大的一隻</span>
+                <span v-else-if="c.record && !(two && c.size)" class="tape">最大的一隻</span>
                 <p v-if="c.fresh && !two" class="note">{{ speciesOf(c.species).note }}</p>
             </section>
         </div>
@@ -35,6 +36,18 @@ const teach = computed(() => s.game.save.stats.caught < 3);
 section { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .two section + section { border-left: 3px dotted var(--red); }
 h3 { color: var(--navy); font-size: 25px; line-height: 1.2; }
+/* 變色的：名字反白在那個顏色上 */
+h3[class] { padding: 2px 14px 3px; clip-path: var(--torn); }
+h3.white { background: linear-gradient(100deg, #fff 30%, #dfe9f5 50%, #fff 70%); box-shadow: inset 0 0 0 2px #b9c6d6; }
+h3.pink { background: #ff86ad; color: #5d0626; }
+h3.black { background: #17141f; color: #e9d9ff; }
+h3.gold { background: linear-gradient(100deg, #f7b500 20%, #fff0a8 46%, #f0a400 72%); color: #5a2d00; }
+section { position: relative; }
+.size { right: -8px; bottom: auto; top: 34px; font-size: 21px; animation: stamp 0.4s 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.size.s2 { font-size: 25px; }
+.size.s3 { font-size: 27px; border-width: 4px; }
+.two .size { position: static; margin-top: 4px; }
+@keyframes stamp { from { opacity: 0; transform: scale(2.6); } }
 .weight { color: var(--red); line-height: 1; white-space: nowrap; }
 .weight b { font-family: 'Shrimp Sign', sans-serif; font-size: 62px; font-weight: 400; letter-spacing: -0.02em; }
 .two .weight b { font-size: 48px; }

@@ -1,6 +1,6 @@
 /** 存檔放在這台裝置的瀏覽器裡；換手機就把它變成一段文字帶走 */
 import {
-    BAITS, DEPTHS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
+    BAITS, COLORFUL, COLORS, DEPTHS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
@@ -46,13 +46,15 @@ export function cleanSave(raw: unknown): Save | null {
     for (const { id } of SPECIES) {
         const e = obj(obj(s.dex)[id]);
         const count = Math.floor(num(e.count, 0));
-        if (count > 0) dex[id] = { count, bestG: num(e.bestG, 0) };
+        const colors = COLORFUL.includes(id) && Array.isArray(e.colors) ? COLORS.map((c) => c.id).filter((c) => (e.colors as unknown[]).includes(c)) : [];
+        if (count > 0) dex[id] = { count, bestG: num(e.bestG, 0), ...(colors.length && { colors }) };
     }
     const net: Save['net'] = [];
     for (const c of Array.isArray(s.net) ? s.net : []) {
         const species = known<SpeciesId>(SPECIES, obj(c).species);
         const g = num(obj(c).g, 0, 0, 5000);
-        if (species && g > 0) net.push({ species, g: Math.round(g) });
+        const color = species && COLORFUL.includes(species) ? known(COLORS, obj(c).color) : undefined;
+        if (species && g > 0) net.push({ species, g: Math.round(g), ...(color && { color }) });
     }
     return {
         version: SAVE_VERSION,
@@ -82,7 +84,7 @@ export function cleanSave(raw: unknown): Save | null {
         remote: s.remote === 'held' || s.remote === 'returned' ? s.remote : 'lost',
         stats: {
             casts: num(stats.casts, 0), caught: num(stats.caught, 0), doubles: num(stats.doubles, 0),
-            bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0),
+            bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0), duels: num(stats.duels, 0),
         },
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
         me: cleanMe(s.me),

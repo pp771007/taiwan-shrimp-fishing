@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
-import { speciesOf } from '../engine/balance.ts';
+import { nameOf } from '../engine/balance.ts';
 import Paper from './Paper.vue';
 import { jin } from './text.ts';
 
@@ -14,8 +14,8 @@ const quote = computed(() => g.value.quote());
     <Paper title="蝦網" icon="net">
         <template #end><span class="pen">{{ jin(quote.g) }}</span></template>
         <p v-if="!g.save.net.length" class="dim empty">還沒有蝦。</p>
-        <div v-for="l in quote.lines" :key="l.species" class="line">
-            <img :src="s.photo(l.species)" alt="" /><span class="grow">{{ speciesOf(l.species).name }}</span><span class="pen">{{ l.count }} 隻</span>
+        <div v-for="l in quote.lines" :key="`${l.species}:${l.color}`" class="line">
+            <img :src="s.photo(l.species, l.color)" alt="" /><span class="grow">{{ nameOf(l) }}</span><span class="pen">{{ l.count }} 隻</span>
         </div>
         <template v-if="g.save.net.length && !g.match" #footer>
             <button class="btn red big wide" @click="s.toCounter()">拿去櫃台</button>

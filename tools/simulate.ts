@@ -98,8 +98,9 @@ function rates(skill: Skill, setup: (g: Game) => void, hours: number, seed: numb
         const hot = (s: (typeof SEATS)[number]) => game.pool.density(s.x - Math.sin(s.yaw) * 1.7, s.z - Math.cos(s.yaw) * 1.7);
         const seat = rng.chance(skill.reads) ? free.reduce((a, b) => (hot(b) > hot(a) ? b : a)) : rng.pick(free);
         game.sit(seat.id);
+        const before = game.save.stats.caught;
         playHour(game, skill, rng);
-        count += game.save.stats.caught;
+        count += game.save.stats.caught - before;
         doubles += game.save.stats.doubles;
         casts += game.save.stats.casts;
         g += game.save.net.reduce((s, c) => s + c.g, 0);
@@ -168,7 +169,8 @@ function career(skill: Skill, seed: number) {
 }
 
 const HOURS = 120;
-const veteran = (g: Game) => (g.save.playedMs = 10 * HOUR_MS);
+/** 訊號全開的人：難度看釣過幾隻 */
+const veteran = (g: Game) => (g.save.stats.caught = 500);
 const GEARS = {
     公用: { rank: 0 },
     中段: { rank: 3, rod: 'soft', hook: 'sharp', rig: 'balance15', bait: 'greenTail' },

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { speciesOf } from '../engine/balance.ts';
+import { nameOf } from '../engine/balance.ts';
+import { worthOf } from '../engine/game.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
 
@@ -9,7 +10,7 @@ const s = useSession();
 const { g } = s;
 const ROOM = 4;
 /** 便宜的排前面，貴的留著賣 */
-const list = computed(() => g.value.save.net.map((c, i) => ({ ...c, i })).sort((a, b) => a.g * speciesOf(a.species).pricePerJin - b.g * speciesOf(b.species).pricePerJin));
+const list = computed(() => g.value.save.net.map((c, i) => ({ ...c, i })).sort((a, b) => worthOf(a) - worthOf(b)));
 const pick = ref<number[]>(list.value.slice(0, Math.min(3, ROOM)).map((c) => c.i));
 const toggle = (i: number) => {
     s.audio.play('tap');
@@ -24,7 +25,7 @@ const toggle = (i: number) => {
         <p class="why">吃飽手會穩，這張單的線比較不容易斷。</p>
         <div class="grid">
             <button v-for="c in list" :key="c.i" class="one" :class="{ on: pick.includes(c.i) }" :aria-pressed="pick.includes(c.i)" :disabled="!pick.includes(c.i) && pick.length >= ROOM" @click="toggle(c.i)">
-                <img :src="s.photo(c.species)" alt="" /><span>{{ speciesOf(c.species).name }}</span><span class="pen">{{ c.g }} 克</span>
+                <img :src="s.photo(c.species, c.color)" alt="" /><span>{{ nameOf(c) }}</span><span class="pen">{{ c.g }} 克</span>
                 <Icon v-if="pick.includes(c.i)" name="check" />
             </button>
         </div>

@@ -278,6 +278,52 @@ describe('蝦王榜與蝦王', () => {
     });
 });
 
+it('難度看釣過幾隻：坐再久都沒釣到，訊號還是最單純的', () => {
+    const slow = newSave();
+    slow.playedMs = 40 * HOUR_MS;
+    expect(new Game(slow, 1).seasoned).toBe(0);
+    const able = newSave();
+    able.stats.caught = 200;
+    expect(new Game(able, 1).seasoned).toBe(1);
+});
+
+describe('鄰座的戰帖', () => {
+    const asked = () => {
+        const game = seated({ stats: { ...newSave().stats, caught: 50 }, ticketMs: 40 * HOUR_MS });
+        run(game, () => game.duel !== null, 20 * HOUR_MS);
+        return game;
+    };
+    it('不理他就算了，什麼都不會少', () => {
+        const game = asked();
+        const before = JSON.stringify([game.save.coins, game.save.drinks, game.save.net]);
+        run(game, () => game.duel === null);
+        expect(JSON.stringify([game.save.coins, game.save.drinks, game.save.net])).toBe(before);
+    });
+    it('先釣到兩隻就贏一罐飲料', () => {
+        const game = asked();
+        game.acceptDuel();
+        const drinks = () => Object.values(game.save.drinks).reduce((a, b) => a + b, 0);
+        game.fishing.phase = 'landed';
+        game.fishing.catches = [{ species: 'female', g: 50 }];
+        game.stow();
+        expect([game.duel?.mine, drinks()]).toEqual([1, 0]);
+        game.fishing.phase = 'landed';
+        game.fishing.catches = [{ species: 'female', g: 50 }];
+        game.stow();
+        expect([game.duel, drinks(), game.save.stats.duels]).toEqual([null, 1, 1]);
+    });
+});
+
+it('變色的蝦照倍數回蝦，圖鑑記得是哪個顏色', () => {
+    const game = seated();
+    const plain = game.quote([{ species: 'male', g: 100 }]).total;
+    expect(game.quote([{ species: 'male', g: 100, color: 'gold' }]).total).toBe(plain * 9);
+    game.fishing.phase = 'landed';
+    game.fishing.catches = [{ species: 'male', g: 100, color: 'gold' }];
+    game.stow();
+    expect(game.save.dex.male?.colors).toEqual(['gold']);
+});
+
 it('存檔轉成文字再讀回來一模一樣', () => {
     const save = newSave();
     expect(JSON.parse(JSON.stringify(save))).toEqual(save);

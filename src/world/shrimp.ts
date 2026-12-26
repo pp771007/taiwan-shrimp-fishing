@@ -1,7 +1,7 @@
 /** 蝦子模型：頭胸甲、六節會捲的身體、尾扇、長螯。十種外型都從同一副骨架長出來 */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { speciesOf, type SpeciesId } from '../engine/balance.ts';
+import { speciesOf, type ColorId, type SpeciesId } from '../engine/balance.ts';
 import { Batch, ball, box, cyl, lerp, paint, pill, placed, ring, snapshot, tube, type Place } from './kit.ts';
 
 interface Look {
@@ -31,6 +31,14 @@ const LOOKS: Record<SpeciesId, Look> = {
     remote: { shell: '#6d8f7a', band: '#48695a', belly: '#dba883', claw: '#3b6ea8', clawLen: 1.18, clawFat: 1.2, fat: 1.06, tail: '#d9784a', extra: 'remote' },
     bigbro: { shell: '#3e4b5e', band: '#262f3e', belly: '#c98a68', claw: '#26304a', clawLen: 1.42, clawFat: 1.55, fat: 1.2, tail: '#b33a2a', extra: 'chain' },
     king: { shell: '#8a3a26', band: '#5c2114', belly: '#e0a25a', head: '#a5452a', claw: '#d59a2a', clawLen: 1.5, clawFat: 1.7, fat: 1.26, tail: '#e0a83a', extra: 'king' },
+};
+
+/** 變色的蝦：外型一樣，整身換一套顏色 */
+const TINTS: Record<ColorId, Partial<Look> & { metal?: number; glow: string }> = {
+    white: { shell: '#f3f1ea', band: '#d5dbe0', belly: '#fff6ee', head: '#faf6ee', claw: '#e3e9f2', tail: '#ffc4b8', glow: '#4a4a55' },
+    pink: { shell: '#ff9db8', band: '#e8648f', belly: '#ffdbe2', head: '#ff86a8', claw: '#ff6f9d', tail: '#ff4f86', glow: '#4d1024' },
+    black: { shell: '#2a2733', band: '#0f0d15', belly: '#5d5468', head: '#221f2b', claw: '#17141f', tail: '#7a2ad0', glow: '#1c0836' },
+    gold: { shell: '#ffc52e', band: '#d98a06', belly: '#ffe9a0', head: '#ffd04d', claw: '#ffb300', tail: '#ff9a1f', metal: 0.4, glow: '#7a4300' },
 };
 
 /** 各節往下捲的比例，尾巴捲得比較多 */
@@ -98,6 +106,7 @@ function plate(w: number, h: number, len: number): THREE.BufferGeometry {
 export class Shrimp {
     readonly root = new THREE.Group();
     readonly species: SpeciesId;
+    readonly color: ColorId | undefined;
     private readonly joints: THREE.Group[] = [];
     private readonly claws: THREE.Group[] = [];
     private readonly feelers: THREE.Group;
@@ -106,10 +115,16 @@ export class Shrimp {
     private flap = 0;
     private seed = 0;
 
-    constructor(species: SpeciesId, g: number) {
+    constructor(species: SpeciesId, g: number, color?: ColorId) {
         this.species = species;
-        const look = LOOKS[species];
+        this.color = color;
+        const tint = color && TINTS[color];
+        const look: Look = { ...LOOKS[species], ...tint };
         const mat = (this.mat = shellMaterial(look.alpha ?? 1, this.cook));
+        if (tint) {
+            mat.metalness = tint.metal ?? 0.05;
+            mat.emissive.set(tint.glow);
+        }
         const { shell, band, belly, fat } = look;
         const head = look.head ?? shell;
 
@@ -202,8 +217,7 @@ export class Shrimp {
             const w = (0.108 - i * 0.0095) * fat;
             const h = (0.112 - i * 0.0085) * fat;
             const seg = new Part();
-            const tint = look.stripes ? '#e8cf9f' : i % 2 ? band : shell;
-            seg.add(plate(w, h, SEG * 0.86), look.stripes ? tint : shell, { z: -SEG / 2 }, (_x, y, z) => (0.9 + y * 1.6) * (z < -SEG * 0.42 ? 0.72 : 1));
+            seg.add(plate(w, h, SEG * 0.86), shell, { z: -SEG / 2 }, (_x, y, z) => (0.9 + y * 1.6) * (z < -SEG * 0.42 ? 0.72 : 1));
             seg.add(ring(w * 0.955, 0.0085, 24, Math.PI), look.stripes ?? band, { z: -SEG * 0.86, y: h * 0.02, s: [1, h / w, look.stripes ? 3.4 : 1.4] });
             seg.add(plate(w * 0.84, h * 0.42, SEG * 0.7), belly, { z: -SEG / 2, y: -h * 0.42 });
             for (const s of [-1, 1]) if (i < 5) seg.add(plate(0.02, 0.052, 0.017), belly, { x: s * w * 0.48, y: -h * 0.92, z: -SEG * 0.5, rx: 0.45 });
@@ -224,7 +238,7 @@ export class Shrimp {
         const fan = new THREE.Group();
         fan.position.z = -SEG * 1.05;
         const tail = new Part();
-        tail.add(plate(0.029, 0.015, 0.105), look.stripes ? '#d9a45e' : band, { z: -0.085, y: 0.012 });
+        tail.add(plate(0.029, 0.015, 0.105), look.stripes ? look.claw : band, { z: -0.085, y: 0.012 });
         const sheen = (_x: number, _y: number, z: number) => 0.72 + 0.7 * Math.min(1, Math.abs(z) / 0.12);
         for (const s of [-1, 1]) {
             tail.add(plate(0.036, 0.0085, 0.09), look.tail, { x: s * 0.045, z: -0.08, ry: s * 0.36, y: 0.004 }, sheen);
@@ -345,7 +359,7 @@ export function shoalGeometry(): THREE.BufferGeometry {
 }
 
 /** 圖鑑、戰利品卡用的照片：直接拍模型 */
-export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, species: SpeciesId, size = 320): string {
+export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, species: SpeciesId, size = 320, color?: ColorId): string {
     const scene = new THREE.Scene();
     scene.environment = env;
     scene.environmentIntensity = 0.75;
@@ -358,7 +372,7 @@ export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | n
     scene.add(rimLight);
 
     const [min, max] = speciesOf(species).grams;
-    const shrimp = new Shrimp(species, (min + max) / 2);
+    const shrimp = new Shrimp(species, (min + max) / 2, color);
     shrimp.root.scale.setScalar(1);
     shrimp.pose(0.52);
     // 遙控器夾在兩螯中間，手不能舉開

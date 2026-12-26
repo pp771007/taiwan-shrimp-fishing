@@ -1,8 +1,9 @@
 /** 店裡的人講的話 */
 import type { NpcId } from '../engine/game.ts';
 
-/** 什麼時候開口：閒著、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、蝦王 */
-export type Cue = 'idle' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king';
+/** 什麼時候開口：閒著、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、蝦王、下戰帖、比輸你、比贏你 */
+export type Cue = 'idle' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
+export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     uncle: {
@@ -15,6 +16,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         early: ['太早，太早。', '牠還在考慮，你急什麼。'],
         dark: ['不要動，先顧竿子。'],
         king: ['三十年了……真的有。'],
+        dare: ['少年仔，輸贏一下。', '來，讓你見識一下。'],
+        beaten: ['有夠厲害，這罐給你。', '老了，手慢了。'],
+        beat: ['薑是老的辣。'],
     },
     kid: {
         idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！'],
@@ -26,6 +30,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         early: ['我都會等三秒。'],
         dark: ['鬼來了！'],
         king: ['牠有戴皇冠！'],
+        dare: ['我們來比賽！', '你敢跟我比嗎？'],
+        beaten: ['再一次！再一次啦！', '我的彈珠汽水……'],
+        beat: ['我贏了！阿公我贏了！'],
     },
     him: {
         idle: ['我以前釣很多，今天讓妳。', '這個要看手感啦。', '不是沒蝦，是牠們在休息。'],
@@ -35,6 +42,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         lose: ['這個我也常常這樣。'],
         dark: ['別怕，有我在。'],
         king: ['那隻是養的吧？'],
+        dare: ['欸，比一場，她在看。'],
+        beaten: ['我剛剛手滑。'],
+        beat: ['看到沒，這就是手感。'],
     },
     her: {
         idle: ['你不是說你很會嗎？', '我的浮標好像在動。', '等一下要吃鹽酥雞喔。'],
@@ -44,6 +54,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         big: ['好大隻，我會怕。'],
         dark: ['你放開我的手，那是我的竿子。'],
         king: ['可以合照嗎？'],
+        dare: ['跟我比好了，他太弱了。'],
+        beaten: ['你好強喔。'],
+        beat: ['嘿嘿，承讓。'],
     },
     pro: {
         idle: ['先看流水，再看人。', '我的鉤子一支三千。', '餌要掛直，不要偷懶。'],
@@ -55,6 +68,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         early: ['穩訊沒到底，不要動。'],
         dark: ['比賽不會因為停電就停。'],
         king: ['我要重新考慮我的人生。'],
+        dare: ['敢不敢跟我比？', '練習賽，來。'],
+        beaten: ['……我回去練。'],
+        beat: ['差距就在這裡。'],
     },
     rider: {
         idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '餐點還是熱的，沒事。'],
@@ -65,6 +81,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         early: ['還沒到就按已送達喔？'],
         dark: ['我有頭燈，不用怕。'],
         king: ['這隻我送不動。'],
+        dare: ['比一場？我還有十分鐘。'],
+        beaten: ['好啦，五星好評。'],
+        beat: ['已送達。'],
     },
     teacher: {
         idle: ['腰打直，眼睛看前面。', '以前學生比蝦子難帶。'],

@@ -51,6 +51,28 @@ export const SPECIES: readonly Species[] = [
 
 export const speciesOf = (id: SpeciesId): Species => SPECIES.find((s) => s.id === id)!;
 
+/** 變色的蝦：同一種蝦，顏色不一樣，回蝦貴好幾倍。什麼時候會中沒人知道 */
+export type ColorId = 'white' | 'pink' | 'black' | 'gold';
+export const COLORS: readonly { id: ColorId; name: string; weight: number; worth: number }[] = [
+    { id: 'white', name: '白玉', weight: 48, worth: 2 },
+    { id: 'pink', name: '粉紅', weight: 28, worth: 3 },
+    { id: 'black', name: '墨黑', weight: 17, worth: 4 },
+    { id: 'gold', name: '黃金', weight: 7, worth: 9 },
+];
+export const COLOR_CHANCE = 1 / 24;
+export const colorOf = (id: ColorId) => COLORS.find((c) => c.id === id)!;
+/** 身上有東西的（彩帶、遙控器、金項鍊、蝦王）不變色 */
+export const COLORFUL: readonly SpeciesId[] = ['female', 'male', 'roe', 'soft', 'kuruma', 'blue'];
+export const nameOf = (c: { species: SpeciesId; color?: ColorId | undefined }) => (c.color ? colorOf(c.color).name : '') + speciesOf(c.species).name;
+
+/** 尺寸章：在這一種的大小範圍裡排到哪。大約三隻有一隻大隻、七隻一隻特大、三十隻一隻巨無霸 */
+export const SIZES: readonly { name: string; from: number }[] = [{ name: '大隻', from: 0.55 }, { name: '特大', from: 0.8 }, { name: '巨無霸', from: 0.95 }];
+/** 0 沒有章，1–3 對到上面第幾個 */
+export function sizeRank(id: SpeciesId, g: number): number {
+    const [min, max] = speciesOf(id).grams;
+    return SIZES.filter((s) => (g - min) / (max - min) >= s.from).length;
+}
+
 // ------ 釣餌
 
 export type BaitId = 'dry' | 'liver' | 'greenTail' | 'pork' | 'gut' | 'shrimpMeat';

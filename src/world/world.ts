@@ -441,7 +441,7 @@ export class World {
         const cols = list.length > 3 ? 2 : list.length;
         const rnd = scatter(list.length + 3);
         this.grilling = list.map((c, i) => {
-            const shrimp = new Shrimp(c.species, c.g);
+            const shrimp = new Shrimp(c.species, c.g, c.color);
             shrimp.root.scale.multiplyScalar(Math.min(1, (cols === 3 ? 0.16 : 0.18) / shrimp.root.scale.x));
             const row = Math.floor(i / cols);
             // 頭朝右、螯伸得長，整排往左挪一點才會在正中間
@@ -791,11 +791,11 @@ export class World {
         if (list !== this.hookedFor) {
             this.hookedFor = list;
             // 從拉扯變成上岸是同一隻，不用重做
-            if (!list || this.hooked.length !== list.length || this.hooked.some((s, i) => s.species !== list[i]!.species)) {
+            if (!list || this.hooked.length !== list.length || this.hooked.some((s, i) => s.species !== list[i]!.species || s.color !== list[i]!.color)) {
                 this.dropHooked();
                 this.hookedFor = list;
                 for (const c of list ?? []) {
-                    const s = new Shrimp(c.species, c.g);
+                    const s = new Shrimp(c.species, c.g, c.color);
                     const holder = new THREE.Group();
                     holder.add(s.root);
                     this.scene.add(holder);

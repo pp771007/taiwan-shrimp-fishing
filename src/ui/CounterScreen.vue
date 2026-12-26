@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { TICKETS, speciesOf } from '../engine/balance.ts';
+import { TICKETS, nameOf } from '../engine/balance.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
@@ -34,9 +34,9 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                 <template v-if="mode === 'sell'">
                     <header><Icon name="scale" /><h2>回蝦</h2><span class="end pen">{{ jin(quote.g) }}</span></header>
                     <div class="body list">
-                        <div v-for="l in quote.lines" :key="l.species" class="line">
-                            <img :src="s.photo(l.species)" alt="" />
-                            <span class="grow">{{ speciesOf(l.species).name }}</span>
+                        <div v-for="l in quote.lines" :key="`${l.species}:${l.color}`" class="line">
+                            <img :src="s.photo(l.species, l.color)" alt="" />
+                            <span class="grow">{{ nameOf(l) }}</span>
                             <span class="pen many">{{ l.count }} 隻</span>
                             <span class="pen sum">{{ money(l.coins) }}</span>
                         </div>

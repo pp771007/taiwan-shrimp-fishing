@@ -43,7 +43,7 @@ onUnmounted(() => onFrame.delete(follow));
         <Transition name="pop">
             <div v-if="gift" :key="gift.key" class="gift">
                 <Icon :name="`drink:${gift.drink}`" />
-                <div><p>{{ gift.why === 'double' ? '老闆請你' : '彩帶蝦換到' }}</p><b>{{ drinkOf(gift.drink).name }}</b><p class="dim">{{ drinkOf(gift.drink).effect }}</p></div>
+                <div><p>{{ gift.why }}</p><b>{{ drinkOf(gift.drink).name }}</b><p class="dim">{{ drinkOf(gift.drink).effect }}</p></div>
             </div>
         </Transition>
     </div>

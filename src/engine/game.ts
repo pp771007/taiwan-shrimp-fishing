@@ -1,8 +1,8 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、蝦王榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
     BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
-    RIVALS, START_COINS, TICKETS, baitOf, hookOf, rigOf, rodOf, speciesOf,
-    type BaitId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
+    RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
+    type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
 } from './balance.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { PLAIN, wearKey, type Me, type Wear, type WearKind } from './look.ts';
@@ -14,6 +14,8 @@ export const SAVE_VERSION = 1;
 export interface DexEntry {
     count: number;
     bestG: number;
+    /** 釣過哪幾種顏色 */
+    colors?: ColorId[];
 }
 export interface Save {
     version: number;
@@ -51,7 +53,7 @@ export interface Save {
     kingAt: number;
     /** 遙控器：還沒釣到、在身上、還給老闆了 */
     remote: 'lost' | 'held' | 'returned';
-    stats: { casts: number; caught: number; doubles: number; bestStreak: number; spent: number; earned: number; biggestG: number };
+    stats: { casts: number; caught: number; doubles: number; bestStreak: number; spent: number; earned: number; biggestG: number; duels: number };
     /** 看過哪些教學 */
     taught: string[];
     me: Me;
@@ -84,7 +86,7 @@ export function newSave(): Save {
         champion: false,
         kingAt: NEVER,
         remote: 'lost',
-        stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0 },
+        stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0, duels: 0 },
         taught: [],
         me: { name: '', look: { ...PLAIN } },
         closet: [],
@@ -109,9 +111,10 @@ export type GameEvent =
     | FishEvent
     | { type: 'stock'; ribbons: number }
     | { type: 'timeWarning' | 'ticketEnd' | 'baitOut' | 'sipEnd' | 'omen' | 'kingCaught' | 'matchEnd' | 'matchHalf' }
-    | { type: 'gift'; drink: DrinkId; why: 'double' | 'ribbon' | 'rank' }
+    | { type: 'gift'; drink: DrinkId; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'prize'; coins: number }
-    | { type: 'newSpecies' | 'record'; species: SpeciesId }
+    | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
+    | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId }
     | { type: 'rankUp'; rival: Rival; rank: number }
     | { type: 'npc'; id: NpcId; double: boolean }
     | { type: 'blackout'; on: boolean };
@@ -126,6 +129,28 @@ export interface Match {
     /** 第一次當上蝦王 */
     first: boolean;
 }
+
+/** 鄰座的人找你比一場：先釣到幾隻的贏。不理他就算了，輸了也不扣東西 */
+export interface Duel {
+    id: NpcId;
+    on: boolean;
+    /** 還沒答應時是他等多久，開始之後是比多久 */
+    leftMs: number;
+    mine: number;
+    theirs: number;
+}
+export const DUEL_GOAL = 2;
+export const DUEL_ASK_MS = 10_000;
+const DUEL_MS = 120_000;
+const DUEL_CHANCE = 0.75;
+/** 比的時候都很認真，中得比平常快；這樣程度差不多的人大約六成會贏 */
+const DUEL_EVERY: Partial<Record<NpcId, readonly [number, number]>> = {
+    kid: [22_000, 42_000], her: [17_000, 34_000], him: [18_000, 36_000], rider: [13_000, 27_000], uncle: [11_000, 22_000], pro: [9_000, 19_000],
+};
+/** 會釣了才來找你 */
+const DUEL_FROM_CAUGHT = 10;
+/** 你排到第幾，誰會覺得可以跟你比 */
+const DUEL_BY_RANK: readonly (readonly NpcId[])[] = [['kid'], ['kid', 'her'], ['her', 'him', 'rider'], ['him', 'rider'], ['rider', 'uncle'], ['rider', 'uncle', 'pro'], ['uncle', 'pro']];
 
 /** 時間剩這麼多時廣播 */
 const WARN_MS = 50_000;
@@ -145,6 +170,9 @@ const NPC_CROWD: Record<NpcId, number> = { uncle: 0.85, pro: 0.6, rider: 0.9, hi
 const UNCLE_SEAT = 9;
 /** 下竿離別人的浮標這麼近會炒米粉 */
 const NOODLE_M = 0.42;
+/** 前幾隻最好釣，再釣這麼多隻之後全開 */
+const EASY_CAUGHT = 10;
+const SEASON_CAUGHT = 70;
 /** 前幾竿還在學怎麼丟，不纏線 */
 const NOODLE_FREE_CASTS = 8;
 const NOODLE_CHANCE = 0.55;
@@ -158,12 +186,17 @@ const FULL_STARS_G = [70, 170, 300] as const;
 /** 整數小時的單，最後一小時跟單子同時結束；差這麼一點就當作一起，超時拉上來那隻才算得進這一小時 */
 const SAME_END_MS = 1000;
 
+/** 老闆還沒降價時，這一隻回蝦多少 */
+export const worthOf = (c: Catch) => (c.g / JIN_G) * speciesOf(c.species).pricePerJin * (c.color ? colorOf(c.color).worth : 1);
+
 export class Game {
     save: Save;
     readonly pool: Pool;
     readonly fishing: Fishing;
     npcs: Npc[] = [];
     match: Match | null = null;
+    duel: Duel | null = null;
+    private duelAt = Infinity;
     blackoutMs = 0;
     private blackoutAt = Infinity;
     private warned = false;
@@ -196,10 +229,10 @@ export class Game {
     private get finishing(): boolean {
         return this.fishing.phase === 'fight' || this.fishing.phase === 'landed';
     }
-    /** 訊號多複雜：頭一小時最單純，四小時後全開 */
+    /** 訊號多複雜：看釣過幾隻，不看坐了多久 —— 還抓不到訣竅的人，不會越坐越難 */
     get seasoned(): number {
-        const hours = this.save.playedMs / HOUR_MS;
-        return hours < 0.6 ? 0 : clamp((hours - 0.6) / 3.5, 0.08, 1);
+        const { caught } = this.save.stats;
+        return caught < EASY_CAUGHT ? 0 : clamp((caught - EASY_CAUGHT) / SEASON_CAUGHT, 0.08, 1);
     }
 
     // ------ 櫃台
@@ -238,15 +271,17 @@ export class Game {
         const g = net.reduce((sum, c) => sum + c.g, 0);
         const over = Math.max(0, this.save.soldG + g / 2 - BUYBACK.fullG) / JIN_G;
         const factor = clamp(1 - over * BUYBACK.perJin, BUYBACK.floor, 1);
-        const rows = new Map<SpeciesId, { species: SpeciesId; count: number; g: number; coins: number }>();
+        const rows = new Map<string, { species: SpeciesId; color: ColorId | undefined; count: number; g: number; coins: number }>();
         for (const c of net) {
-            const row = rows.get(c.species) ?? { species: c.species, count: 0, g: 0, coins: 0 };
+            const key = `${c.species}:${c.color ?? ''}`;
+            const row = rows.get(key) ?? { species: c.species, color: c.color, count: 0, g: 0, coins: 0 };
             row.count++;
             row.g += c.g;
-            row.coins += (c.g / JIN_G) * speciesOf(c.species).pricePerJin * factor;
-            rows.set(c.species, row);
+            row.coins += worthOf(c) * factor;
+            rows.set(key, row);
         }
-        const lines = [...rows.values()].map((r) => ({ ...r, coins: Math.round(r.coins) }));
+        // 變色的排最前面，一眼就看到值錢的
+        const lines = [...rows.values()].map((r) => ({ ...r, coins: Math.round(r.coins) })).sort((a, b) => Number(b.color !== undefined) - Number(a.color !== undefined));
         return { g, factor, lines, total: lines.reduce((sum, l) => sum + l.coins, 0) };
     }
 
@@ -351,6 +386,7 @@ export class Game {
     }
     leaveSeat(): void {
         if (this.fishing.phase === 'landed') this.stow();
+        this.duel = null;
         this.save.seat = null;
         this.fishing.reset();
         if (this.running && this.save.ticketMs <= 0) this.closeTicket();
@@ -369,7 +405,61 @@ export class Game {
     stow(): Catch[] {
         const got = this.fishing.stow();
         this.keep(got, this.save, this.out, this.match);
+        const { duel } = this;
+        if (duel?.on && got.length) {
+            duel.mine += got.length;
+            this.out.push({ type: 'duelMine', id: duel.id });
+            this.settleDuel(false);
+        }
         return got;
+    }
+
+    // ------ 跟鄰座比一場
+
+    acceptDuel(): boolean {
+        const { duel } = this;
+        if (!duel || duel.on) return false;
+        Object.assign(duel, { on: true, leftMs: DUEL_MS });
+        // 從現在開始算，他剛好要中的那一隻不算數
+        const npc = this.npcs.find((n) => n.id === duel.id)!;
+        npc.pullingMs = 0;
+        npc.nextMs = this.nextPull(npc.id);
+        this.out.push({ type: 'duelOn', id: duel.id });
+        return true;
+    }
+    private askDuel(): void {
+        const { save } = this;
+        this.duelAt = Infinity;
+        if (save.ticketMs < DUEL_ASK_MS + DUEL_MS / 2) return;
+        const near = DUEL_BY_RANK[Math.min(save.rank, DUEL_BY_RANK.length - 1)]!.filter((id) => this.npcs.some((n) => n.id === id));
+        if (!near.length) return;
+        this.duel = { id: this.rng.pick(near), on: false, leftMs: DUEL_ASK_MS, mine: 0, theirs: 0 };
+        this.out.push({ type: 'duelAsk', id: this.duel.id });
+    }
+    private tickDuel(ms: number): void {
+        const calm = this.fishing.phase === 'ready' || this.fishing.phase === 'soak';
+        if (!this.duel && this.save.window.ms >= this.duelAt && calm && this.blackoutMs <= 0 && !this.fishing.stalked) this.askDuel();
+        const { duel } = this;
+        if (!duel) return;
+        duel.leftMs -= ms;
+        // 時間到了但正在拉，讓他拉完
+        if (duel.leftMs > 0 || (duel.on && this.finishing)) return;
+        if (duel.on) this.settleDuel(true);
+        else {
+            this.duel = null;
+            this.out.push({ type: 'duelGone', id: duel.id });
+        }
+    }
+    /** `over`：時間到了，沒到幾隻也要算 */
+    private settleDuel(over: boolean): void {
+        const { id, mine, theirs } = this.duel!;
+        if (!over && mine < DUEL_GOAL && theirs < DUEL_GOAL) return;
+        this.duel = null;
+        if (mine > theirs) {
+            this.save.stats.duels++;
+            this.out.push({ type: 'duelWon', id });
+            this.gift(this.save, this.out, 'duel');
+        } else this.out.push({ type: mine === theirs ? 'duelDraw' : 'duelLost', id });
     }
 
     /** 要寫進存檔的樣子：還掛在手上的當作已經進網子，看戰利品看到一半關掉也不會不見 */
@@ -385,7 +475,13 @@ export class Game {
             const entry = save.dex[c.species];
             if (!entry) out.push({ type: 'newSpecies', species: c.species });
             else if (c.g > entry.bestG) out.push({ type: 'record', species: c.species });
-            save.dex[c.species] = { count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g) };
+            if (sizeRank(c.species, c.g) > sizeRank(c.species, entry?.bestG ?? 0)) out.push({ type: 'newSize', species: c.species });
+            const colors = [...(entry?.colors ?? [])];
+            if (c.color && !colors.includes(c.color)) {
+                colors.push(c.color);
+                out.push({ type: 'newColor', species: c.species });
+            }
+            save.dex[c.species] = { count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g), ...(colors.length && { colors }) };
             save.net.push(c);
             save.stats.caught++;
             save.stats.biggestG = Math.max(save.stats.biggestG, c.g);
@@ -526,7 +622,7 @@ export class Game {
         this.fishing.reset();
     }
 
-    private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon'): void {
+    private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon' | 'duel'): void {
         const drink = this.rng.weighted(DRINKS, (d) => d.weight).id;
         this.addDrink(save, drink);
         out.push({ type: 'gift', drink, why });
@@ -556,6 +652,7 @@ export class Game {
         this.running = true;
         if (save.window.ms === 0) this.openHour();
         this.startBlackout();
+        this.tickDuel(ms);
         save.ticketMs = Math.max(0, save.ticketMs - ms);
         save.window.ms += ms;
         if (save.window.ms >= HOUR_MS && save.ticketMs > SAME_END_MS) save.window = freshWindow();
@@ -564,6 +661,8 @@ export class Game {
             this.out.push({ type: 'timeWarning' });
         }
         if (save.ticketMs <= 0 && !this.finishing) {
+            if (this.duel?.on) this.settleDuel(true);
+            this.duel = null;
             this.closeTicket();
             this.out.push({ type: 'ticketEnd' });
         }
@@ -574,6 +673,7 @@ export class Game {
         this.pool.stock();
         const ribbons = (this.save.window.ribbons = this.rng.chance(RIBBON_CHANCE) ? this.rng.int(1, 3) : 0);
         this.blackoutAt = this.save.rank > 0 && this.rng.chance(BLACKOUT_CHANCE) ? this.rng.range(60_000, HOUR_MS - 60_000) : Infinity;
+        this.duelAt = this.save.stats.caught >= DUEL_FROM_CAUGHT && this.rng.chance(DUEL_CHANCE) ? this.rng.range(35_000, 150_000) : Infinity;
         this.out.push({ type: 'stock', ribbons });
     }
 
@@ -673,13 +773,19 @@ export class Game {
         return clampCast(seat, 6, seat.x + fx * far - fz * side, seat.z + fz * far + fx * side);
     }
 
+    private nextPull(id: NpcId): number {
+        const serious = this.duel?.on && this.duel.id === id ? DUEL_EVERY[id] : undefined;
+        return this.rng.range(...(serious ?? NPC_EVERY[id]));
+    }
     private tickNpcs(ms: number): void {
         for (const n of this.npcs) {
+            // 你在看戰利品，跟你比的那個人也等一下
+            if (this.duel?.on && this.duel.id === n.id && this.fishing.phase === 'landed') continue;
             if (n.pullingMs > 0) {
                 n.pullingMs -= ms;
                 if (n.pullingMs <= 0) {
                     n.spot = this.npcSpot(n.seat);
-                    n.nextMs = this.rng.range(...NPC_EVERY[n.id]);
+                    n.nextMs = this.nextPull(n.id);
                 }
                 continue;
             }
@@ -690,6 +796,11 @@ export class Game {
             if (n.nextMs > 0) continue;
             n.pullingMs = NPC_PULL_MS;
             this.out.push({ type: 'npc', id: n.id, double: (n.id === 'uncle' || n.id === 'pro') && this.rng.chance(0.2) });
+            if (this.duel?.on && this.duel.id === n.id && this.isFishing) {
+                this.duel.theirs++;
+                this.out.push({ type: 'duelTheirs', id: n.id });
+                this.settleDuel(false);
+            }
         }
     }
 }

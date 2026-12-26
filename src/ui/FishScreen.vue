@@ -2,8 +2,10 @@
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
 import { HOUR_MS, RIVALS } from '../engine/balance.ts';
+import { DUEL_GOAL } from '../engine/game.ts';
 import CatchCard from './CatchCard.vue';
 import CoachPanel from './CoachPanel.vue';
+import DuelCard from './DuelCard.vue';
 import Coins from './Coins.vue';
 import FightGauge from './FightGauge.vue';
 import Icon from './Icon.vue';
@@ -39,6 +41,11 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
             <ol v-if="g.match" class="score">
                 <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span :class="{ who: r.id === 'me' }">{{ r.name }}</span><b>{{ r.count }}</b></li>
             </ol>
+            <div v-else-if="g.duel?.on" class="goal duel" role="img" :aria-label="`你 ${g.duel.mine} 隻，對手 ${g.duel.theirs} 隻，先到 ${DUEL_GOAL} 隻的贏`">
+                <img :src="s.face('me')" alt="" /><span class="pips"><i v-for="i in DUEL_GOAL" :key="i" :class="{ got: g.duel.mine >= i }" /></span>
+                <b>{{ clock(g.duel.leftMs) }}</b>
+                <span class="pips"><i v-for="i in DUEL_GOAL" :key="i" :class="{ got: g.duel.theirs > DUEL_GOAL - i }" /></span><img :src="s.face(g.duel.id)" alt="" />
+            </div>
             <div v-else-if="rival" class="goal" role="img" :aria-label="`這小時 ${g.save.window.g} 克，贏過${rival.name}要 ${rival.hourG} 克`">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <span class="bar"><i :style="{ width: `${progress * 100}%` }" /></span>
@@ -60,6 +67,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 
         <FightGauge v-if="g.fishing.phase === 'fight'" />
         <CoachPanel v-if="coach" />
+        <Transition name="rise"><DuelCard v-if="g.duel && !g.duel.on && !quiet && g.fishing.phase !== 'bite'" /></Transition>
         <Transition name="rise"><CatchCard v-if="card" :card="card" /></Transition>
         <span class="sr" role="status">{{ g.save.window.count }} 隻 {{ jin(g.save.window.g) }}，每 {{ HOUR_MS / 60000 }} 分鐘重算</span>
     </div>
@@ -79,6 +87,13 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 .faces { display: flex; }
 .faces img { width: 34px; height: 34px; border-radius: 3px; background: #bfe3d3; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
 .faces img + img { margin-left: -9px; rotate: 4deg; }
+.duel { gap: 9px; padding: 5px 12px 6px; background: var(--grain), var(--neon); }
+.duel img { width: 42px; height: 42px; border-radius: 3px; background: #a9cfe8; box-shadow: 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; }
+.duel b { min-width: 2.4em; color: var(--red); font-size: 20px; font-weight: 400; font-variant-numeric: tabular-nums; text-align: center; }
+.pips { display: flex; gap: 5px; }
+.pips i { width: 19px; height: 19px; border: 2.4px solid var(--ink); border-radius: 50%; background: #fffdf0; }
+.pips .got { background: var(--red); animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
+@keyframes pip { from { scale: 2.2; } }
 .bar { width: 64px; height: 15px; background: repeating-linear-gradient(90deg, var(--ink) 0 1.4px, transparent 1.4px 8px) 0 100% / 100% 5px no-repeat, linear-gradient(var(--ink) 0 0) 0 100% / 100% 1.6px no-repeat; }
 .bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); transition: width 0.5s; }
 .num { font-variant-numeric: tabular-nums; }

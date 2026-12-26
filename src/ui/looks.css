@@ -143,6 +143,8 @@
     rotate: 7deg;
     mix-blend-mode: multiply;
 }
+/* 橫著蓋的尺寸章 */
+.seal.flat { padding: 2px 7px 3px; writing-mode: horizontal-tb; }
 
 /* 估價單撕一張下來 */
 .board.slip { padding: 34px 18px 18px; box-shadow: 5px -5px 0 -1px #f6b9c6, 9px -9px 0 -2px #b5dbe8, 0 14px 30px rgb(0 0 0 / 0.5); }

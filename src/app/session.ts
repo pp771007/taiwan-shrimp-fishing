@@ -1,7 +1,7 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
-import { RIVALS, SPECIES, baitOf, rigOf, speciesOf, type BaitId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { RIVALS, SPECIES, baitOf, colorOf, rigOf, sizeRank, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { Game, newSave, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
 import type { Catch } from '../engine/fishing.ts';
 import type { Me, Wear, WearKind } from '../engine/look.ts';
@@ -9,7 +9,7 @@ import { rivalFaces } from '../ui/text.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import { World } from '../world/world.ts';
-import { BOSS, LINES, type BossCue, type Cue } from './lines.ts';
+import { BOSS, LINES, NPC_NAMES, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
@@ -24,7 +24,8 @@ export type Modal =
     | { kind: 'cooked'; stars: number; burnt: number }
     | { kind: 'elsewhere' };
 export interface Card {
-    items: (Catch & { fresh: boolean; record: boolean })[];
+    /** `size`：蓋第幾級的尺寸章，0 是沒有 */
+    items: (Catch & { fresh: boolean; record: boolean; size: number })[];
     at: number;
 }
 export interface Shout {
@@ -76,7 +77,9 @@ export class Session {
     readonly card = shallowRef<Card | null>(null);
     readonly shout = shallowRef<Shout | null>(null);
     readonly notes = shallowRef<Note[]>([]);
-    readonly gift = shallowRef<{ drink: DrinkId; why: 'double' | 'ribbon'; key: number } | null>(null);
+    readonly gift = shallowRef<{ drink: DrinkId; why: string; key: number } | null>(null);
+    /** 下戰帖的人說的那句 */
+    readonly dare = ref('');
     readonly bubble = shallowRef<Bubble | null>(null);
     readonly coach = shallowRef<Coach | null>(null);
     /** 烤台上放的是網子裡的哪幾隻 */
@@ -85,7 +88,7 @@ export class Session {
     readonly onFrame = new Set<(dt: number) => void>();
 
     private readonly modals: Modal[] = [];
-    private readonly photos = new Map<SpeciesId, string>();
+    private readonly photos = new Map<string, string>();
     private readonly faces = new Map<PersonId | 'me', string>();
     private readonly darkroom: (() => unknown)[] = [
         () => this.face('uncle'),
@@ -242,7 +245,10 @@ export class Session {
                 buzz(70);
                 this.learn('strike');
                 this.learn('nibble');
-                if (e.grade === 'snag') this.yell('巴蝦！', 'good', '勾到身體了');
+                if (e.color) {
+                    audio.play('fresh');
+                    this.yell(`${colorOf(e.color).name}的！`, 'good');
+                } else if (e.grade === 'snag') this.yell('巴蝦！', 'good', '勾到身體了');
                 break;
             case 'flick':
                 audio.play('flick');
@@ -301,10 +307,33 @@ export class Session {
                 break;
             }
             case 'gift':
-                if (e.why === 'rank') break;
                 audio.play('gift');
-                this.gift.value = { drink: e.drink, why: e.why, key: ++this.key };
+                this.gift.value = { drink: e.drink, why: { double: '老闆請你', ribbon: '彩帶蝦換到', duel: '你贏了' }[e.why], key: ++this.key };
                 this.giftLeft = NOTE_MS;
+                break;
+            case 'duelAsk':
+                this.dare.value = this.lineOf(e.id, 'dare');
+                audio.speak(e.id, this.dare.value.length);
+                buzz(30);
+                break;
+            case 'duelOn':
+                audio.play('whistle');
+                this.world.hall.ticker.say(`${this.seatNo} 號 跟${NPC_NAMES[e.id]}比一場`, '#ffd23f');
+                break;
+            case 'duelMine': audio.play('chime'); break;
+            case 'duelTheirs': buzz(30); break;
+            case 'duelWon':
+                audio.play('rank');
+                this.speak(e.id, this.lineOf(e.id, 'beaten'));
+                break;
+            case 'duelLost':
+                audio.play('bell');
+                this.yell('輸了', 'bad');
+                this.speak(e.id, this.lineOf(e.id, 'beat'));
+                break;
+            case 'duelDraw':
+                audio.play('bell');
+                this.yell('平手', 'plain');
                 break;
             case 'prize':
                 audio.play('coins');
@@ -357,7 +386,17 @@ export class Session {
 
     private land(catches: readonly Catch[]): void {
         const { dex } = this.game.save;
-        const items = catches.map((c) => ({ ...c, fresh: !dex[c.species], record: (dex[c.species]?.bestG ?? Infinity) < c.g }));
+        const items = catches.map((c) => {
+            const had = dex[c.species];
+            const size = sizeRank(c.species, c.g);
+            return {
+                ...c,
+                fresh: !had || (c.color !== undefined && !had.colors?.includes(c.color)),
+                record: (had?.bestG ?? Infinity) < c.g,
+                // 第一次到這個尺寸，或是真的很大隻才蓋
+                size: size > 1 || size > sizeRank(c.species, had?.bestG ?? 0) ? size : 0,
+            };
+        });
         this.card.value = { items, at: performance.now() };
         this.learn('fight');
         const two = catches.length > 1;
@@ -391,8 +430,11 @@ export class Session {
         const able = this.game.npcs.filter((n) => (!only || n.id === only) && LINES[n.id][cue] && this.world.sees(n.id));
         const who = able[Math.floor(Math.random() * able.length)];
         if (!who) return;
-        const lines = LINES[who.id][cue]!;
-        this.speak(who.id, lines[Math.floor(Math.random() * lines.length)]!);
+        this.speak(who.id, this.lineOf(who.id, cue));
+    }
+    private lineOf(id: NpcId, cue: Cue): string {
+        const lines = LINES[id][cue]!;
+        return lines[Math.floor(Math.random() * lines.length)]!;
     }
 
     private speak(who: NpcId | 'boss', text: string): void {
@@ -629,6 +671,11 @@ export class Session {
         this.touch();
     }
 
+    acceptDuel(): void {
+        this.game.acceptDuel();
+        this.touch();
+    }
+
     // ------ 烤蝦、刷池子、比賽
 
     lightGrill(pick: number[]): void {
@@ -683,9 +730,10 @@ export class Session {
         this.leaveLook();
     }
 
-    photo(species: SpeciesId): string {
-        let url = this.photos.get(species);
-        if (!url) this.photos.set(species, (url = photograph(this.world.renderer, this.world.env, species, 360)));
+    photo(species: SpeciesId, color?: ColorId): string {
+        const key = `${species}:${color ?? ''}`;
+        let url = this.photos.get(key);
+        if (!url) this.photos.set(key, (url = photograph(this.world.renderer, this.world.env, species, 360, color)));
         return url;
     }
     face(id: PersonId | 'me'): string {
