@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { useSession } from '../app/session.ts';
+import Icon from './Icon.vue';
+
+const s = useSession();
+const { coach } = s;
+</script>
+
+<template>
+    <div v-if="coach" class="coach">
+        <div class="say"><img :src="s.face('uncle')" alt="阿土伯" /><p role="status">{{ coach.text }}</p></div>
+        <div :key="coach.hand" class="hand" :class="coach.hand"><i /><Icon name="hand" /></div>
+    </div>
+</template>
+
+<style scoped>
+.say { position: absolute; top: calc(var(--edge-t) + 104px); left: 50%; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 28px); padding: 8px 18px 9px 8px; border: 3px solid var(--ink); border-radius: 34px; background: #fff; box-shadow: 0 5px 10px rgb(0 0 0 / 0.35); translate: -50% 0; animation: pop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.say img { width: 50px; height: 50px; flex: none; border-radius: 50%; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; }
+.say p { font-size: 19px; line-height: 1.35; }
+.hand { position: absolute; top: 58%; left: 34%; }
+.hand .icon { position: relative; display: block; width: 76px; height: 76px; filter: drop-shadow(0 4px 5px rgb(0 0 0 / 0.4)); }
+.hand i { position: absolute; top: -16px; left: 0; width: 54px; height: 54px; border: 4px solid #fff; border-radius: 50%; opacity: 0; }
+.drag .icon { animation: drag 2.4s ease-in-out infinite; }
+.tap .icon { animation: tap 1.3s ease-in-out infinite; }
+.tap i { animation: ring 1.3s ease-out infinite; }
+.swipe .icon { animation: swipe 1.05s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
+.hold .icon { scale: 0.9; }
+.hold i { opacity: 1; animation: press 0.9s ease-in-out infinite; }
+.release .icon { animation: release 1.2s ease-in-out infinite; }
+@keyframes drag { 0% { transform: translate(-30px, 34px); opacity: 0; } 15% { opacity: 1; } 70% { transform: translate(44px, -42px); opacity: 1; } 100% { transform: translate(44px, -62px); opacity: 0; } }
+@keyframes tap { 0%, 100% { transform: translateY(-9px); } 45% { transform: none; } }
+@keyframes ring { 0%, 40% { scale: 0.4; opacity: 0; } 50% { opacity: 1; } 100% { scale: 1.3; opacity: 0; } }
+@keyframes swipe { 0% { transform: translateY(70px); opacity: 0; } 20% { opacity: 1; } 70% { transform: translateY(-90px); opacity: 1; } 100% { transform: translateY(-110px); opacity: 0; } }
+@keyframes press { 50% { scale: 1.25; } }
+@keyframes release { 0%, 100% { transform: translateY(0); opacity: 0.95; } 50% { transform: translateY(-26px) rotate(-8deg); opacity: 0.7; } }
+@media (min-aspect-ratio: 1/1) { .say { top: calc(var(--edge-t) + 6px); } .hand { left: 40%; } }
+</style>

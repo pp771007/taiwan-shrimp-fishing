@@ -1,0 +1,36 @@
+import { createApp } from 'vue';
+import { SESSION, Session } from './app/session.ts';
+import { attachBack } from './app/back.ts';
+import { attachGestures } from './app/gestures.ts';
+import { watchForUpdate } from './pwa.ts';
+import App from './ui/App.vue';
+import './ui/skin.css';
+import { loadFonts } from './world/signs.ts';
+
+const shutter = document.getElementById('shutter')!;
+const stage = document.getElementById('stage') as HTMLCanvasElement;
+
+async function open(): Promise<void> {
+    await loadFonts();
+    const session = new Session(stage);
+    attachGestures(session, stage);
+    attachBack(session);
+    watchForUpdate(session);
+    createApp(App).provide(SESSION, session).mount('#app');
+    session.start();
+    window.addEventListener('resize', () => session.world.resize());
+    document.addEventListener('visibilitychange', () => {
+        session.audio.pause(document.hidden);
+        if (document.hidden) session.persist();
+    });
+    window.addEventListener('pagehide', () => session.persist());
+    // 第一格要編譯所有材質，等它真的畫出來再拉開鐵門
+    requestAnimationFrame(() => requestAnimationFrame(() => shutter.classList.add('up')));
+    shutter.addEventListener('transitionend', () => shutter.remove());
+    if (import.meta.env.DEV) Object.assign(window, { session });
+}
+
+open().catch((e: unknown) => {
+    shutter.classList.add('broken');
+    throw e;
+});

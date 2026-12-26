@@ -21,6 +21,8 @@ export default defineConfig(
     {
         files: ['**/*.vue'],
         languageOptions: { parserOptions: { parser: tseslint.parser }, globals: globals.browser },
+        // 全是自己的元件，用大寫開頭跟原生標籤分得開
+        rules: { 'vue/multi-word-component-names': 'off' },
     },
     {
         files: ['src/**/*.ts'],

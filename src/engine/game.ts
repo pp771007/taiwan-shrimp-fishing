@@ -132,6 +132,8 @@ const NPC_CROWD: Record<NpcId, number> = { uncle: 0.85, pro: 0.6, rider: 0.9, hi
 const UNCLE_SEAT = 9;
 /** 下竿離別人的浮標這麼近會炒米粉 */
 const NOODLE_M = 0.42;
+/** 前幾竿還在學怎麼丟，不纏線 */
+const NOODLE_FREE_CASTS = 8;
 const NOODLE_CHANCE = 0.55;
 const RIBBON_CHANCE = 0.45;
 const RIBBON_PER_CAST = 0.16;
@@ -569,7 +571,7 @@ export class Game {
             seasoned: this.seasoned,
             lure: this.lure(),
             crowd: (x, z) => this.crowd(x, z),
-            noodle: (x, z) => (this.npcs.some((n) => Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M) ? NOODLE_CHANCE : 0),
+            noodle: (x, z) => (save.stats.casts > NOODLE_FREE_CASTS && this.npcs.some((n) => Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M) ? NOODLE_CHANCE : 0),
         };
     }
 

@@ -1,0 +1,317 @@
+/*
+ * 介面的材質，全部取自蝦場：
+ *   壓克力招牌 → 會按的鈕（紅、金、綠）
+ *   複寫紙單子 → 跳出來的紙（淡黃、手寫藍字、撕開的鋸齒邊）
+ *   跑馬燈     → 剩多少時間
+ * 這裡只管長相，東西擺哪裡寫在各自的元件裡。
+ */
+@font-face { font-family: 'Shrimp UI'; src: url('/fonts/ui.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'Shrimp Hand'; src: url('/fonts/hand.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'Shrimp Sign'; src: url('/fonts/sign.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'Shrimp LED'; src: url('/fonts/led.woff2') format('woff2'); font-display: block; }
+
+:root {
+    --ink: #3b2219;
+    --dim: #7c6150;
+    --pen: #1d3f9c;
+    --paper: #fff5d6;
+    --paper-line: #ead9ae;
+    --paper-red: #c8372c;
+    --cream: #fffaf0;
+    --good: #2f8f3e;
+    --bad: #c8261d;
+    --gap: 12px;
+    --edge-t: max(12px, env(safe-area-inset-top));
+    --edge-b: max(14px, env(safe-area-inset-bottom));
+    --edge-l: max(12px, env(safe-area-inset-left));
+    --edge-r: max(12px, env(safe-area-inset-right));
+    --shine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 12'%3E%3Crect width='40' height='12' rx='6' fill='white' fill-opacity='.72'/%3E%3C/svg%3E");
+}
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+    overflow: hidden;
+    font-family: 'Shrimp UI', system-ui, sans-serif;
+    font-size: 17px;
+    line-height: 1.4;
+    color: var(--ink);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+h2, h3, p { margin: 0; font-weight: 400; text-wrap: balance; }
+img { -webkit-user-drag: none; }
+
+/* 介面整層讓手指穿過去，只有真的能按的才接 */
+#app { position: fixed; inset: 0; pointer-events: none; }
+#app :is(button, input, textarea, .paper, .solid) { pointer-events: auto; }
+
+/* ------ 壓克力鈕 */
+.btn {
+    --hi: #fffdf6;
+    --face: #f7e7c4;
+    --lip: #c59a5c;
+    --rim: #6b4327;
+    --text: var(--ink);
+    --line: transparent;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4em;
+    min-height: 48px;
+    padding: 0.42em 1.1em 0.62em;
+    border: 2.5px solid var(--rim);
+    border-radius: 1.5em;
+    background: var(--shine) 0.8em 0.24em / 1.5em 0.36em no-repeat, linear-gradient(var(--hi), var(--face) 52%);
+    box-shadow: inset 0 -0.24em 0 var(--lip), inset 0 0 0 1.5px rgb(255 255 255 / 0.45), 0 3px 5px rgb(0 0 0 / 0.32);
+    color: var(--text);
+    font-size: 18px;
+    line-height: 1.15;
+    text-align: center;
+    text-shadow: 1.2px 0 var(--line), -1.2px 0 var(--line), 0 1.2px var(--line), 0 -1.2px var(--line), 0.9px 0.9px var(--line), -0.9px 0.9px var(--line), 0.9px -0.9px var(--line), -0.9px -0.9px var(--line), 0 2.4px var(--line);
+    transition: transform 0.09s, filter 0.15s;
+}
+.btn:active:not(:disabled) { transform: translateY(2px) scale(0.975); filter: brightness(0.96); }
+.btn:focus-visible, .chip:focus-visible, .cell:focus-visible, .x:focus-visible { outline: 3px solid #2f7fd0; outline-offset: 2px; }
+.btn.red { --hi: #ff8468; --face: #e8352a; --lip: #a3150f; --rim: #5d0d08; --text: #fff; --line: #7d110b; }
+.btn.gold { --hi: #ffe98f; --face: #ffbf2b; --lip: #d17f0c; --rim: #7a4208; --text: #fff; --line: #964f07; }
+.btn.green { --hi: #7ce0b0; --face: #24a06f; --lip: #126845; --rim: #0c412c; --text: #fff; --line: #0d5236; }
+.btn.big { min-height: 60px; font-size: 24px; }
+.btn.small { min-height: 44px; padding-inline: 0.85em; font-size: 16px; }
+.btn.wide { width: 100%; }
+.btn:disabled { --hi: #ece4d6; --face: #d8cdb9; --lip: #b7a88e; --rim: #8c7b66; --text: #7d6d5b; --line: transparent; cursor: default; box-shadow: inset 0 -0.24em 0 var(--lip); }
+/* 價錢：紅的扣、綠的拿到，寫在鈕裡時底色已經有顏色，用一塊紙墊著 */
+.price {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.18em;
+    padding: 0.1em 0.5em 0.12em 0.3em;
+    border-radius: 1em;
+    background: var(--cream);
+    color: var(--bad);
+    font-size: 0.82em;
+    text-shadow: none;
+    white-space: nowrap;
+}
+.price.plus { color: var(--good); }
+.price .icon { width: 1.3em; height: 1.3em; }
+.price .halo { display: none; }
+
+/* 圖加一個詞的方鈕 */
+.cell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 62px;
+    min-height: 62px;
+    padding: 7px 6px 8px;
+    border: 2.5px solid #6b4327;
+    border-radius: 16px;
+    background: linear-gradient(#fffdf6, #f7e7c4);
+    box-shadow: inset 0 -4px 0 #d9b57c, inset 0 0 0 1.5px rgb(255 255 255 / 0.7), 0 3px 5px rgb(0 0 0 / 0.3);
+    font-size: 15px;
+    line-height: 1.1;
+    white-space: nowrap;
+    transition: transform 0.09s;
+}
+.cell:active { transform: translateY(2px) scale(0.97); }
+.cell .icon { width: 30px; height: 30px; }
+.cell .count {
+    position: absolute;
+    top: -8px;
+    right: -7px;
+    min-width: 24px;
+    padding: 2px 6px 3px;
+    border: 2px solid #fff;
+    border-radius: 14px;
+    background: #e8352a;
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.1;
+    text-align: center;
+}
+
+/* ------ 浮在場景上的小牌子 */
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 14px 5px 6px;
+    border: 2.5px solid #6b4327;
+    border-radius: 24px;
+    background: linear-gradient(#fffdf6, #f9eccd);
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.8), 0 3px 6px rgb(0 0 0 / 0.35);
+    font-size: 19px;
+    line-height: 1;
+    white-space: nowrap;
+}
+.paper > header .chip { padding-right: 11px; color: var(--ink); font-family: 'Shrimp UI', sans-serif; font-size: 17px; }
+.chip .icon { width: 28px; height: 28px; }
+.chip .halo { display: none; }
+.chip.round { width: 46px; min-height: 46px; padding: 0; justify-content: center; }
+.led {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 4px 14px;
+    border: 3px solid #2b2422;
+    border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 3px), #1a0806;
+    box-shadow: inset 0 0 12px rgb(255 60 20 / 0.22), 0 0 0 1.5px #5a4d47, 0 4px 8px rgb(0 0 0 / 0.4);
+    color: #ff5a2c;
+    font-family: 'Shrimp LED', 'Shrimp UI', monospace;
+    font-size: 27px;
+    line-height: 1;
+    text-shadow: 0 0 8px rgb(255 80 30 / 0.75);
+}
+
+/* ------ 紙 */
+.sheet {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    max-height: min(84%, 760px);
+    margin-inline: auto;
+    filter: drop-shadow(0 -4px 10px rgb(0 0 0 / 0.35));
+}
+.paper {
+    --teeth: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 0 0 / 14px 8px repeat-x;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 20px max(16px, var(--edge-l)) var(--edge-b) max(16px, var(--edge-r));
+    background: linear-gradient(90deg, transparent 0 calc(100% - 1px), transparent), var(--paper);
+    -webkit-mask: var(--teeth), linear-gradient(#000 0 0) 0 7.5px / 100% calc(100% - 7px) no-repeat;
+    mask: var(--teeth), linear-gradient(#000 0 0) 0 7.5px / 100% calc(100% - 7px) no-repeat;
+}
+.paper > header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 2.5px solid var(--paper-red);
+    color: var(--paper-red);
+    font-family: 'Shrimp Sign', sans-serif;
+    font-size: 22px;
+    line-height: 1.2;
+}
+.paper > header h2 { white-space: nowrap; }
+.paper > header .icon { width: 30px; height: 30px; }
+.paper > header .end { margin-left: auto; }
+.paper > .body {
+    min-height: 0;
+    margin-inline: -6px;
+    padding: 4px 6px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+    scrollbar-color: #d8bf86 transparent;
+}
+.paper > footer { padding-top: 10px; }
+.x {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -4px -4px 0;
+    border: 2.5px solid #5d0d08;
+    border-radius: 50%;
+    background: linear-gradient(#ff8468, #e8352a 60%);
+    box-shadow: inset 0 -4px 0 #a3150f, inset 0 0 0 1.5px rgb(255 255 255 / 0.4);
+}
+.x::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    background: linear-gradient(#fff 0 0) center / 100% 4.5px no-repeat, linear-gradient(#fff 0 0) center / 4.5px 100% no-repeat;
+    rotate: 45deg;
+}
+/* 手寫的：價錢、重量、姓名 */
+.pen { color: var(--pen); font-family: 'Shrimp Hand', 'Shrimp UI', cursive; }
+.dim { color: var(--dim); }
+.short { color: var(--bad); font-size: 15px; }
+
+/* 單子上的一行 */
+.line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 2px;
+    border-bottom: 1.5px dashed var(--paper-line);
+}
+.line:last-child { border-bottom: 0; }
+.line .grow { flex: 1; min-width: 0; }
+.line .end { margin-left: auto; text-align: right; }
+
+/* ------ 置中的框 */
+.veil {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgb(10 18 16 / 0.52);
+    pointer-events: auto !important;
+}
+.veil.low { place-items: end center; padding: 0; background: rgb(10 18 16 / 0.34); }
+.board {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: min(100%, 360px);
+    max-height: 100%;
+    padding: 22px 18px 18px;
+    overflow-y: auto;
+    border: 4px solid #b01c13;
+    border-radius: 22px;
+    background: linear-gradient(#fffdf6, #fff1cd);
+    box-shadow: 0 0 0 4px #ffd23f, 0 0 0 7px #7d0f09, 0 14px 34px rgb(0 0 0 / 0.5);
+    text-align: center;
+    pointer-events: auto;
+}
+.board .title {
+    color: #e8352a;
+    font-family: 'Shrimp Sign', sans-serif;
+    font-size: 34px;
+    line-height: 1.15;
+    text-shadow: 0 2px #ffd23f;
+}
+
+/* ------ 進場 */
+.rise-enter-active, .rise-leave-active { transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.rise-leave-active { transition-duration: 0.18s; }
+.rise-enter-from, .rise-leave-to { transform: translateY(102%); }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.pop-enter-active { animation: pop 0.36s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.pop-leave-active { transition: opacity 0.18s, transform 0.18s; }
+.pop-leave-to { opacity: 0; transform: scale(0.94); }
+@keyframes pop { from { opacity: 0; transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) {
+    .rise-enter-active, .rise-leave-active, .pop-enter-active { transition-duration: 0.01s; animation-duration: 0.01s; }
+}
+
+/* 橫的畫面：紙靠右邊站，場景留在左邊 */
+@media (min-aspect-ratio: 1/1) {
+    .sheet { inset: 0 0 0 auto; justify-content: center; width: min(430px, 52%); max-height: none; margin: 0; padding-block: 10px; }
+    .sheet > .paper { padding-bottom: 18px; max-height: 100%; }
+    .veil.low { place-items: stretch end; }
+    .rise-enter-from, .rise-leave-to { transform: translateX(102%); }
+}

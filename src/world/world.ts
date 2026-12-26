@@ -14,6 +14,9 @@ import { Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
 export type View = 'title' | 'counter' | 'seats' | 'fish' | 'grill';
+const UNDER_ROOF_Y = 2.3;
+/** 選位子那張紙大約多高 */
+const SEATS_PANEL_PX = 120;
 export type Quality = 'auto' | 'low';
 
 interface Pose {
@@ -118,6 +121,7 @@ export class World {
     private load = 0;
     private whip = 0;
     private lowered = 0;
+    private lifted = 0;
     private lastPhase = '';
     private hooked: Shrimp[] = [];
     private hookedFor: readonly Catch[] | null = null;
@@ -184,7 +188,6 @@ export class World {
         if (view === this.view) return;
         this.view = view;
         this.orbit = 0;
-        this.hall.ceiling.visible = view !== 'seats';
         if (view === 'fish') this.takeSeat();
         this.clearView();
         this.renderer.shadowMap.needsUpdate = true;
@@ -239,6 +242,14 @@ export class World {
     toScreen(v: THREE.Vector3): { x: number; y: number } {
         v.project(this.camera);
         return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
+    }
+
+    /** 這個人現在有沒有在畫面裡 */
+    sees(id: string): boolean {
+        const p = this.people.find((k) => k.person.id === id);
+        if (!p?.person.root.visible) return false;
+        const v = p.person.top(new THREE.Vector3()).project(this.camera);
+        return v.z < 1 && Math.abs(v.x) < 0.92 && Math.abs(v.y) < 0.95;
     }
 
     /** 誰在講話：對話泡泡的尾巴要指到他頭上 */
@@ -349,7 +360,7 @@ export class World {
             shrimp.root.scale.multiplyScalar(Math.min(1, (cols === 3 ? 0.16 : 0.18) / shrimp.root.scale.x));
             const row = Math.floor(i / cols);
             // 頭朝右、螯伸得長，整排往左挪一點才會在正中間
-            const x = GRILL.x - 0.045 + (cols === 1 ? 0 : (i % cols) - (cols - 1) / 2) * (cols === 3 ? 0.2 : 0.27);
+            const x = GRILL.x - 0.03 + (cols === 1 ? 0 : (i % cols) - (cols - 1) / 2) * (cols === 3 ? 0.18 : 0.24);
             const z = GRILL.z + (list.length > 3 ? (row - 0.5) * 0.24 : 0);
             shrimp.pose(0.62);
             shrimp.root.rotation.set(0, Math.PI / 2 + (rnd() - 0.5) * 0.3, Math.PI / 2, 'YXZ');
@@ -492,7 +503,7 @@ export class World {
             }
         } else if (this.view === 'grill') {
             pos.set(GRILL.x, GRILL.top + 0.98, GRILL.z + 0.52);
-            look.set(GRILL.x, GRILL.top, GRILL.z + (tall ? 0.06 : 0.02));
+            look.set(GRILL.x, GRILL.top, GRILL.z + (tall ? 0 : 0.02));
             this.want.fov = tall ? 58 : 44;
         } else this.seatCamera(tall);
     }
@@ -533,18 +544,38 @@ export class World {
         this.camera.position.copy(this.pose.pos);
         this.camera.position.x += Math.sin(this.time * 61) * j;
         this.camera.position.y += Math.sin(this.time * 73) * j;
+        // 選位子是從屋頂上往下看。坐下時鏡頭還在半空中，等它降到鋼架底下才把屋頂蓋回去
+        this.hall.ceiling.visible = this.view !== 'seats' && this.pose.pos.y < UNDER_ROOF_Y;
         this.camera.fov = this.pose.fov;
+        this.liftView(dt);
         this.camera.lookAt(this.pose.look);
         this.camera.updateProjectionMatrix();
         this.camera.updateMatrixWorld();
     }
 
+    /** 選位子時底下有一張紙，整個畫面往上縮，前排的號碼才不會被蓋住 */
+    private liftView(dt: number): void {
+        const { camera, width: w, height: h } = this;
+        this.lifted = chase(this.lifted, this.view === 'seats' ? Math.min(SEATS_PANEL_PX, h * 0.17) : 0, 6, dt);
+        if (this.lifted < 0.5) {
+            if (camera.view) camera.clearViewOffset();
+            return;
+        }
+        const grow = h / (h - this.lifted);
+        camera.setViewOffset(w, h, (w - w * grow) / 2, 0, w * grow, h * grow);
+    }
+
     /** 竿子、線、浮標、鉤子上的蝦 */
     private hands(dt: number, t: number): void {
         const seat = this.game.seat;
-        const show = this.view === 'fish' && seat !== null;
+        const arrived = this.pose.pos.distanceToSquared(this.want.pos) < 0.3;
+        const show = this.view === 'fish' && seat !== null && arrived;
         this.tackle.root.visible = show;
-        if (!show || !seat) return;
+        if (!show || !seat) {
+            // 坐定了才從畫面底下把竿子舉起來
+            this.lowered = 1.4;
+            return;
+        }
         const { save, fishing: f } = this.game;
         this.tackle.equip(save.rod, save.rig);
         const { fx, fz, rx, rz } = axes(seat);

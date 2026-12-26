@@ -1,0 +1,116 @@
+/** 存檔放在這台裝置的瀏覽器裡；換手機就把它變成一段文字帶走 */
+import {
+    BAITS, DEPTHS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
+    type BaitId, type DrinkId, type SpeciesId,
+} from '../engine/balance.ts';
+import { SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
+
+const KEY = 'taiwan-shrimp-fishing/save';
+const CODE_HEAD = 'SHRIMP1.';
+
+const num = (v: unknown, fallback: number, min = 0, max = 1e12) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const known = <T extends string>(list: readonly { id: T }[], v: unknown): T | undefined => list.find((x) => x.id === v)?.id;
+const owned = <T extends string>(list: readonly { id: T; price: number }[], v: unknown): T[] =>
+    list.filter((x) => x.price === 0 || (Array.isArray(v) && v.includes(x.id))).map((x) => x.id);
+const counts = <T extends string>(list: readonly { id: T }[], v: unknown): Partial<Record<T, number>> => {
+    const out: Partial<Record<T, number>> = {};
+    for (const { id } of list) {
+        const n = Math.floor(num(obj(v)[id], 0, 0, 99_999));
+        if (n > 0) out[id] = n;
+    }
+    return out;
+};
+
+/** 外面來的東西一律過這裡：認得的留下，壞掉的補回預設值。整個不像存檔就回 null */
+export function cleanSave(raw: unknown): Save | null {
+    const s = obj(raw);
+    if (s.version !== SAVE_VERSION || typeof s.coins !== 'number') return null;
+    const base = newSave();
+    const window = obj(s.window);
+    const best = obj(s.best);
+    const stats = obj(s.stats);
+    const sip = obj(s.sip);
+    const ownedRods = owned(RODS, s.ownedRods);
+    const ownedHooks = owned(HOOKS, s.ownedHooks);
+    const ownedRigs = owned(RIGS, s.ownedRigs);
+    const baits: Save['baits'] = counts<BaitId>(BAITS, s.baits);
+    const have = <T extends string>(list: readonly T[], v: unknown, fallback: T): T => list.find((id) => id === v) ?? fallback;
+    const bait = known(BAITS, s.bait) ?? base.bait;
+    const sipDrink = known(DRINKS, sip.drink);
+    const dex: Save['dex'] = {};
+    for (const { id } of SPECIES) {
+        const e = obj(obj(s.dex)[id]);
+        const count = Math.floor(num(e.count, 0));
+        if (count > 0) dex[id] = { count, bestG: num(e.bestG, 0) };
+    }
+    const net: Save['net'] = [];
+    for (const c of Array.isArray(s.net) ? s.net : []) {
+        const species = known<SpeciesId>(SPECIES, obj(c).species);
+        const g = num(obj(c).g, 0, 0, 5000);
+        if (species && g > 0) net.push({ species, g: Math.round(g) });
+    }
+    return {
+        version: SAVE_VERSION,
+        coins: Math.floor(num(s.coins, base.coins)),
+        ticketMs: num(s.ticketMs, 0, 0, 1e9),
+        playedMs: num(s.playedMs, 0),
+        // 每次打開都從櫃台走進來
+        seat: null,
+        net,
+        rod: have(ownedRods, s.rod, 'public'),
+        hook: have(ownedHooks, s.hook, 'public'),
+        rig: have(ownedRigs, s.rig, 'pair'),
+        depth: known(DEPTHS, s.depth) ?? base.depth,
+        bait: bait === 'dry' || baits[bait] ? bait : 'dry',
+        ownedRods, ownedHooks, ownedRigs, baits,
+        drinks: counts<DrinkId>(DRINKS, s.drinks),
+        sip: sipDrink ? { drink: sipDrink, leftMs: num(sip.leftMs, 0, 0, 1e6) } : null,
+        fullness: Math.floor(num(s.fullness, 0, 0, 3)),
+        dex,
+        window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0) },
+        best: { g: num(best.g, 0), count: num(best.count, 0) },
+        rank: Math.floor(num(s.rank, 0, 0, RIVALS.length)),
+        soldG: num(s.soldG, 0),
+        champion: s.champion === true,
+        kingAt: num(s.kingAt, base.kingAt, base.kingAt),
+        remote: s.remote === 'held' || s.remote === 'returned' ? s.remote : 'lost',
+        stats: {
+            casts: num(stats.casts, 0), caught: num(stats.caught, 0), doubles: num(stats.doubles, 0),
+            bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0),
+        },
+        taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
+    };
+}
+
+export function readSave(): Save | null {
+    try {
+        const text = localStorage.getItem(KEY);
+        return text ? cleanSave(JSON.parse(text)) : null;
+    } catch {
+        return null;
+    }
+}
+
+/** 寫不進去（無痕模式、空間滿了）回 false，由畫面告訴玩家 */
+export function writeSave(save: Save): boolean {
+    try {
+        localStorage.setItem(KEY, JSON.stringify(save));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export const toCode = (save: Save): string => CODE_HEAD + btoa(JSON.stringify(save));
+
+export function fromCode(code: string): Save | null {
+    const text = code.replace(/\s/g, '');
+    if (!text.startsWith(CODE_HEAD)) return null;
+    try {
+        return cleanSave(JSON.parse(atob(text.slice(CODE_HEAD.length))));
+    } catch {
+        return null;
+    }
+}

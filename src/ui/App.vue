@@ -1,0 +1,45 @@
+<script setup lang="ts">
+import { computed, type Component } from 'vue';
+import { useSession, type Sheet } from '../app/session.ts';
+import BoardSheet from './BoardSheet.vue';
+import ChoreScreen from './ChoreScreen.vue';
+import CookSheet from './CookSheet.vue';
+import CounterScreen from './CounterScreen.vue';
+import DexSheet from './DexSheet.vue';
+import DrinksSheet from './DrinksSheet.vue';
+import FishScreen from './FishScreen.vue';
+import GearSheet from './GearSheet.vue';
+import GrillScreen from './GrillScreen.vue';
+import MatchSheet from './MatchSheet.vue';
+import Modals from './Modals.vue';
+import NetSheet from './NetSheet.vue';
+import Overlays from './Overlays.vue';
+import SeatsScreen from './SeatsScreen.vue';
+import SettingsSheet from './SettingsSheet.vue';
+import TimeSheet from './TimeSheet.vue';
+import TitleScreen from './TitleScreen.vue';
+
+const s = useSession();
+const { screen, sheet, modal } = s;
+const SCREENS: Record<typeof screen.value, Component> = { title: TitleScreen, counter: CounterScreen, seats: SeatsScreen, fish: FishScreen, grill: GrillScreen, chore: ChoreScreen };
+const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board: BoardSheet, settings: SettingsSheet, net: NetSheet, drinks: DrinksSheet, time: TimeSheet, cook: CookSheet, match: MatchSheet };
+const paper = computed(() => (sheet.value ? SHEETS[sheet.value] : null));
+/** 每顆鈕都要有聲音；自己另外出聲的動作會蓋過去 */
+const click = (e: Event) => {
+    if ((e.target as Element).closest('button')) s.audio.play('tap');
+};
+</script>
+
+<template>
+    <div class="app" @click.capture="click">
+        <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" /></Transition>
+        <Overlays />
+        <Transition name="fade"><div v-if="paper" class="veil low" @click.self="sheet = null" /></Transition>
+        <Transition name="rise"><component :is="paper" v-if="paper" /></Transition>
+        <Transition name="pop"><Modals v-if="modal" /></Transition>
+    </div>
+</template>
+
+<style>
+.app { position: absolute; inset: 0; }
+</style>
