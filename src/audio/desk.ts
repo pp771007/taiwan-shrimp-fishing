@@ -1,4 +1,5 @@
-/** 混音台：音樂、音效、環境音三路，加一點鐵皮屋的回音。音效全部即時合成，只有音樂是檔案 */
+/** 混音台：音樂、音效、環境音三路，加一點鐵皮屋的回音 */
+import type { ClipName, Clips } from './clips.ts';
 
 export interface Tone {
     f: number;
@@ -28,6 +29,18 @@ export interface Hiss {
     bus?: GainNode;
 }
 
+export interface Play {
+    name: ClipName;
+    at?: number;
+    /** 放多快：越慢越低沉，聽起來東西越大 */
+    rate?: number;
+    gain?: number;
+    room?: number;
+    /** 只放中間一小段：從第幾秒、放多久 */
+    from?: number;
+    dur?: number;
+}
+
 const ROOM_S = 1.1;
 /** 量出來的：預設音量時音樂約 −21 LUFS，跟一般手機遊戲差不多 */
 const LOUD = 2.3;
@@ -40,8 +53,10 @@ export class Desk {
     readonly sfx: GainNode;
     readonly room: ConvolverNode;
     readonly noise: AudioBuffer;
+    private readonly clips: Clips;
 
-    constructor() {
+    constructor(clips: Clips) {
+        this.clips = clips;
         const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
         // 手機喇叭小：先整體推大，再用限幅器擋住，疊再多聲音也不會破
         const out = ctx.createGain();
@@ -140,6 +155,38 @@ export class Desk {
         this.out(g, bus, pan, room);
         s.start(t, Math.random() * 1.5);
         s.stop(t + dur + 0.05);
+    }
+
+    /** 錄好的聲音 */
+    clip({ name, at = 0, rate = 1, gain = 0.5, room = 0, from = 0, dur }: Play): void {
+        const c = this.clips.pick(name);
+        if (!c) return;
+        const t = this.now + at;
+        const s = this.ctx.createBufferSource();
+        s.buffer = c.sound;
+        s.playbackRate.value = rate;
+        const g = dur ? this.env(t, dur, gain, dur * 0.25) : this.ctx.createGain();
+        if (!dur) g.gain.value = gain;
+        s.connect(g);
+        this.out(g, this.sfx, 0, room);
+        s.start(t, c.lead + from);
+        if (dur) s.stop(t + dur);
+    }
+
+    /** 錄好的聲音一直重複放，先不出聲 */
+    clipLoop(name: ClipName, seconds: number): GainNode | null {
+        const c = this.clips.pick(name);
+        if (!c) return null;
+        const s = this.ctx.createBufferSource();
+        s.buffer = c.sound;
+        s.loop = true;
+        s.loopStart = c.lead + 0.1;
+        s.loopEnd = s.loopStart + seconds;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        s.connect(gain).connect(this.sfx);
+        s.start(0, s.loopStart);
+        return gain;
     }
 
     /** 一直響著、只改音量與頻率的聲音 */

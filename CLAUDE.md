@@ -10,7 +10,7 @@
 |---|---|---|
 | `src/engine` | 規則、數字（`balance.ts`）、亂數 | 碰 DOM、three、vue、`Math.random`、`Date.now`（eslint 會擋） |
 | `src/world` | 3D 場景。模型與貼圖全部用程式做 | 改規則 |
-| `src/audio` | 音樂（`songs/` 三首 mp3）與即時合成的音效 | |
+| `src/audio` | 音樂（`songs/` 三首 mp3）、錄音音效（`clips/`，出處寫在 `CREDITS.txt`）與即時合成的音效 | |
 | `src/app` | 把上面三層接起來：流程、手勢、存檔、台詞 | |
 | `src/ui` | 疊在上面的介面 | 直接改 `game.save`，一律叫 `session` 的動作 |
 

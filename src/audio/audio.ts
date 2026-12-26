@@ -1,4 +1,5 @@
 /** 遊戲裡所有的聲音。瀏覽器要玩家碰過畫面才准出聲，`wake()` 之前的呼叫都安靜略過 */
+import { Clips } from './clips.ts';
 import { Desk, pitch } from './desk.ts';
 import { Jukebox, type Mood } from './music.ts';
 
@@ -7,49 +8,39 @@ export type Sound =
     | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'fake' | 'carry' | 'take' | 'second' | 'dive' | 'spook'
     | 'hook' | 'flick' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'fresh' | 'rank' | 'king' | 'omen'
-    | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub' | 'scale'
+    | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle';
 
 const arp = (d: Desk, notes: string, gap: number, gain: number, dur: number, type: OscillatorType = 'triangle') =>
     notes.split(' ').forEach((n, i) => d.tone({ f: pitch(n), at: i * gap, dur, gain, type, room: 0.35 }));
 
-/** 水聲：下墜的短音加一點噴濺 */
-const water = (d: Desk, size: number, gain: number) => {
-    d.tone({ f: 520 / size, to: 150 / size, dur: 0.13 * size, gain: gain * 0.7, room: 0.25 });
-    d.hiss({ f: 1500, to: 520, q: 0.7, dur: 0.2 * size, gain: gain * 0.6, room: 0.3 });
-    for (let i = 0; i < 3; i++) d.tone({ f: 700 + Math.random() * 700, to: 1300 + Math.random() * 700, at: 0.06 + i * 0.05 * size, dur: 0.045, gain: gain * 0.16 });
-};
+/** 每次快慢差一點點，連著聽才不像同一個檔 */
+const vary = (rate: number, by = 0.08) => rate * (1 - by + Math.random() * by * 2);
+const water = (d: Desk, size: number, gain: number) => d.clip({ name: 'splash', rate: vary(1 / size), gain, room: 0.25 });
 
 const PLAY: Record<Sound, (d: Desk) => void> = {
-    tap: (d) => {
-        d.tone({ f: 760, to: 520, dur: 0.05, gain: 0.16, type: 'triangle' });
-        d.hiss({ f: 3200, q: 1.4, dur: 0.02, gain: 0.07 });
-    },
-    open: (d) => d.hiss({ f: 1400, to: 4200, q: 0.6, dur: 0.16, gain: 0.12, attack: 0.05 }),
-    close: (d) => d.hiss({ f: 3600, to: 1200, q: 0.6, dur: 0.13, gain: 0.1, attack: 0.03 }),
+    tap: (d) => d.clip({ name: 'tap', rate: vary(1), gain: 0.24 }),
+    open: (d) => d.clip({ name: 'page', rate: vary(1), gain: 0.2 }),
+    close: (d) => d.clip({ name: 'slide', rate: vary(1), gain: 0.2 }),
+    // 櫃台敲兩下：不行
     deny: (d) => {
-        d.tone({ f: 196, dur: 0.1, gain: 0.16, type: 'square' });
-        d.tone({ f: 156, at: 0.11, dur: 0.15, gain: 0.16, type: 'square' });
+        d.clip({ name: 'knock', rate: 0.95, gain: 0.35 });
+        d.clip({ name: 'knock', at: 0.13, rate: 0.8, gain: 0.35 });
     },
+    // 撕單子、投錢
     buy: (d) => {
-        d.hiss({ f: 5200, q: 2, dur: 0.05, gain: 0.16 });
-        d.tone({ f: 1568, at: 0.05, dur: 0.5, gain: 0.14, room: 0.3 });
-        d.tone({ f: 2093, at: 0.09, dur: 0.55, gain: 0.12, room: 0.3 });
+        d.clip({ name: 'tear', rate: 1.3, gain: 0.3 });
+        d.clip({ name: 'coin', at: 0.26, gain: 0.35, room: 0.2 });
     },
-    coins: (d) => {
-        for (let i = 0; i < 7; i++) d.tone({ f: 2100 + Math.random() * 1500, at: i * 0.055 + Math.random() * 0.02, dur: 0.13, gain: 0.085, type: 'triangle', room: 0.2 });
-    },
-    equip: (d) => {
-        d.tone({ f: 420, to: 880, dur: 0.09, gain: 0.14, type: 'triangle' });
-        d.hiss({ f: 2600, q: 3, at: 0.07, dur: 0.05, gain: 0.14 });
-    },
+    coins: (d) => d.clip({ name: 'coins', gain: 0.55, room: 0.15 }),
+    equip: (d) => d.clip({ name: 'peg', gain: 0.28 }),
     sit: (d) => {
         d.tone({ f: 150, to: 82, dur: 0.12, gain: 0.3 });
-        d.hiss({ f: 700, to: 1500, q: 2.2, at: 0.05, dur: 0.12, gain: 0.08 });
+        d.clip({ name: 'cloth', gain: 0.35 });
     },
     cast: (d) => d.hiss({ f: 500, to: 2600, q: 1.2, dur: 0.26, gain: 0.5, attack: 0.09 }),
     splash: (d) => water(d, 1, 0.42),
-    plop: (d) => water(d, 0.8 + Math.random() * 0.5, 0.13),
+    plop: (d) => d.clip({ name: 'plop', rate: vary(1, 0.2), gain: 0.16, room: 0.25 }),
     jig: (d) => d.tone({ f: 880, to: 420, dur: 0.07, gain: 0.14, room: 0.2 }),
     nibble: (d) => {
         for (const at of [0, 0.09, 0.2]) d.tone({ f: 1050 + Math.random() * 160, to: 760, at, dur: 0.05, gain: 0.2, type: 'triangle', room: 0.12 });
@@ -77,7 +68,7 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         water(d, 1.15, 0.4);
     },
     flick: (d) => {
-        for (let i = 0; i < 4; i++) d.hiss({ f: 1100 + Math.random() * 900, to: 500, q: 0.8, at: i * 0.075, dur: 0.075, gain: 0.26, room: 0.15 });
+        for (let i = 0; i < 4; i++) d.clip({ name: 'splash', rate: vary(1.5, 0.2), at: i * 0.075, dur: 0.11, gain: 0.9, room: 0.15 });
     },
     burst: (d) => {
         d.hiss({ f: 4200, q: 0.9, dur: 0.05, gain: 0.5 });
@@ -93,8 +84,8 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         for (let i = 0; i < 5; i++) d.tone({ f: 330 + (i % 2) * 90, at: i * 0.07, dur: 0.07, gain: 0.12, type: 'square' });
     },
     claw: (d) => {
-        d.tone({ f: 1500, to: 700, dur: 0.07, gain: 0.22, type: 'square' });
-        d.hiss({ f: 3800, q: 2, dur: 0.05, gain: 0.3 });
+        d.clip({ name: 'snap', rate: 1.3, gain: 0.5 });
+        d.clip({ name: 'snap', at: 0.09, rate: 1.6, gain: 0.35 });
     },
     stow: (d) => {
         water(d, 0.75, 0.24);
@@ -129,19 +120,15 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         for (let i = 0; i < 3; i++) d.tone({ f: 260 + i * 34, to: 150 + i * 30, at: 0.42 + i * 0.2, dur: 0.13, gain: 0.26 });
     },
     flip: (d) => {
-        d.hiss({ f: 2400, to: 4200, q: 0.8, dur: 0.26, gain: 0.22 });
-        d.tone({ f: 300, to: 520, dur: 0.09, gain: 0.12, type: 'triangle' });
+        d.clip({ name: 'slide', rate: 0.8, gain: 0.2 });
+        d.clip({ name: 'sizzle', at: 0.05, from: Math.random() * 2, dur: 0.5, gain: 0.5 });
     },
     done: (d) => arp(d, 'C5 G5', 0.09, 0.16, 0.3),
     burnt: (d) => {
         d.hiss({ f: 900, to: 300, q: 0.7, dur: 0.6, gain: 0.2 });
         d.tone({ f: 233, to: 140, dur: 0.4, gain: 0.14, type: 'triangle' });
     },
-    scrub: (d) => d.hiss({ f: 1500 + Math.random() * 900, q: 0.9, dur: 0.11, gain: 0.34, attack: 0.02 }),
-    scale: (d) => {
-        d.tone({ f: 1960, dur: 0.07, gain: 0.09, type: 'square' });
-        d.tone({ f: 1960, at: 0.12, dur: 0.1, gain: 0.09, type: 'square' });
-    },
+    scrub: (d) => d.clip({ name: 'brush', rate: vary(1.1, 0.15), from: 0.08 + Math.random() * 0.12, dur: 0.17, gain: 0.5 }),
     chime: (d) => ['E5', 'C5', 'D5', 'G4'].forEach((n, i) => {
         for (const [m, g] of [[1, 0.16], [2.01, 0.05], [3.0, 0.025]] as const) d.tone({ f: pitch(n) * m, at: i * 0.34, dur: 0.95, gain: g, room: 0.7 });
     }),
@@ -150,10 +137,11 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     },
     powerOff: (d) => {
         d.tone({ f: 210, to: 32, dur: 0.9, gain: 0.3, type: 'sawtooth' });
-        d.hiss({ f: 700, q: 2, dur: 0.05, gain: 0.5 });
+        d.clip({ name: 'switch', gain: 0.6, room: 0.4 });
     },
     powerOn: (d) => {
         for (const at of [0, 0.16, 0.24, 0.5]) d.hiss({ f: 2600, q: 5, at, dur: 0.035, gain: 0.3 });
+        d.clip({ name: 'switch', gain: 0.4, room: 0.4 });
         d.tone({ f: 60, to: 120, at: 0.5, dur: 0.7, gain: 0.12, type: 'sawtooth' });
     },
     whistle: (d) => {
@@ -172,13 +160,18 @@ const VOICES: Record<string, readonly [number, number]> = {
     pro: [128, 0.1], rider: [172, 0.072], teacher: [122, 0.12], chef: [134, 0.09], pa: [205, 0.105],
 };
 
+/** 煎的聲音剪成這麼長一圈 */
+const SIZZLE_S = 3;
+
 export class Audio {
+    private readonly clips = new Clips();
     private desk: Desk | null = null;
     private songs: Jukebox | null = null;
     private strain: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private creak: OscillatorNode | null = null;
     private creakGain: GainNode | null = null;
-    private sizzleLoop: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+    private sizzleGain: GainNode | null = null;
+    private sizzling = 0;
     private bubbles: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private mute = false;
     private mood: Mood = 'off';
@@ -195,7 +188,7 @@ export class Audio {
         if (this.mute || !('AudioContext' in window)) return;
         let d: Desk;
         try {
-            d = this.desk = new Desk();
+            d = this.desk = new Desk(this.clips);
         } catch {
             // 喇叭被別的程式佔住、系統不給：沒聲音也要能玩
             this.mute = true;
@@ -203,7 +196,10 @@ export class Audio {
         }
         this.songs = new Jukebox(d);
         this.strain = d.loop('bandpass', 700, 4);
-        this.sizzleLoop = d.loop('highpass', 3200, 0.6);
+        void this.clips.ready.then(() => {
+            this.sizzleGain = d.clipLoop('sizzle', SIZZLE_S);
+            this.sizzle(this.sizzling);
+        });
         this.bubbles = d.loop('bandpass', 520, 0.8);
         // 線繃緊的聲音
         this.creak = d.ctx.createOscillator();
@@ -250,7 +246,8 @@ export class Audio {
     }
 
     sizzle(v: number): void {
-        if (this.desk) this.sizzleLoop?.gain.gain.setTargetAtTime(v * 0.1, this.desk.now, 0.15);
+        this.sizzling = v;
+        if (this.desk) this.sizzleGain?.gain.setTargetAtTime(v * 0.25, this.desk.now, 0.15);
     }
 
     /** 環境：打氣的水泡聲。`near` 坐在池邊 1、櫃台 0.4、標題 0.6 */
