@@ -1,0 +1,156 @@
+/** 混音台：音樂、音效、環境音三路，加一點鐵皮屋的回音。全部即時合成，沒有音檔 */
+
+export interface Tone {
+    f: number;
+    /** 滑到這個音高 */
+    to?: number;
+    at?: number;
+    dur: number;
+    type?: OscillatorType;
+    gain?: number;
+    attack?: number;
+    /** 送多少進回音 */
+    room?: number;
+    pan?: number;
+    bus?: GainNode;
+}
+export interface Hiss {
+    f: number;
+    to?: number;
+    q?: number;
+    type?: BiquadFilterType;
+    at?: number;
+    dur: number;
+    gain?: number;
+    attack?: number;
+    room?: number;
+    pan?: number;
+    bus?: GainNode;
+}
+
+const ROOM_S = 1.1;
+
+export class Desk {
+    readonly ctx: AudioContext;
+    readonly music: GainNode;
+    /** 音樂從天花板的喇叭放出來：坐在池邊聽起來悶一點、遠一點 */
+    readonly speaker: BiquadFilterNode;
+    readonly sfx: GainNode;
+    readonly room: ConvolverNode;
+    readonly noise: AudioBuffer;
+
+    constructor() {
+        const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+        const out = ctx.createDynamicsCompressor();
+        out.threshold.value = -14;
+        out.ratio.value = 5;
+        out.connect(ctx.destination);
+
+        this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+        const n = this.noise.getChannelData(0);
+        for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+
+        this.sfx = ctx.createGain();
+        this.sfx.connect(out);
+        this.music = ctx.createGain();
+        this.speaker = ctx.createBiquadFilter();
+        this.speaker.type = 'lowpass';
+        this.speaker.frequency.value = 9000;
+        this.speaker.connect(this.music);
+        this.music.connect(out);
+
+        this.room = ctx.createConvolver();
+        const len = Math.floor(ctx.sampleRate * ROOM_S);
+        const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let c = 0; c < 2; c++) {
+            const d = ir.getChannelData(c);
+            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+        }
+        this.room.buffer = ir;
+        const wet = ctx.createGain();
+        wet.gain.value = 0.35;
+        this.room.connect(wet).connect(this.sfx);
+    }
+
+    get now(): number {
+        return this.ctx.currentTime;
+    }
+
+    /** 接到輸出：音量包絡、左右、回音 */
+    out(gain: GainNode, bus: GainNode, pan: number, room: number): void {
+        let node: AudioNode = gain;
+        if (pan) {
+            const p = this.ctx.createStereoPanner();
+            p.pan.value = pan;
+            gain.connect(p);
+            node = p;
+        }
+        node.connect(bus);
+        if (room) {
+            const send = this.ctx.createGain();
+            send.gain.value = room;
+            node.connect(send).connect(this.room);
+        }
+    }
+
+    env(at: number, dur: number, gain: number, attack: number): GainNode {
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), at + attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(attack + 0.01, dur));
+        return g;
+    }
+
+    tone({ f, to, at = 0, dur, type = 'sine', gain = 0.3, attack = 0.004, room = 0, pan = 0, bus = this.sfx }: Tone): void {
+        const t = this.now + at;
+        const o = this.ctx.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(f, t);
+        if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+        const g = this.env(t, dur, gain, attack);
+        o.connect(g);
+        this.out(g, bus, pan, room);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+    }
+
+    hiss({ f, to, q = 1, type = 'bandpass', at = 0, dur, gain = 0.3, attack = 0.003, room = 0, pan = 0, bus = this.sfx }: Hiss): void {
+        const t = this.now + at;
+        const s = this.ctx.createBufferSource();
+        s.buffer = this.noise;
+        s.loop = true;
+        const b = this.ctx.createBiquadFilter();
+        b.type = type;
+        b.Q.value = q;
+        b.frequency.setValueAtTime(f, t);
+        if (to) b.frequency.exponentialRampToValueAtTime(to, t + dur);
+        const g = this.env(t, dur, gain, attack);
+        s.connect(b).connect(g);
+        this.out(g, bus, pan, room);
+        s.start(t, Math.random() * 1.5);
+        s.stop(t + dur + 0.05);
+    }
+
+    /** 一直響著、只改音量與頻率的聲音 */
+    loop(type: BiquadFilterType, f: number, q: number): { gain: GainNode; filter: BiquadFilterNode } {
+        const s = this.ctx.createBufferSource();
+        s.buffer = this.noise;
+        s.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = f;
+        filter.Q.value = q;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        s.connect(filter).connect(gain).connect(this.sfx);
+        s.start();
+        return { gain, filter };
+    }
+}
+
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+/** 'A4' → 440 */
+export function pitch(name: string): number {
+    const octave = Number(name.slice(-1));
+    return 440 * Math.pow(2, (NAMES.indexOf(name.slice(0, -1)) - 9) / 12 + octave - 4);
+}
