@@ -1,0 +1,171 @@
+/** 水面：混濁的綠、日光燈與招牌的倒影、打氣石的水花、每一下動靜的漣漪 */
+import * as THREE from 'three';
+import { BUBBLES, POOL } from '../engine/pool.ts';
+import { CEILING_Y, LED, ROOM, SIGN, TUBES } from './layout.ts';
+
+const RIPPLES = 10;
+const f = (n: number) => n.toFixed(3);
+
+const VERT = /* glsl */ `
+varying vec3 vWorld;
+void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vWorld = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const FRAG = /* glsl */ `
+uniform float uTime;
+uniform float uLight;
+uniform float uOmen;
+uniform vec4 uRipples[${RIPPLES}];
+uniform vec3 uBubbles[${BUBBLES.length}];
+varying vec3 vWorld;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p), g = fract(p);
+    g = g * g * (3.0 - 2.0 * g);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), g.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), g.x), g.y);
+}
+// 兩層轉過角度的雜訊疊起來，才不會看出一格一格的
+const mat2 TURN = mat2(0.80, 0.60, -0.60, 0.80);
+float froth(vec2 p) { return noise(TURN * p) * 0.6 + noise(TURN * TURN * p * 1.83 + 7.1) * 0.4; }
+
+vec2 slope(vec2 p) {
+    vec2 s = vec2(0.0);
+    s += vec2(cos(p.x * 5.1 + uTime * 0.9 + p.y * 1.7), sin(p.y * 4.7 - uTime * 0.8 + p.x * 1.3)) * 0.010;
+    s += vec2(cos(p.x * 13.0 - uTime * 1.7 + p.y * 6.0), sin(p.y * 12.0 + uTime * 1.5 - p.x * 5.0)) * 0.007;
+    for (int i = 0; i < ${RIPPLES}; i++) {
+        vec4 r = uRipples[i];
+        if (r.w <= 0.0) continue;
+        vec2 d = p - r.xy;
+        float dist = length(d) + 1e-4;
+        float front = r.z * 0.62;
+        float ring = (dist - front) * 26.0;
+        float env = exp(-ring * ring * 0.028) * exp(-r.z * 1.5) * r.w / (1.0 + dist * 1.6);
+        s += d / dist * cos(ring) * env;
+    }
+    for (int i = 0; i < ${BUBBLES.length}; i++) {
+        vec3 b = uBubbles[i];
+        vec2 d = p - b.xy;
+        float near = exp(-dot(d, d) * 5.5) * b.z;
+        if (near < 0.01) continue;
+        vec2 q = p * 11.0 + vec2(uTime * 1.9, -uTime * 1.5);
+        float n = froth(q);
+        s += (vec2(froth(q + vec2(0.3, 0.0)), froth(q + vec2(0.0, 0.3))) - n) * near * 1.05;
+        float dist = length(d) + 1e-4;
+        s += d / dist * cos(dist * 21.0 - uTime * 8.0) * 0.045 * b.z * exp(-dist * 2.0);
+    }
+    return s;
+}
+
+/** 倒影：反射線打到天花板的燈、招牌、跑馬燈還是牆 */
+vec3 room(vec3 p, vec3 r) {
+    float up = max(r.y, 0.02);
+    vec3 ceil = p + r * (${f(TUBES.y)} / up);
+    vec3 col = vec3(0.045, 0.075, 0.068);
+    float tubes = 0.0;
+    ${TUBES.z.map((z) => `tubes += smoothstep(0.17, 0.045, abs(ceil.z - ${f(z)}));`).join('\n    ')}
+    float gap = 0.0;
+    ${TUBES.x.map((x) => `gap += smoothstep(${f(TUBES.len / 2 + 0.05)}, ${f(TUBES.len / 2 - 0.05)}, abs(ceil.x - ${f(x)}));`).join('\n    ')}
+    tubes *= min(gap, 1.0);
+    float tz = (${f(ROOM.z)} - p.z * sign(r.z)) / max(abs(r.z), 1e-3);
+    float tx = (${f(ROOM.x)} - p.x * sign(r.x)) / max(abs(r.x), 1e-3);
+    float tc = ${f(CEILING_Y)} / up;
+    float t = min(tz, tx);
+    vec3 hit = p + r * t;
+    vec3 wall = mix(vec3(0.10, 0.20, 0.155), vec3(0.36, 0.39, 0.34), smoothstep(0.55, 0.75, hit.y)) * 0.75;
+    vec3 lit = vec3(0.0);
+    if (tz < tx && r.z < 0.0) {
+        float s = smoothstep(${f(SIGN.w / 2 + 0.45)}, ${f(SIGN.w / 2 - 0.35)}, abs(hit.x)) * smoothstep(${f(SIGN.h / 2 + 0.5)}, ${f(SIGN.h / 2 - 0.4)}, abs(hit.y - ${f(SIGN.y)}));
+        lit += vec3(1.9, 0.24, 0.13) * s;
+        lit += vec3(1.5, 0.45, 0.1) * smoothstep(${f(LED.w / 2)}, ${f(LED.w / 2 - 0.1)}, abs(hit.x)) * smoothstep(0.16, 0.06, abs(hit.y - ${f(LED.y)})) * 0.6;
+        lit += vec3(0.5, 0.95, 1.1) * smoothstep(0.42, 0.3, abs(hit.x + 5.75)) * step(hit.y, 1.35);
+    }
+    if (tz < tx && r.z > 0.0) lit += vec3(0.95, 0.25, 0.75) * smoothstep(0.5, 0.3, abs(hit.x - 3.6)) * step(hit.y, 1.3) * 0.8;
+    if (t < tc) return (wall * uLight + lit * mix(0.12, 1.0, uLight));
+    return col * uLight + vec3(1.75, 2.0, 1.9) * tubes * uLight;
+}
+
+void main() {
+    vec2 p = vWorld.xz;
+    vec2 s = slope(p);
+    vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
+    vec3 v = normalize(cameraPosition - vWorld);
+    float facing = clamp(dot(n, v), 0.0, 1.0);
+    float fresnel = 0.035 + 0.965 * pow(1.0 - facing, 5.0);
+    vec3 r = reflect(-v, n);
+    r.y = abs(r.y);
+
+    float cloud = noise(p * 1.5 + vec2(uTime * 0.05, -uTime * 0.04)) * 0.6 + noise(p * 4.0 - uTime * 0.07) * 0.4;
+    vec3 murk = mix(vec3(0.040, 0.150, 0.098), vec3(0.098, 0.265, 0.155), cloud);
+    murk = mix(murk, vec3(0.20, 0.03, 0.02), uOmen * 0.55);
+    float foam = 0.0;
+    float air = 0.0;
+    for (int i = 0; i < ${BUBBLES.length}; i++) {
+        vec3 b = uBubbles[i];
+        vec2 d = p - b.xy;
+        float near = exp(-dot(d, d) * 6.5) * b.z;
+        air += near;
+        if (near > 0.02) {
+            vec2 q = p * 25.0 + normalize(d + 1e-4) * -uTime * 2.6;
+            foam += smoothstep(0.60, 0.80, froth(q)) * near;
+        }
+    }
+    murk += vec3(0.10, 0.19, 0.14) * min(air, 1.0);
+    // 池邊那一圈淺一點
+    float edge = min(${f(POOL.x)} - abs(p.x), ${f(POOL.z)} - abs(p.y));
+    murk *= mix(0.62, 1.0, smoothstep(0.0, 0.35, edge));
+
+    vec3 lit = murk * uLight * 1.25;
+    vec3 col = mix(lit, room(vWorld, r), fresnel);
+    vec3 h = normalize(v + normalize(vec3(0.25, 1.0, -0.35)));
+    col += vec3(0.9, 1.0, 0.95) * pow(max(dot(n, h), 0.0), 420.0) * 0.55 * uLight;
+    col += vec3(0.72, 0.86, 0.78) * min(foam, 1.0) * uLight;
+    float alpha = clamp(mix(0.80, 1.0, fresnel * 1.9) + foam + air * 0.12, 0.0, 1.0);
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+}`;
+
+export class Water {
+    readonly mesh: THREE.Mesh;
+    private readonly ripples = Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, 99, 0));
+    private readonly uniforms = {
+        uTime: { value: 0 },
+        uLight: { value: 1 },
+        uOmen: { value: 0 },
+        uRipples: { value: this.ripples },
+        uBubbles: { value: BUBBLES.map((b) => new THREE.Vector3(b.x, b.z, 1)) },
+    };
+    private next = 0;
+
+    constructor() {
+        this.mesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(POOL.x * 2, POOL.z * 2).rotateX(-Math.PI / 2),
+            new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false }),
+        );
+        this.mesh.renderOrder = 2;
+    }
+
+    ripple(x: number, z: number, strength = 0.2): void {
+        this.ripples[this.next]!.set(x, z, 0, strength);
+        this.next = (this.next + 1) % RIPPLES;
+    }
+
+    set light(v: number) {
+        this.uniforms.uLight.value = v;
+    }
+    set omen(v: number) {
+        this.uniforms.uOmen.value = v;
+    }
+
+    tick(dt: number): void {
+        this.uniforms.uTime.value += dt;
+        for (const r of this.ripples) {
+            r.z += dt;
+            if (r.z > 4) r.w = 0;
+        }
+    }
+}

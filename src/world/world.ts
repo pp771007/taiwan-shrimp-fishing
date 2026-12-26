@@ -1,0 +1,792 @@
+/** 把店、人、手上的傢伙、鏡頭接到一局遊戲上。規則一律問 `Game`，這裡只負責看起來怎樣 */
+import * as THREE from 'three';
+import { BALANCE_SETTLE_MS, rigOf, rodOf } from '../engine/balance.ts';
+import type { Catch } from '../engine/fishing.ts';
+import type { Game, GameEvent } from '../engine/game.ts';
+import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
+import { Drops, Foam, Neighbours, Smoke, Stocking, Swarm } from './fx.ts';
+import { buildHall, halo, type Hall } from './hall.ts';
+import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
+import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
+import { Dog, Person } from './people.ts';
+import { Shrimp } from './shrimp.ts';
+import { Tackle } from './tackle.ts';
+import { Water } from './water.ts';
+
+export type View = 'title' | 'counter' | 'seats' | 'fish' | 'grill';
+export type Quality = 'auto' | 'low';
+
+interface Pose {
+    pos: THREE.Vector3;
+    look: THREE.Vector3;
+    /** 直的手機看出去的上下角度；橫的會收窄 */
+    fov: number;
+}
+
+const EYE_Y = 1.02;
+const HANG_M = 0.42;
+/** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
+const WARM = 4;
+
+/** 只給反射用的假房間：上面三排燈管、四面暗牆 */
+function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#26332f');
+    const tubeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 10, 9.6) });
+    for (const z of TUBES.z) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.1, 0.34), tubeMat);
+        m.position.set(0, 2.4, z);
+        scene.add(m);
+    }
+    const wall = (w: number, h: number, x: number, y: number, z: number, ry: number, color: THREE.Color) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+        m.position.set(x, y, z);
+        m.rotation.y = ry;
+        scene.add(m);
+    };
+    wall(13, 1.6, 0, 1.6, -5, 0, new THREE.Color(0.62, 0.66, 0.58));
+    wall(13, 1.6, 0, 1.6, 5, 0, new THREE.Color(0.42, 0.47, 0.5));
+    wall(10, 1.6, -6.5, 1.6, 0, Math.PI / 2, new THREE.Color(0.55, 0.6, 0.55));
+    wall(10, 1.6, 6.5, 1.6, 0, Math.PI / 2, new THREE.Color(0.55, 0.6, 0.55));
+    wall(4, 1, 0, 2, -4.9, 0, new THREE.Color(5, 0.9, 0.6));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 0.22, 0.18) }));
+    floor.position.y = -1;
+    scene.add(floor);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const tex = pmrem.fromScene(scene, 0.015).texture;
+    pmrem.dispose();
+    return tex;
+}
+
+export class World {
+    readonly renderer: THREE.WebGLRenderer;
+    readonly scene = new THREE.Scene();
+    readonly camera = new THREE.PerspectiveCamera(60, 1, 0.05, 40);
+    readonly hall: Hall;
+    readonly env: THREE.Texture;
+    view: View = 'title';
+    game: Game;
+    /** 想下竿的地方 */
+    readonly aim = { x: 0, z: 0 };
+    aiming = false;
+    /** 天秤按了多久 */
+    aimHeld = 0;
+    /** 放蝦時每一聲撲通 */
+    onSplash: () => void = () => {};
+
+    private readonly water = new Water();
+    private readonly drops = new Drops();
+    private readonly foam = new Foam();
+    private readonly swarm = new Swarm();
+    private readonly stocking = new Stocking();
+    private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
+    private readonly tackle = new Tackle();
+    private readonly neighbours: Neighbours;
+    private readonly boss = new Person('boss', true);
+    private readonly bucket: THREE.Group;
+    private readonly dog = new Dog();
+    private people: { person: Person; seat: Seat }[] = [];
+    private readonly marker: THREE.Group;
+    private readonly settleRing: THREE.Mesh;
+    private readonly hemi: THREE.HemisphereLight;
+    private readonly sun: THREE.DirectionalLight;
+    private readonly signLight: THREE.PointLight;
+    private readonly warm: THREE.PointLight;
+
+    private readonly pose: Pose = { pos: new THREE.Vector3(0.4, 1.3, 4.9), look: new THREE.Vector3(0, 1.3, -5), fov: 58 };
+    private readonly want: Pose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 58 };
+    private snap = true;
+    private time = 0;
+    private power = 1;
+    private flicker = 0;
+    private omen = 0;
+    private shake = 0;
+    private orbit = 0;
+    private quality: Quality = 'auto';
+    private slow = 0;
+    private ratio = 1;
+    private width = 1;
+    private height = 1;
+
+    // 手上的狀態：每一格往目標追
+    private readonly tip = new THREE.Vector3(0, 1, 0);
+    private readonly bob = new THREE.Vector3(0, 0.5, 0);
+    private readonly bobFrom = new THREE.Vector3();
+    private readonly swing = new THREE.Vector2();
+    private readonly swingV = new THREE.Vector2();
+    private sink = 0;
+    private load = 0;
+    private whip = 0;
+    private lowered = 0;
+    private lastPhase = '';
+    private hooked: Shrimp[] = [];
+    private hookedFor: readonly Catch[] | null = null;
+    private readonly held = new THREE.Vector3();
+
+    // 烤台上的
+    private grilling: { shrimp: Shrimp; x: number; z: number; side: number; flip: number }[] = [];
+
+    constructor(canvas: HTMLCanvasElement, game: Game) {
+        this.game = game;
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        this.renderer.toneMapping = THREE.NeutralToneMapping;
+        this.renderer.toneMappingExposure = 1.02;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.localClippingEnabled = true;
+        const { scene } = this;
+        scene.background = new THREE.Color('#10161a');
+        scene.fog = new THREE.Fog('#1a2622', 10, 26);
+        this.env = reflections(this.renderer);
+        scene.environment = this.env;
+
+        this.hemi = new THREE.HemisphereLight('#f2fff9', '#b9b39a', 1.7);
+        this.sun = new THREE.DirectionalLight('#f8fffa', 1.7);
+        this.sun.position.set(2.2, 7, 2.6);
+        this.sun.castShadow = true;
+        this.sun.shadow.mapSize.set(2048, 2048);
+        Object.assign(this.sun.shadow.camera, { left: -7.5, right: 7.5, top: 6.5, bottom: -6.5, near: 1, far: 14 });
+        this.sun.shadow.bias = -0.0006;
+        this.sun.shadow.normalBias = 0.02;
+        this.signLight = new THREE.PointLight('#ff5236', 7, 6, 1.8);
+        this.signLight.position.set(0, 2.05, -4.3);
+        this.warm = new THREE.PointLight('#ffb066', WARM, 4, 1.8);
+        this.warm.position.set(GRILL.x, GRILL.top + 0.75, GRILL.z + 0.2);
+        scene.add(this.hemi, this.sun, this.signLight, this.warm);
+
+        this.hall = buildHall();
+        this.bucket = makeBucket();
+        this.boss.root.add(this.bucket);
+        this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
+        this.dog.root.rotation.y = -2.2;
+        this.neighbours = new Neighbours(this.tackle.float);
+
+        this.marker = this.makeMarker();
+        this.settleRing = this.marker.children[1] as THREE.Mesh;
+        scene.add(
+            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.stocking.mesh, this.smoke.root,
+            this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker,
+        );
+        this.tackle.root.visible = false;
+        this.resize();
+    }
+
+    // ------ 給外面用的
+
+    setGame(game: Game): void {
+        this.game = game;
+        this.dropHooked();
+        this.syncPeople();
+    }
+
+    setView(view: View): void {
+        if (view === this.view) return;
+        this.view = view;
+        this.orbit = 0;
+        this.hall.ceiling.visible = view !== 'seats';
+        if (view === 'fish') this.takeSeat();
+        this.clearView();
+        this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    /** 站在櫃台前的時候，坐在鏡頭正前方的人先不畫，不然滿畫面都是他的後腦勺 */
+    private clearView(): void {
+        for (const p of this.people) p.person.root.visible = this.view !== 'counter' || Math.hypot(p.seat.x - COUNTER.x, p.seat.z - COUNTER.z) > 2;
+    }
+
+    /** 換鏡頭時直接切過去，不要從店的另一頭飛過來 */
+    cut(): void {
+        this.snap = true;
+    }
+
+    setQuality(q: Quality): void {
+        this.quality = q;
+        this.ratio = q === 'low' ? 1 : Math.min(window.devicePixelRatio, 2);
+        this.sun.castShadow = q !== 'low';
+        this.renderer.shadowMap.needsUpdate = true;
+        this.resize();
+    }
+
+    resize(): void {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.renderer.setPixelRatio(this.ratio);
+        this.renderer.setSize(this.width, this.height, false);
+        this.camera.aspect = this.width / this.height;
+    }
+
+    /** 拇指在畫面上滑多少，下竿點就在水面上移多少 */
+    drag(dx: number, dy: number): void {
+        const seat = this.game.seat;
+        if (this.view === 'seats') {
+            this.orbit = Math.max(-0.7, Math.min(0.7, this.orbit - dx * 0.004));
+            return;
+        }
+        if (!seat) return;
+        const k = 4.6 / Math.min(this.height, 900);
+        const { fx, fz, rx, rz } = axes(seat);
+        const x = this.aim.x + (rx * dx - fx * dy) * k;
+        const z = this.aim.z + (rz * dx - fz * dy) * k;
+        Object.assign(this.aim, clampCast(seat, rodOf(this.game.save.rod).feet, x, z));
+    }
+
+    /** 空椅子在螢幕的哪裡，號碼牌貼在上面 */
+    freeSeats(): { id: number; x: number; y: number }[] {
+        return SEATS.filter((s) => !this.taken(s.id)).map((s) => ({ id: s.id, ...this.toScreen(new THREE.Vector3(s.x, STOOL_Y + 0.12, s.z)) }));
+    }
+
+    toScreen(v: THREE.Vector3): { x: number; y: number } {
+        v.project(this.camera);
+        return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
+    }
+
+    /** 誰在講話：對話泡泡的尾巴要指到他頭上 */
+    speaker(id: string): { x: number; y: number } | null {
+        const person = id === 'boss' ? this.boss : this.people.find((p) => p.person.id === id)?.person;
+        if (!person) return null;
+        person.talk = Math.max(person.talk, 0.3);
+        const v = person.top(new THREE.Vector3());
+        const behind = v.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3())) < 0;
+        return behind ? null : this.toScreen(v);
+    }
+
+    syncPeople(): void {
+        const want = this.game.npcs;
+        this.people = this.people.filter((p) => {
+            const n = want.find((w) => w.id === p.person.id);
+            if (!n) {
+                p.person.dispose();
+                return false;
+            }
+            this.place(p.person, n.seat);
+            p.seat = n.seat;
+            return true;
+        });
+        for (const n of want) {
+            if (this.people.some((p) => p.person.id === n.id)) continue;
+            const person = new Person(n.id);
+            this.place(person, n.seat);
+            this.scene.add(person.root);
+            this.people.push({ person, seat: n.seat });
+        }
+        this.clearView();
+        this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    handle(e: GameEvent): void {
+        const f = this.game.fishing;
+        const { x, z } = f.spot;
+        switch (e.type) {
+            case 'splash':
+                this.water.ripple(x, z, 0.42);
+                this.drops.burst(x, 0, z, 12, 1.1);
+                break;
+            case 'jig':
+                this.water.ripple(x, z, 0.16);
+                this.whip = 0.22;
+                break;
+            case 'beat':
+                if (e.kind === 'take' || e.kind === 'dive' || e.kind === 'fake') this.water.ripple(x, z, 0.24);
+                break;
+            case 'second':
+                this.water.ripple(x, z, 0.3);
+                break;
+            case 'hooked':
+                this.whip = 1;
+                this.shake = 0.5;
+                this.water.ripple(x, z, 0.55);
+                this.drops.burst(x, 0, z, 16, 1.3);
+                break;
+            case 'miss':
+            case 'reel':
+                this.whip = e.type === 'miss' ? 1 : 0.4;
+                this.water.ripple(x, z, 0.4);
+                this.drops.burst(x, 0, z, e.type === 'miss' ? 12 : 5, 1.1);
+                break;
+            case 'lose':
+                this.whip = 1;
+                this.shake = 0.35;
+                this.water.ripple(this.held.x, this.held.z, 0.6);
+                this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 18, 1.4);
+                break;
+            case 'flick':
+                if (this.held.y < 0.12) {
+                    this.water.ripple(this.held.x, this.held.z, 0.5);
+                    this.drops.burst(this.held.x, 0, this.held.z, 12, 1.2);
+                } else this.drops.burst(this.held.x, this.held.y - 0.12, this.held.z, 7, 0.9);
+                break;
+            case 'stock':
+                this.stocking.start(this.game.pool);
+                break;
+            case 'npc': {
+                const n = this.game.npcs.find((k) => k.id === e.id);
+                if (n) {
+                    this.water.ripple(n.spot.x, n.spot.z, 0.5);
+                    this.drops.burst(n.spot.x, 0, n.spot.z, 12, 1.2);
+                }
+                break;
+            }
+            case 'omen':
+                this.omen = 1;
+                this.flicker = 1.6;
+                this.shake = 0.8;
+                break;
+            case 'blackout':
+                this.flicker = 0.8;
+                break;
+        }
+    }
+
+    // ------ 烤蝦
+
+    layGrill(list: readonly Catch[]): void {
+        this.clearGrill();
+        const cols = list.length > 3 ? 2 : list.length;
+        const rnd = scatter(list.length + 3);
+        this.grilling = list.map((c, i) => {
+            const shrimp = new Shrimp(c.species, c.g);
+            shrimp.root.scale.multiplyScalar(Math.min(1, (cols === 3 ? 0.16 : 0.18) / shrimp.root.scale.x));
+            const row = Math.floor(i / cols);
+            // 頭朝右、螯伸得長，整排往左挪一點才會在正中間
+            const x = GRILL.x - 0.045 + (cols === 1 ? 0 : (i % cols) - (cols - 1) / 2) * (cols === 3 ? 0.2 : 0.27);
+            const z = GRILL.z + (list.length > 3 ? (row - 0.5) * 0.24 : 0);
+            shrimp.pose(0.62);
+            shrimp.root.rotation.set(0, Math.PI / 2 + (rnd() - 0.5) * 0.3, Math.PI / 2, 'YXZ');
+            this.scene.add(shrimp.root);
+            return { shrimp, x, z, side: 0, flip: 0 };
+        });
+        this.warm.intensity = 2.2;
+    }
+    clearGrill(): void {
+        for (const g of this.grilling) g.shrimp.dispose();
+        this.grilling = [];
+        this.warm.intensity = WARM;
+    }
+    flipGrill(i: number): void {
+        const g = this.grilling[i];
+        if (g) g.side++;
+    }
+    takeGrill(i: number): void {
+        const g = this.grilling[i];
+        if (g) g.shrimp.root.visible = false;
+    }
+    heatGrill(i: number, heat: number): void {
+        const g = this.grilling[i];
+        if (!g) return;
+        g.shrimp.heat = heat;
+        if (g.shrimp.root.visible && Math.random() < 0.02 + heat * 0.03) this.smoke.puff(g.x - GRILL.x, g.z - GRILL.z, smooth01((heat - 1.05) * 3));
+    }
+    grillSpots(): { x: number; y: number }[] {
+        return this.grilling.map((g) => this.toScreen(new THREE.Vector3(g.x, GRILL.top + 0.08, g.z)));
+    }
+
+    // ------ 每一格
+
+    render(dt: number, moving: boolean): void {
+        this.time += dt;
+        const t = this.time;
+        const { game } = this;
+        this.lighting(dt);
+        this.water.tick(dt);
+        this.foam.tick(dt);
+        this.drops.tick(dt);
+        this.smoke.tick(dt);
+        if (moving) this.swarm.tick(dt, t, game.pool, this.water, this.drops);
+        this.stocking.tick(dt, this.water, this.drops, this.onSplash);
+        this.neighbours.tick(dt, t, game.npcs);
+        for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
+        this.boss.tick(dt, t, false);
+        this.moveBoss();
+        this.dog.tick(t);
+        this.hall.tick(dt, t);
+        this.grill(dt, t);
+        this.marks(dt, t);
+        this.frame(dt);
+        this.hands(dt, t);
+        this.renderer.render(this.scene, this.camera);
+        this.adapt(dt);
+    }
+
+    private lighting(dt: number): void {
+        const out = this.game.blackoutMs > 0;
+        this.power = chase(this.power, out ? 0 : 1, out ? 9 : 5, dt);
+        this.flicker = Math.max(0, this.flicker - dt);
+        const buzz = this.flicker > 0 && Math.sin(this.time * 47) * Math.sin(this.time * 31) > 0.12 ? 0.35 : 1;
+        const k = this.power * buzz;
+        this.omen = Math.max(0, this.omen - dt / 9);
+        this.water.light = 0.1 + 0.9 * k;
+        this.water.omen = Math.min(1, this.omen * 2.2);
+        this.hemi.intensity = 0.22 + 1.5 * k;
+        this.sun.intensity = 0.1 + 1.6 * k;
+        this.signLight.intensity = 5 * k;
+        this.scene.environmentIntensity = 0.1 + 0.45 * k;
+        this.hall.setPower(k);
+    }
+
+    /** 老闆平常站櫃台，放蝦的時候提著桶子到池邊倒 */
+    private moveBoss(): void {
+        const { boss, bucket, stocking } = this;
+        const out = stocking.active && this.view !== 'counter';
+        if (bucket.visible !== out) this.renderer.shadowMap.needsUpdate = true;
+        bucket.visible = out;
+        if (out) {
+            boss.root.position.set(stocking.side * (POOL.x + 0.6), 0, 0);
+            boss.root.rotation.y = -stocking.side * (Math.PI / 2);
+            bucket.rotation.x = stocking.tilt * 1.9;
+        } else {
+            boss.root.position.set(COUNTER.x + 0.02, 0.32, COUNTER.z - 0.56);
+            boss.root.rotation.y = 0;
+        }
+    }
+
+    private grill(dt: number, t: number): void {
+        this.grilling.forEach((g, i) => {
+            g.flip = chase(g.flip, g.side, 11, dt);
+            const air = Math.abs(Math.sin(g.flip * Math.PI));
+            g.shrimp.root.position.set(g.x, GRILL.top + 0.082 + air * 0.16, g.z);
+            g.shrimp.root.rotation.z = Math.PI / 2 + g.flip * Math.PI + Math.sin(t * 9 + i) * 0.006;
+        });
+    }
+
+    private marks(dt: number, t: number): void {
+        const f = this.game.fishing;
+        const show = this.view === 'fish' && this.game.isFishing && f.phase === 'ready';
+        this.marker.visible = show;
+        if (show) {
+            this.marker.position.set(this.aim.x, 0.006, this.aim.z);
+            const pulse = this.aiming ? 1.12 : 1 + Math.sin(t * 3.4) * 0.06;
+            this.marker.children[0]!.scale.setScalar(pulse);
+            this.marker.children[0]!.rotation.y += dt * 0.7;
+            const balance = rigOf(this.game.save.rig).balance;
+            this.settleRing.visible = balance && this.aiming;
+            const k = Math.min(1, this.aimHeld / BALANCE_SETTLE_MS);
+            this.settleRing.geometry.setDrawRange(0, Math.floor(k * 48) * 6);
+            (this.settleRing.material as THREE.MeshBasicMaterial).color.set(k >= 1 ? '#6dff8d' : '#ffd23f');
+        }
+    }
+
+    /** 這個畫面的鏡頭該在哪 */
+    private aimCamera(): void {
+        const { pos, look } = this.want;
+        const tall = this.width / this.height < 0.8;
+        const t = this.time;
+        if (this.view === 'title') {
+            pos.set(0.35 + Math.sin(t * 0.12) * 0.5, 1.28 + Math.sin(t * 0.17) * 0.07, 4.75);
+            look.set(0, tall ? 0.5 : 0.8, -5);
+            this.want.fov = tall ? 60 : 44;
+        } else if (this.view === 'counter') {
+            pos.set(COUNTER.x + 0.2, 1.34, COUNTER.z + (tall ? 1.72 : 1.75));
+            look.set(COUNTER.x + (tall ? 0.14 : 0.62), tall ? 0.42 : 0.72, COUNTER.z - 0.5);
+            this.want.fov = tall ? 66 : 50;
+        } else if (this.view === 'seats') {
+            const a = this.orbit + Math.sin(t * 0.1) * 0.03;
+            if (tall) {
+                pos.set(Math.cos(a) * 7.7, 8.6, Math.sin(a) * 7.7);
+                look.set(0.95, 0, 0);
+                this.want.fov = 58;
+            } else {
+                pos.set(Math.sin(a) * 6.4, 6.6, Math.cos(a) * 6.4);
+                look.set(0, 0, 0.35);
+                this.want.fov = 48;
+            }
+        } else if (this.view === 'grill') {
+            pos.set(GRILL.x, GRILL.top + 0.98, GRILL.z + 0.52);
+            look.set(GRILL.x, GRILL.top, GRILL.z + (tall ? 0.06 : 0.02));
+            this.want.fov = tall ? 58 : 44;
+        } else this.seatCamera(tall);
+    }
+
+    private seatCamera(tall: boolean): void {
+        const seat = this.game.seat;
+        if (!seat) return;
+        const { pos, look } = this.want;
+        const { fx, fz } = axes(seat);
+        const f = this.game.fishing;
+        pos.set(seat.x - fx * 0.24, EYE_Y, seat.z - fz * 0.24);
+        const zoomed = f.phase === 'soak' || f.phase === 'bite' || (f.phase === 'flying' && f.phaseT > 350);
+        const px = zoomed || f.phase === 'fight' ? f.spot.x : this.aim.x;
+        const pz = zoomed || f.phase === 'fight' ? f.spot.z : this.aim.z;
+        if (zoomed) {
+            look.set(px, 0.1, pz);
+            this.want.fov = tall ? 47 : 34;
+        } else if (f.phase === 'fight') {
+            look.set(lerp(px, this.held.x, 0.6), 0.05 + this.held.y * 0.55, lerp(pz, this.held.z, 0.6));
+            this.want.fov = tall ? 58 : 44;
+        } else {
+            const ahead = SEAT_BACK + 1.6;
+            const mix = this.aiming ? 0.62 : 0.4;
+            look.set(lerp(seat.x + fx * ahead, px, mix), 0.12, lerp(seat.z + fz * ahead, pz, mix));
+            this.want.fov = tall ? 66 : 50;
+        }
+    }
+
+    private frame(dt: number): void {
+        this.aimCamera();
+        const k = this.snap ? 1 : 1 - Math.exp(-dt * (this.view === 'fish' ? 5 : 3.4));
+        this.pose.pos.lerp(this.want.pos, k);
+        this.pose.look.lerp(this.want.look, k);
+        this.pose.fov = lerp(this.pose.fov, this.want.fov, k);
+        this.snap = false;
+        this.shake = Math.max(0, this.shake - dt * 1.6);
+        const j = this.shake * this.shake * 0.02;
+        this.camera.position.copy(this.pose.pos);
+        this.camera.position.x += Math.sin(this.time * 61) * j;
+        this.camera.position.y += Math.sin(this.time * 73) * j;
+        this.camera.fov = this.pose.fov;
+        this.camera.lookAt(this.pose.look);
+        this.camera.updateProjectionMatrix();
+        this.camera.updateMatrixWorld();
+    }
+
+    /** 竿子、線、浮標、鉤子上的蝦 */
+    private hands(dt: number, t: number): void {
+        const seat = this.game.seat;
+        const show = this.view === 'fish' && seat !== null;
+        this.tackle.root.visible = show;
+        if (!show || !seat) return;
+        const { save, fishing: f } = this.game;
+        this.tackle.equip(save.rod, save.rig);
+        const { fx, fz, rx, rz } = axes(seat);
+
+        // 手永遠在畫面右下角，鏡頭拉近也不會跑掉
+        const m = this.camera.matrixWorld.elements;
+        const right = new THREE.Vector3(m[0], m[1], m[2]);
+        const up = new THREE.Vector3(m[4], m[5], m[6]);
+        const fwd = new THREE.Vector3(-m[8]!, -m[9]!, -m[10]!);
+        const depth = 0.44;
+        const hh = Math.tan((this.camera.fov * Math.PI) / 360) * depth;
+        const hw = Math.min(hh * this.camera.aspect, hh * 0.72);
+        const phase = f.phase;
+        // 看戰利品的時候手放下去，不要擋在蝦子前面
+        this.lowered = chase(this.lowered, phase === 'landed' ? 0.75 : phase === 'soak' || phase === 'bite' ? 0.14 : 0, 7, dt);
+        const grip = this.camera.position.clone().addScaledVector(fwd, depth).addScaledVector(right, hw * (0.56 + this.lowered * 0.25)).addScaledVector(up, -hh * (0.74 + this.lowered));
+
+        // 竿尾要去哪
+        if (phase !== this.lastPhase) {
+            this.bobFrom.copy(this.bob);
+            this.lastPhase = phase;
+        }
+        this.whip = Math.max(0, this.whip - dt * 2.6);
+        const inWater = phase === 'soak' || phase === 'bite';
+        const target = new THREE.Vector3();
+        if (inWater) {
+            target.set(f.spot.x - fx * 0.2 + rx * 0.05, 0.56 - (f.holding ? -0.05 : 0), f.spot.z - fz * 0.2 + rz * 0.05);
+        } else if (phase === 'fight') {
+            target.set(this.held.x - fx * 0.12, 0.98 + this.held.y * 0.42, this.held.z - fz * 0.12);
+        } else {
+            const ahead = SEAT_BACK + 0.62;
+            const side = this.aiming ? 0.35 : 0.2;
+            target.set(lerp(seat.x + fx * ahead, this.aim.x, side), 0.78, lerp(seat.z + fz * ahead, this.aim.z, side));
+            if (phase === 'flying') {
+                const p = f.phaseT / f.phaseMs;
+                target.set(f.spot.x - fx * 0.2, 0.56 + (p < 0.3 ? 0.35 : 0.1), f.spot.z - fz * 0.2);
+            } else if (phase === 'landed') target.set(seat.x + fx * 0.9 + rx * 0.75, 0.3, seat.z + fz * 0.9 + rz * 0.75);
+        }
+        target.y += this.whip * 0.38;
+        this.tip.lerp(target, 1 - Math.exp(-dt * (this.whip > 0.1 ? 16 : 8)));
+        this.load = chase(this.load, f.load, f.phase === 'fight' ? 14 : 7, dt);
+        const bent = this.tip.clone();
+        const jitter = f.fight?.flicking ? Math.sin(t * 58) * 0.022 : f.fight?.warning ? Math.sin(t * 74) * 0.012 : 0;
+        bent.y -= this.load * 0.17 - jitter;
+        bent.addScaledVector(right, jitter * 0.6);
+        // 竿子出手的方向：往竿尾再抬高一點
+        const out = bent.clone().sub(grip);
+        out.y += out.length() * (0.12 + this.load * 0.24);
+        out.normalize();
+        this.tackle.bend(grip, out, bent, this.load);
+
+        this.drawBob(dt, t, inWater, rx, rz);
+        this.drawHooked(dt, t, right, up, fwd);
+    }
+
+    private drawBob(dt: number, t: number, inWater: boolean, rx: number, rz: number): void {
+        const { fishing: f } = this.game;
+        const { tackle } = this;
+        if (inWater) {
+            const pose = f.float;
+            this.sink = chase(this.sink, pose.sink, 26, dt);
+            const x = f.spot.x + rx * pose.slide;
+            const z = f.spot.z + rz * pose.slide;
+            const idle = Math.sin(t * 2.1) * 0.035;
+            tackle.standFloat(x, z, this.sink + idle, Math.sin(t * 1.4) * 0.035 + Math.sin(t * 37) * 0.035 * pose.shake, Math.cos(t * 1.15) * 0.035 + Math.cos(t * 41) * 0.045 * pose.shake);
+            this.bob.set(x, 0.2 - this.sink * 0.088, z);
+            tackle.string(this.bob, f.holding ? 0.004 : 0.055);
+            tackle.glow = pose.glow ? 0.65 + 0.25 * Math.sin(t * 9) : this.game.blackoutMs > 0 ? 0.55 : 0;
+            if (pose.shake > 0.8 && Math.random() < dt * 7) this.water.ripple(x, z, 0.09);
+            this.held.set(x, -0.25, z);
+            return;
+        }
+        tackle.glow = this.game.blackoutMs > 0 ? 0.5 : 0;
+        this.sink = 0;
+        if (f.phase === 'fight' && f.fight) {
+            const seat = this.game.seat!;
+            const lift = smooth01(f.fight.lift);
+            const { fx, fz } = axes(seat);
+            const wild = f.fight.flicking ? 1 : 0.35;
+            const reach = SEAT_BACK + 0.95;
+            const runX = Math.sin(t * 2.6) * 0.2 + Math.sin(t * 7.1) * 0.06 * wild;
+            const runZ = Math.cos(t * 2.1) * 0.12;
+            const free = 1 - smooth01(f.fight.lift * 1.5);
+            const x = lerp(f.spot.x, seat.x + fx * reach, lift) + (rx * runX + runZ * fx) * free + Math.sin(t * 3.1) * 0.035;
+            const z = lerp(f.spot.z, seat.z + fz * reach, lift) + (rz * runX + runZ * fz) * free;
+            const y = -0.3 + f.fight.lift * 1.05 + (f.fight.flicking ? Math.sin(t * 31) * 0.022 : 0);
+            this.held.lerp(new THREE.Vector3(x, y, z), 1 - Math.exp(-dt * 12));
+            if (this.held.y < 0.06 && Math.random() < dt * (f.fight.flicking ? 16 : 6)) this.water.ripple(this.held.x, this.held.z, 0.16 + wild * 0.2);
+            const top = this.held.clone();
+            top.y += 0.36;
+            this.bob.lerp(top, 1 - Math.exp(-dt * 16));
+            tackle.hangFloat(this.bob, Math.sin(t * 8) * 0.08 * wild, Math.cos(t * 9) * 0.1 * wild, this.held);
+            tackle.string(new THREE.Vector3(this.bob.x, this.bob.y + 0.2, this.bob.z), 0.012 * (1 - Math.min(1, f.fight.tension)));
+            return;
+        }
+        // 掛在竿尾下面晃
+        const hang = this.tackle.tip.clone();
+        hang.y -= HANG_M;
+        if (f.phase === 'flying') {
+            const p = f.phaseT / f.phaseMs;
+            const to = new THREE.Vector3(f.spot.x, 0, f.spot.z);
+            hang.lerpVectors(this.bobFrom, to, smooth01(p)).y += Math.sin(p * Math.PI) * 0.42;
+        } else if (f.phase === 'busy' || f.phase === 'landed') {
+            hang.lerpVectors(this.bobFrom, hang, smooth01(f.phaseT / 420)).y += Math.sin(Math.min(1, f.phaseT / 420) * Math.PI) * 0.2;
+        }
+        const was = this.bob.clone();
+        this.bob.copy(f.phase === 'flying' ? hang : this.bob.lerp(hang, 1 - Math.exp(-dt * 14)));
+        this.swingV.x += ((this.bob.x - was.x) * -9 - this.swing.x * 30) * dt;
+        this.swingV.y += ((this.bob.z - was.z) * 9 - this.swing.y * 30) * dt;
+        this.swingV.multiplyScalar(Math.exp(-dt * 1.7));
+        this.swing.addScaledVector(this.swingV, dt * 6);
+        const sx = this.swing.y + Math.sin(t * 2.3) * 0.05;
+        const sz = this.swing.x + Math.cos(t * 1.9) * 0.05;
+        tackle.hangFloat(this.bob, sx, sz, null);
+        tackle.string(new THREE.Vector3(this.bob.x - Math.sin(sz) * 0.2, this.bob.y + 0.2, this.bob.z + Math.sin(sx) * 0.2), 0.012);
+    }
+
+    private drawHooked(dt: number, t: number, right: THREE.Vector3, up: THREE.Vector3, fwd: THREE.Vector3): void {
+        const f = this.game.fishing;
+        const list = f.phase === 'fight' ? f.fight!.catches : f.phase === 'landed' ? f.catches : null;
+        if (list !== this.hookedFor) {
+            this.hookedFor = list;
+            // 從拉扯變成上岸是同一隻，不用重做
+            if (!list || this.hooked.length !== list.length || this.hooked.some((s, i) => s.species !== list[i]!.species)) {
+                this.dropHooked();
+                this.hookedFor = list;
+                for (const c of list ?? []) {
+                    const s = new Shrimp(c.species, c.g);
+                    const holder = new THREE.Group();
+                    holder.add(s.root);
+                    this.scene.add(holder);
+                    this.hooked.push(s);
+                }
+            }
+        }
+        if (!list) return;
+        const landed = f.phase === 'landed';
+        const wild = landed ? 0.16 * Math.max(0, Math.sin(t * 2.3)) + Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.flicking ? 1 : f.fight!.warning ? 0.5 : 0.12;
+        const face = Math.atan2(-fwd.x, -fwd.z);
+        this.hooked.forEach((s, i) => {
+            const holder = s.root.parent!;
+            const two = this.hooked.length > 1 ? (i ? 1 : -1) : 0;
+            const size = s.root.scale.x;
+            if (landed) {
+                // 拿到眼前看：大隻的離遠一點，整隻都要在畫面裡
+                const big = Math.max(...this.hooked.map((h) => h.root.scale.x));
+                const dist = Math.max(0.68, big * 2.7) * (two ? 1.2 : 1) * (this.width / this.height < 0.8 ? 1 : 0.84);
+                const half = Math.tan((this.camera.fov * Math.PI) / 360) * dist;
+                const want = this.camera.position.clone().addScaledVector(fwd, dist).addScaledVector(up, half * 0.52).addScaledVector(right, two * half * Math.min(0.3, this.camera.aspect * 0.46));
+                holder.position.lerp(want, 1 - Math.exp(-dt * 9));
+                holder.rotation.y = face + Math.PI / 2 * (i ? -1 : 1) + Math.sin(t * 0.8 + i) * 0.6;
+                holder.rotation.z = Math.sin(t * 2.1 + i) * 0.05;
+            } else {
+                holder.position.copy(this.held).addScaledVector(right, two * 0.07);
+                holder.rotation.y = face + Math.PI / 2 + Math.sin(t * 1.7 + i * 2) * 1.1;
+                holder.rotation.z = Math.sin(t * 9 + i) * 0.16 * wild;
+            }
+            s.root.rotation.x = -Math.PI / 2;
+            // 鉤在嘴上：嘴巴對齊掛著的點
+            s.root.position.set(0, -0.52 * size, 0);
+            s.tick(dt, t + i * 1.3, wild);
+        });
+    }
+
+    private dropHooked(): void {
+        for (const s of this.hooked) {
+            const holder = s.root.parent;
+            s.dispose();
+            holder?.removeFromParent();
+        }
+        this.hooked = [];
+        this.hookedFor = null;
+    }
+
+    /** 真的吃力才降解析度，降了就不再升回來，不然會忽清楚忽模糊 */
+    private adapt(dt: number): void {
+        if (this.quality !== 'auto' || dt > 0.09) return;
+        this.slow = dt > 0.024 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
+        if (this.slow > 2.5 && this.ratio > 1) {
+            this.ratio = Math.max(1, this.ratio - 0.35);
+            this.slow = 0;
+            this.resize();
+        }
+    }
+
+    private taken(id: number): boolean {
+        return this.game.npcs.some((n) => n.seat.id === id);
+    }
+
+    private takeSeat(): void {
+        const seat = this.game.seat;
+        if (!seat) return;
+        const { fx, fz } = axes(seat);
+        Object.assign(this.aim, clampCast(seat, 5, seat.x + fx * 1.95, seat.z + fz * 1.95));
+        this.tip.set(seat.x + fx, 0.8, seat.z + fz);
+        this.bob.copy(this.tip).y -= HANG_M;
+        this.held.set(this.aim.x, -0.3, this.aim.z);
+    }
+
+    private place(person: Person, seat: Seat): void {
+        person.root.position.set(seat.x, 0, seat.z);
+        // 人的臉朝 +z，座位的 yaw 0 是朝 -z
+        person.root.rotation.y = seat.yaw + Math.PI;
+    }
+
+    private makeMarker(): THREE.Group {
+        const g = new THREE.Group();
+        const dash = new THREE.Group();
+        const mat = new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
+        for (let i = 0; i < 4; i++) {
+            const arc = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.125, 14, 1, i * (Math.PI / 2) + 0.22, Math.PI / 2 - 0.44).rotateX(-Math.PI / 2), mat);
+            arc.renderOrder = 6;
+            dash.add(arc);
+        }
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.018, 18).rotateX(-Math.PI / 2), mat);
+        dot.renderOrder = 6;
+        dash.add(dot);
+        const settle = new THREE.Mesh(new THREE.RingGeometry(0.142, 0.168, 48, 1, Math.PI / 2, -Math.PI * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+        settle.renderOrder = 6;
+        g.add(dash, settle);
+        const glow = halo('#fff3b0', 0.5, 0.5, 0.22);
+        glow.rotation.x = -Math.PI / 2;
+        g.add(glow);
+        return g;
+    }
+}
+
+/** 補蝦的藍桶子，原點在兩手抓的桶口 */
+function makeBucket(): THREE.Group {
+    const b = new Batch();
+    b.add(lathe([[0.0, -0.24], [0.125, -0.24], [0.165, 0], [0.18, 0], [0.18, 0.018], [0.152, 0.018], [0.118, -0.222], [0, -0.222]], 26), '#2f7fd0', {}, 'plastic');
+    b.add(cyl(0.148, 0.148, 0.01, 22), '#5d8f8c', { y: -0.03 }, 'plastic');
+    b.add(ring(0.15, 0.0065, 26, Math.PI), '#dfe6e8', { y: 0.01, rx: 0.5 }, 'metal');
+    const g = b.build();
+    g.position.set(0, 0.2, 0.36);
+    g.visible = false;
+    return g;
+}
+
+/** 從座位看出去的前方與右方 */
+function axes(seat: Seat) {
+    const fx = -Math.sin(seat.yaw);
+    const fz = -Math.cos(seat.yaw);
+    return { fx, fz, rx: -fz, rz: fx };
+}

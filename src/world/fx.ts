@@ -1,0 +1,302 @@
+/** 會動的小東西：水花、氣泡、水底的蝦群、放蝦、煙、鄰座的浮標 */
+import * as THREE from 'three';
+import type { Npc } from '../engine/game.ts';
+import { BUBBLES, POOL, type Pool } from '../engine/pool.ts';
+import { canvasTexture, finish, lerp } from './kit.ts';
+import { shoalGeometry } from './shrimp.ts';
+import type { Water } from './water.ts';
+
+const m = new THREE.Matrix4();
+const q = new THREE.Quaternion();
+const e = new THREE.Euler();
+const p = new THREE.Vector3();
+const s = new THREE.Vector3();
+const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+
+const DROPS = 90;
+/** 水珠：一次噴一把，掉回水面就不見 */
+export class Drops {
+    readonly mesh: THREE.InstancedMesh;
+    private readonly list = Array.from({ length: DROPS }, () => ({ x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, r: 0, life: 0 }));
+    private next = 0;
+
+    constructor() {
+        this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: '#d8f5ea', roughness: 0.08, transparent: true, opacity: 0.82, envMapIntensity: 1.6 }), DROPS);
+        this.mesh.frustumCulled = false;
+        this.mesh.renderOrder = 4;
+        for (let i = 0; i < DROPS; i++) this.mesh.setMatrixAt(i, HIDDEN);
+    }
+
+    burst(x: number, y: number, z: number, n: number, power: number, color?: THREE.ColorRepresentation): void {
+        for (let i = 0; i < n; i++) {
+            const d = this.list[this.next]!;
+            const a = Math.random() * Math.PI * 2;
+            const out = (0.25 + Math.random() * 0.75) * power;
+            Object.assign(d, { x, y, z, vx: Math.cos(a) * out * 0.7, vz: Math.sin(a) * out * 0.7, vy: (0.7 + Math.random()) * power * 1.25, r: 0.004 + Math.random() * 0.008, life: 1.4 });
+            this.mesh.setColorAt(this.next, new THREE.Color(color ?? '#ffffff'));
+            this.next = (this.next + 1) % DROPS;
+        }
+        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    }
+
+    tick(dt: number): void {
+        this.list.forEach((d, i) => {
+            if (d.life <= 0) return;
+            d.life -= dt;
+            d.vy -= 6.2 * dt;
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            d.z += d.vz * dt;
+            if (d.y < 0 && d.vy < 0) d.life = 0;
+            this.mesh.setMatrixAt(i, d.life > 0 ? m.compose(p.set(d.x, d.y, d.z), q.identity(), s.set(d.r, d.r * (1 + Math.min(1.4, Math.abs(d.vy) * 0.4)), d.r)) : HIDDEN);
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+}
+
+const FOAM = 66;
+/** 打氣石冒上來的泡泡 */
+export class Foam {
+    readonly mesh: THREE.InstancedMesh;
+    private readonly list = Array.from({ length: FOAM }, (_, i) => ({ at: i % BUBBLES.length, x: 0, z: 0, r: 0, t: Math.random(), speed: 0.8 + Math.random() }));
+
+    constructor() {
+        this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#dff7ea', roughness: 0.05, transparent: true, opacity: 0.42, envMapIntensity: 2.2, depthWrite: false }), FOAM);
+        this.mesh.renderOrder = 3;
+        this.mesh.frustumCulled = false;
+    }
+
+    tick(dt: number): void {
+        this.list.forEach((b, i) => {
+            b.t += dt * b.speed;
+            if (b.t >= 1) {
+                const c = BUBBLES[b.at]!;
+                const a = Math.random() * Math.PI * 2;
+                const far = Math.pow(Math.random(), 0.8) * 0.42;
+                Object.assign(b, { t: 0, x: c.x + Math.cos(a) * far, z: c.z + Math.sin(a) * far, r: 0.008 + Math.random() * 0.022, speed: 0.7 + Math.random() * 1.5 });
+            }
+            const k = b.r * Math.min(1, b.t * 5) * (b.t > 0.92 ? 1.25 : 1);
+            this.mesh.setMatrixAt(i, m.compose(p.set(b.x, 0, b.z), q.identity(), s.set(k, k * 0.75, k)));
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+}
+
+const SWARM = 46;
+interface Swimmer {
+    x: number;
+    z: number;
+    y: number;
+    a: number;
+    want: number;
+    speed: number;
+    turn: number;
+    size: number;
+    home: number;
+    ox: number;
+    oz: number;
+}
+/** 水底看得到的蝦影：哪一區多，就是哪一區好釣 */
+export class Swarm {
+    readonly mesh: THREE.InstancedMesh;
+    private readonly list: Swimmer[];
+    private hop = 1.5;
+
+    constructor() {
+        this.mesh = new THREE.InstancedMesh(shoalGeometry(), finish('plastic'), SWARM);
+        this.mesh.frustumCulled = false;
+        this.list = Array.from({ length: SWARM }, (_, i) => {
+            const a = Math.random() * Math.PI * 2;
+            const far = Math.pow(Math.random(), 0.6);
+            return { x: 0, z: 0, y: -0.07 - Math.random() * 0.13, a, want: a, speed: 0.03, turn: 0, size: 0.72 + Math.random() * 0.55, home: i < 38 ? i % 4 : -1, ox: Math.cos(a) * far, oz: Math.sin(a) * far };
+        });
+        for (const w of this.list) {
+            w.x = w.ox * POOL.x * 0.9;
+            w.z = w.oz * POOL.z * 0.9;
+        }
+    }
+
+    tick(dt: number, t: number, pool: Pool, water: Water, drops: Drops): void {
+        this.list.forEach((w, i) => {
+            const shoal = pool.shoals[w.home];
+            const tx = shoal ? shoal.x + w.ox * shoal.r * 1.15 : w.ox * POOL.x * 0.92;
+            const tz = shoal ? shoal.z + w.oz * shoal.r * 1.15 : w.oz * POOL.z * 0.92;
+            w.turn -= dt;
+            if (w.turn < 0) {
+                w.turn = 1.5 + Math.random() * 4;
+                const a = Math.random() * Math.PI * 2;
+                const far = Math.pow(Math.random(), 0.6);
+                w.ox = lerp(w.ox, Math.cos(a) * far, 0.5);
+                w.oz = lerp(w.oz, Math.sin(a) * far, 0.5);
+                if (Math.random() < 0.12) w.speed = 0.75;
+            }
+            const dx = tx - w.x;
+            const dz = tz - w.z;
+            const far = Math.hypot(dx, dz);
+            if (far > 0.05) w.want = Math.atan2(dx, dz);
+            const diff = Math.atan2(Math.sin(w.want - w.a), Math.cos(w.want - w.a));
+            w.a += diff * Math.min(1, dt * 2.2);
+            const base = far > 0.7 ? 0.3 : far > 0.05 ? 0.055 : 0;
+            w.speed += (base - w.speed) * Math.min(1, dt * 2.5);
+            w.x = Math.min(POOL.x - 0.15, Math.max(-POOL.x + 0.15, w.x + Math.sin(w.a) * w.speed * dt));
+            w.z = Math.min(POOL.z - 0.15, Math.max(-POOL.z + 0.15, w.z + Math.cos(w.a) * w.speed * dt));
+            const bob = Math.sin(t * 2 + i) * 0.006;
+            this.mesh.setMatrixAt(i, m.compose(p.set(w.x, w.y + bob, w.z), q.setFromEuler(e.set(Math.sin(t * 3 + i) * 0.05, w.a + Math.sin(t * 5 + i * 2) * 0.05, 0)), s.setScalar(w.size)));
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+        // 有蝦的地方水面會動
+        this.hop -= dt * (1 + pool.rush * 2.5);
+        if (this.hop < 0) {
+            this.hop = 0.9 + Math.random() * 2.2;
+            const w = this.list[Math.floor(Math.random() * 38)]!;
+            water.ripple(w.x, w.z, 0.1 + Math.random() * 0.1);
+            if (Math.random() < 0.22 + pool.rush * 0.3) drops.burst(w.x, 0, w.z, 6, 0.75);
+        }
+    }
+}
+
+const THROWN = 26;
+/** 老闆在池邊站多久 */
+const POUR_S = 4.2;
+/** 老闆整桶蝦往池子裡倒 */
+export class Stocking {
+    readonly mesh: THREE.InstancedMesh;
+    /** 站在池子哪一頭倒：-1 左、1 右 */
+    side = 1;
+    /** 桶子傾多少：0 收著、1 整個倒過來 */
+    tilt = 0;
+    private list: { from: THREE.Vector3; to: THREE.Vector3; t: number; spin: number }[] = [];
+    private left = 0;
+
+    get active(): boolean {
+        return this.left > 0;
+    }
+
+    constructor() {
+        this.mesh = new THREE.InstancedMesh(shoalGeometry(), finish('plastic'), THROWN);
+        this.mesh.frustumCulled = false;
+        for (let i = 0; i < THROWN; i++) this.mesh.setMatrixAt(i, HIDDEN);
+    }
+
+    start(pool: Pool): void {
+        this.side = Math.random() < 0.5 ? -1 : 1;
+        const near = pool.shoals.filter((k) => k.x * this.side > 0);
+        this.left = POUR_S;
+        this.list = Array.from({ length: THROWN }, (_, i) => {
+            const shoal = near[i % near.length] ?? { x: this.side * 2, z: 0, r: 1 };
+            const x = shoal.x + (Math.random() - 0.5) * shoal.r * 1.4;
+            const z = Math.max(-POOL.z + 0.2, Math.min(POOL.z - 0.2, shoal.z + (Math.random() - 0.5) * shoal.r * 1.4));
+            return { from: new THREE.Vector3(this.side * (POOL.x + 0.12), 0.42, (Math.random() - 0.5) * 0.2), to: new THREE.Vector3(x, 0, z), t: -1.1 - i * 0.085, spin: Math.random() * 9 };
+        });
+    }
+
+    tick(dt: number, water: Water, drops: Drops, splash: () => void): void {
+        this.left = Math.max(0, this.left - dt);
+        this.tilt += ((this.left > 0.9 && this.left < POUR_S - 0.6 ? 1 : 0) - this.tilt) * Math.min(1, dt * 6);
+        if (!this.list.length) return;
+        this.list.forEach((k, i) => {
+            const was = k.t;
+            k.t += dt / 0.72;
+            if (k.t < 0 || was >= 1) return;
+            if (k.t >= 1) {
+                this.mesh.setMatrixAt(i, HIDDEN);
+                water.ripple(k.to.x, k.to.z, 0.3);
+                drops.burst(k.to.x, 0, k.to.z, 7, 1);
+                splash();
+                return;
+            }
+            p.lerpVectors(k.from, k.to, k.t).y += Math.sin(k.t * Math.PI) * 0.75;
+            this.mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e.set(k.spin + k.t * 9, k.spin, k.t * 5)), s.setScalar(0.95)));
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+        if (this.list.every((k) => k.t >= 1)) this.list = [];
+    }
+}
+
+/** 鄰座的浮標與線 */
+export class Neighbours {
+    readonly root = new THREE.Group();
+    private readonly items: { float: THREE.Group; line: THREE.Line; dip: number }[] = [];
+
+    constructor(floatModel: THREE.Object3D) {
+        for (let i = 0; i < 6; i++) {
+            const float = new THREE.Group();
+            float.add(floatModel.clone(true));
+            const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 9 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: '#dff2ec', transparent: true, opacity: 0.5 }));
+            line.frustumCulled = false;
+            this.root.add(float, line);
+            this.items.push({ float, line, dip: 0 });
+        }
+    }
+
+    tick(dt: number, t: number, npcs: readonly Npc[]): void {
+        this.items.forEach((it, i) => {
+            const n = npcs[i];
+            const show = n !== undefined && n.pullingMs <= 0;
+            it.float.visible = it.line.visible = show;
+            if (!n || !show) return;
+            // 快要中之前，他的浮標先沉
+            it.dip += ((n.nextMs < 1300 ? 1 : 0) - it.dip) * Math.min(1, dt * 4);
+            const y = Math.sin(t * 1.9 + i * 1.7) * 0.005 - it.dip * 0.1;
+            it.float.position.set(n.spot.x, y, n.spot.z);
+            it.float.rotation.set(Math.sin(t * 1.3 + i) * 0.05, 0, Math.cos(t * 1.1 + i) * 0.05);
+            const fx = -Math.sin(n.seat.yaw);
+            const fz = -Math.cos(n.seat.yaw);
+            const tipX = n.seat.x + fx * 1.52;
+            const tipZ = n.seat.z + fz * 1.52;
+            const pos = it.line.geometry.attributes.position as THREE.BufferAttribute;
+            for (let k = 0; k < 9; k++) {
+                const u = k / 8;
+                pos.setXYZ(k, lerp(tipX, n.spot.x, u), lerp(0.6, y + 0.2, u) - Math.sin(u * Math.PI) * 0.06, lerp(tipZ, n.spot.z, u));
+            }
+            pos.needsUpdate = true;
+        });
+    }
+}
+
+const PUFFS = 14;
+/** 烤蝦的煙 */
+export class Smoke {
+    readonly root = new THREE.Group();
+    private readonly list: { mesh: THREE.Sprite; t: number; x: number; z: number; dark: number }[] = [];
+    private next = 0;
+    private readonly base: THREE.Vector3;
+
+    constructor(base: THREE.Vector3) {
+        this.base = base;
+        const map = canvasTexture(64, 64, (g) => {
+            const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255,255,255,.75)');
+            grad.addColorStop(0.5, 'rgba(255,255,255,.25)');
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = grad;
+            g.fillRect(0, 0, 64, 64);
+        });
+        for (let i = 0; i < PUFFS; i++) {
+            const mesh = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity: 0, depthWrite: false }));
+            mesh.renderOrder = 7;
+            this.list.push({ mesh, t: 2, x: 0, z: 0, dark: 0 });
+            this.root.add(mesh);
+        }
+    }
+
+    puff(x: number, z: number, dark: number): void {
+        Object.assign(this.list[this.next]!, { t: 0, x: x + (Math.random() - 0.5) * 0.08, z: z + (Math.random() - 0.5) * 0.08, dark });
+        this.next = (this.next + 1) % PUFFS;
+    }
+
+    tick(dt: number): void {
+        for (const k of this.list) {
+            k.t += dt / 1.7;
+            const mat = k.mesh.material;
+            if (k.t >= 1) {
+                mat.opacity = 0;
+                continue;
+            }
+            k.mesh.position.set(this.base.x + k.x + Math.sin(k.t * 5) * 0.02, this.base.y + 0.05 + k.t * 0.5, this.base.z + k.z);
+            k.mesh.scale.setScalar(0.08 + k.t * 0.26);
+            mat.opacity = Math.sin(Math.min(1, k.t * 1.15) * Math.PI) * lerp(0.3, 0.62, k.dark);
+            mat.color.setScalar(lerp(1, 0.12, k.dark));
+        }
+    }
+}

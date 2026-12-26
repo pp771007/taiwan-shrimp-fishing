@@ -1,0 +1,19 @@
+/** 店裡東西擺哪裡（公尺，水面 y = 0）。畫面、鏡頭、倒影三邊都從這裡拿 */
+export const FLOOR_Y = -0.5;
+export const RIM_TOP = 0.13;
+export const RIM_W = 0.24;
+export const CEILING_Y = 2.95;
+export const ROOM = { x: 6.6, z: 5.2 };
+/** 椅面高度 */
+export const STOOL_Y = FLOOR_Y + 0.42;
+
+/** 日光燈：三排，每排三支 */
+export const TUBES = { y: 2.5, z: [-2.5, 0, 2.5], x: [-3.6, 0, 3.6], len: 2.1 } as const;
+
+export const SIGN = { x: 0, y: 2.18, w: 4.1, h: 1.02 };
+export const LED = { y: 1.42, w: 4.5, h: 0.316 };
+
+export const COUNTER = { x: -3.9, z: -4.0, w: 2.3, d: 0.62, h: 0.98 };
+export const FRIDGE = { x: -5.75, z: -4.65 };
+export const GRILL = { x: 4.5, z: -3.95, top: FLOOR_Y + 0.86 };
+export const DOOR = { x: 0, w: 3.2, h: 2.35 };

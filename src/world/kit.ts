@@ -136,6 +136,49 @@ export function blob(rx: number, rz: number, alpha = 0.5): THREE.Mesh {
     return mesh;
 }
 
+let haloTex: THREE.Texture | null = null;
+/** 中間亮、往外淡掉的一團光 */
+export function haloTexture(): THREE.Texture {
+    return (haloTex ??= canvasTexture(128, 128, (g) => {
+        const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.35, 'rgba(255,255,255,.42)');
+        grad.addColorStop(0.7, 'rgba(255,255,255,.1)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+    }));
+}
+
+/** 用遊戲同一個畫布把一個小場景拍成去背的圖 */
+export function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number): string {
+    const target = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    const old = { color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    renderer.setClearColor(0x000000, 0);
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(scene, cam);
+    const pixels = new Uint8Array(size * size * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(old.color, old.alpha);
+    target.dispose();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d')!;
+    const image = g.createImageData(size, size);
+    for (let y = 0; y < size; y++) image.data.set(pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+    // 邊緣的顏色已經乘過透明度，要除回來
+    const d = image.data;
+    for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3]! / 255;
+        if (a > 0 && a < 1) for (let k = 0; k < 3; k++) d[i + k] = d[i + k]! / a;
+    }
+    g.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/webp', 0.9);
+}
+
 /** 固定順序的假亂數：擺設每次開都一樣 */
 export function scatter(seed: number): () => number {
     let s = seed;

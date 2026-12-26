@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content" />
+    <title>台灣釣蝦場</title>
+    <meta name="description" content="買時間、挑位子、看浮標、揚竿。免費的 3D 釣蝦遊戲，手機電腦都能玩。" />
+    <meta name="theme-color" content="#10161a" />
+    <meta name="color-scheme" content="only light" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="台灣釣蝦場" />
+    <meta property="og:title" content="台灣釣蝦場" />
+    <meta property="og:description" content="買時間、挑位子、看浮標、揚竿。免費的 3D 釣蝦遊戲。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://pp771007.github.io/taiwan-shrimp-fishing/" />
+    <meta property="og:image" content="https://pp771007.github.io/taiwan-shrimp-fishing/og.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/ui.woff2" crossorigin />
+    <style>
+        html, body { margin: 0; height: 100%; background: #10161a; color-scheme: only light; }
+        #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+        /* 開店前：拉下來的鐵捲門，好了就捲上去 */
+        #shutter {
+            position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
+            background: repeating-linear-gradient(#aeb9b6 0 3px, #93a09d 3px 20px, #7b8986 20px 27px, #5f6d6b 27px 30px);
+            box-shadow: inset 0 -26px 0 #4d5a58, inset 0 0 120px rgb(0 0 0 / .55);
+            transition: transform .9s cubic-bezier(.6, 0, .3, 1);
+        }
+        #shutter.up { transform: translateY(-102%); }
+        #shutter i {
+            width: 74px; height: 74px; border-radius: 50%; border: 7px solid #e02b22; border-top-color: #ffd23f;
+            background: #fdf6e0; box-shadow: 0 0 0 5px #7d0806, 0 8px 20px rgb(0 0 0 / .45); animation: spin 1s linear infinite;
+        }
+        #shutter.broken i { display: none; }
+        #shutter p { display: none; margin: 24px; padding: 18px 22px; border-radius: 14px; background: #fdf6e0; color: #38251f; font: 18px/1.6 'Shrimp UI', system-ui, sans-serif; text-align: center; }
+        #shutter.broken p { display: block; }
+        @keyframes spin { to { rotate: 1turn; } }
+    </style>
+</head>
+<body>
+    <canvas id="stage"></canvas>
+    <div id="app"></div>
+    <div id="shutter" role="status" aria-label="載入中"><i></i><p>這個瀏覽器開不了 3D 畫面，換 Chrome 或 Safari 的新版試試。</p></div>
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

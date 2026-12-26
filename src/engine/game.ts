@@ -128,7 +128,8 @@ const NPC_EVERY: Record<NpcId, readonly [number, number]> = {
 };
 const NPC_PULL_MS = 3200;
 const NPC_CROWD: Record<NpcId, number> = { uncle: 0.85, pro: 0.6, rider: 0.9, him: 0.82, her: 0.82, kid: 0.8, teacher: 0.85, chef: 0.85 };
-const UNCLE_SEAT = 2;
+/** 招牌正下方那張 */
+const UNCLE_SEAT = 9;
 /** 下竿離別人的浮標這麼近會炒米粉 */
 const NOODLE_M = 0.42;
 const NOODLE_CHANCE = 0.55;
@@ -462,7 +463,6 @@ export class Game {
 
     private freshTicket(): void {
         this.save.window = { ms: 0, g: 0, count: 0 };
-        this.save.fullness = 0;
         this.seatNpcs();
     }
 
