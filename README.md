@@ -32,7 +32,7 @@ npm run sim      # 收支模擬：各種裝備與手感，一小時賺多少
 npm run font     # 畫面用到新的字時，重建 public/fonts
 ```
 
-three.js ＋ Vue ＋ TypeScript。沒有外部素材檔：模型、貼圖、圖示、音樂、音效都是程式做出來的。
+three.js ＋ Vue ＋ TypeScript。模型、貼圖、圖示、音效都是程式做出來的；三首音樂用 [Suno](https://suno.com) 做。
 
 - [docs/design.md](docs/design.md)：玩法與數字為什麼這樣定
 - [docs/research.md](docs/research.md)：真實蝦場的研究與出處

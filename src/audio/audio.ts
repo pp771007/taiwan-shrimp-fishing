@@ -1,6 +1,6 @@
 /** 遊戲裡所有的聲音。瀏覽器要玩家碰過畫面才准出聲，`wake()` 之前的呼叫都安靜略過 */
 import { Desk, pitch } from './desk.ts';
-import { Band, type Mood } from './music.ts';
+import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
@@ -174,7 +174,7 @@ const VOICES: Record<string, readonly [number, number]> = {
 
 export class Audio {
     private desk: Desk | null = null;
-    private band: Band | null = null;
+    private songs: Jukebox | null = null;
     private strain: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private creak: OscillatorNode | null = null;
     private creakGain: GainNode | null = null;
@@ -201,7 +201,7 @@ export class Audio {
             this.mute = true;
             return;
         }
-        this.band = new Band(d);
+        this.songs = new Jukebox(d);
         this.strain = d.loop('bandpass', 700, 4);
         this.sizzleLoop = d.loop('highpass', 3200, 0.6);
         this.bubbles = d.loop('bandpass', 520, 0.8);
@@ -232,7 +232,7 @@ export class Audio {
 
     setMood(mood: Mood): void {
         this.mood = mood;
-        this.band?.play(mood);
+        this.songs?.play(mood);
     }
 
     play(name: Sound): void {
