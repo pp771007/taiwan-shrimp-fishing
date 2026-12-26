@@ -189,7 +189,7 @@ export const TICKETS: readonly { hours: number; price: number }[] = [
 ];
 export const RENEW_PRICE = 400;
 /** 老闆的肚量：最近回蝦超過這麼重就開始降價，最多降到這個比例 */
-export const BUYBACK = { fullG: 4 * JIN_G, perJin: 0.07, floor: 0.6, recoverGPerHour: 1.7 * JIN_G };
+export const BUYBACK = { fullG: 4 * JIN_G, perJin: 0.05, floor: 0.7, recoverGPerHour: 2 * JIN_G };
 
 // ------ 蝦王榜：一小時釣幾公克
 
@@ -209,8 +209,8 @@ export const RIVALS: readonly Rival[] = [
     { id: 'accountant', name: '陳會計', title: '報稅季剛結束', hourG: 1080, line: '你這個投資報酬率，不合理。', reward: { drinks: ['sarsaparilla', 'sport'] } },
     { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1320, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
     { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1580, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
-    { id: 'pro', name: '小高', title: '隊服上有五個贊助商', hourG: 1850, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
-    { id: 'uncle', name: '阿土伯', title: '這張椅子坐了三十年', hourG: 2200, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
+    { id: 'pro', name: '小高', title: '隊服上有五個贊助商', hourG: 1800, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
+    { id: 'uncle', name: '阿土伯', title: '這張椅子坐了三十年', hourG: 2000, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
 ];
 
 // ------ 蝦王賽

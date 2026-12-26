@@ -1,6 +1,6 @@
 // 收支模擬：三種程度的人各釣幾百小時，看一小時釣幾隻、幾斤、回本多少，以及多久爬到榜首。
 //   npm run sim
-import { BAITS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf } from '../src/engine/balance.ts';
+import { BAITS, DRINKS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
 import { Game, newSave } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
 import { Rng } from '../src/engine/rng.ts';
@@ -110,7 +110,20 @@ function rates(skill: Skill, setup: (g: Game) => void, hours: number, seed: numb
     return { 隻: f(count), 斤: f(g / JIN_G, 2), 克: f(g, 0), 回蝦: f(coins, 0), 餌錢: f(baitCost, 0), 回本: `${((coins - baitCost) / hours / 4).toFixed(0)}%`, 雙弓: f(doubles), 下竿: f(casts) };
 }
 
-/** 從頭玩到榜首：每小時買票、回蝦，有錢就升級買得起的下一件 */
+/** 挑最不值錢的幾隻烤到飽 */
+function grill(game: Game) {
+    const { net } = game.save;
+    const cheap = net.map((c, i) => ({ i, g: c.g, price: speciesOf(c.species).pricePerJin * c.g })).sort((a, b) => a.price - b.price);
+    const eat: number[] = [];
+    for (let g = 0; g < 340 && cheap.length; ) {
+        const c = cheap.shift()!;
+        eat.push(c.i);
+        g += c.g;
+    }
+    game.eat(eat, eat.map(() => 0.9));
+}
+
+/** 從頭玩到榜首：錢夠就買三小時、留幾隻烤來吃、有飲料就喝，有閒錢就升級買得起的下一件 */
 function career(skill: Skill, seed: number) {
     const game = new Game(newSave(), seed);
     const rng = new Rng(seed + 5);
@@ -118,20 +131,26 @@ function career(skill: Skill, seed: number) {
     const climbed: string[] = [];
     let chores = 0, low = Infinity;
     for (let hour = 1; hour <= 90; hour++) {
-        if (save.coins < TICKETS[0]!.price) {
+        if (save.ticketMs > 0) {
+            // 上一張單還沒用完
+        } else if (save.coins < TICKETS[0]!.price) {
             if (!game.doChore()) throw new Error('卡住了');
             chores++;
-        } else game.buyTicket(1);
+        } else game.buyTicket([...TICKETS].reverse().find((t) => t.hours === 1 || save.coins >= t.price + 300)!.hours);
         const free = SEATS.filter((s) => !game.npcs.some((n) => n.seat.id === s.id));
         const hot = (s: (typeof SEATS)[number]) => game.pool.density(s.x - Math.sin(s.yaw) * 1.7, s.z - Math.cos(s.yaw) * 1.7);
         game.sit((rng.chance(skill.reads) ? free.reduce((a, b) => (hot(b) > hot(a) ? b : a)) : rng.pick(free)).id);
         const was = save.rank;
-        playHour(game, skill, rng);
+        playHour(game, skill, rng, () => {
+            const have = DRINKS.find((d) => save.drinks[d.id]);
+            if (!save.sip && have) game.drink(have.id);
+        });
         for (let r = was; r < save.rank; r++) climbed.push(`${RIVALS[r]!.name}@${hour}`);
         game.returnRemote();
+        if (save.ticketMs > 0 && !save.fullness) grill(game);
         game.sell();
         low = Math.min(low, save.coins);
-        const spare = () => save.coins - 1200;
+        const spare = () => save.coins - 1000;
         for (const [list, owned, buy] of [
             [RIGS, save.ownedRigs, (id: string) => game.buyRig(id as never)],
             [RODS, save.ownedRods, (id: string) => game.buyRod(id as never)],
@@ -141,7 +160,7 @@ function career(skill: Skill, seed: number) {
             if (next && spare() >= next.price) buy(next.id);
         }
         const bait = [...BAITS].reverse().find((b) => b.fromRank <= save.rank && b.price > 0 && b.id !== 'shrimpMeat')!;
-        if (!save.baits[bait.id] && spare() > bait.price) game.buyBait(bait.id);
+        if (!save.baits[bait.id] && save.coins - bait.price >= TICKETS[0]!.price) game.buyBait(bait.id);
         if (save.baits[bait.id]) game.useBait(bait.id);
         if (save.rank >= RIVALS.length) return { hour, coins: save.coins, chores, low, climbed: climbed.join(' ') };
     }
