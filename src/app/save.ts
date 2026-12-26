@@ -28,6 +28,7 @@ export function cleanSave(raw: unknown): Save | null {
     const s = obj(raw);
     if (s.version !== SAVE_VERSION || typeof s.coins !== 'number') return null;
     const base = newSave();
+    const trip = obj(s.trip);
     const window = obj(s.window);
     const best = obj(s.best);
     const stats = obj(s.stats);
@@ -69,7 +70,8 @@ export function cleanSave(raw: unknown): Save | null {
         sip: sipDrink ? { drink: sipDrink, leftMs: num(sip.leftMs, 0, 0, 1e6) } : null,
         fullness: Math.floor(num(s.fullness, 0, 0, 3)),
         dex,
-        window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0) },
+        trip: { g: num(trip.g, 0), count: num(trip.count, 0) },
+        window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0), ribbons: Math.floor(num(window.ribbons, 0, 0, 3)) },
         best: { g: num(best.g, 0), count: num(best.count, 0) },
         rank: Math.floor(num(s.rank, 0, 0, RIVALS.length)),
         soldG: num(s.soldG, 0),
@@ -84,22 +86,29 @@ export function cleanSave(raw: unknown): Save | null {
     };
 }
 
+/** 這個分頁最後一次讀到或寫下的內容 */
+let mine: string | null = null;
+
 export function readSave(): Save | null {
     try {
-        const text = localStorage.getItem(KEY);
-        return text ? cleanSave(JSON.parse(text)) : null;
+        mine = localStorage.getItem(KEY);
+        return mine ? cleanSave(JSON.parse(mine)) : null;
     } catch {
         return null;
     }
 }
 
-/** 寫不進去（無痕模式、空間滿了）回 false，由畫面告訴玩家 */
-export function writeSave(save: Save): boolean {
+/** blocked：無痕模式或空間滿了。elsewhere：另一個分頁寫過了，蓋下去那邊的進度會不見 */
+export function writeSave(save: Save): 'ok' | 'blocked' | 'elsewhere' {
     try {
-        localStorage.setItem(KEY, JSON.stringify(save));
-        return true;
+        const now = localStorage.getItem(KEY);
+        if (now !== null && now !== mine) return 'elsewhere';
+        const text = JSON.stringify(save);
+        localStorage.setItem(KEY, text);
+        mine = text;
+        return 'ok';
     } catch {
-        return false;
+        return 'blocked';
     }
 }
 

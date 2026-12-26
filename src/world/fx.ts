@@ -229,10 +229,10 @@ export class Neighbours {
         }
     }
 
-    tick(dt: number, t: number, npcs: readonly Npc[]): void {
+    tick(dt: number, t: number, npcs: readonly Npc[], away: ReadonlySet<string>): void {
         this.items.forEach((it, i) => {
             const n = npcs[i];
-            const show = n !== undefined && n.pullingMs <= 0;
+            const show = n !== undefined && n.pullingMs <= 0 && !away.has(n.id);
             it.float.visible = it.line.visible = show;
             if (!n || !show) return;
             // 快要中之前，他的浮標先沉

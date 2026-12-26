@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, RIVALS, TICKETS, type SpeciesId } from './balance.ts';
+import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
 import { Game, newSave, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
@@ -27,6 +27,13 @@ function run(game: Game, until: () => boolean, limitMs = 240_000): GameEvent[] {
 function pull(f: Fishing): void {
     if (f.phase === 'fight') f.setHold(!f.fight!.flicking && !f.fight!.warning && f.fight!.tension < 0.6);
 }
+function fight(game: Game): void {
+    while (game.fishing.phase !== 'fight') {
+        if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
+        if (game.fishing.beat?.kind === 'take' && game.fishing.beatT > 700) game.fishing.strike();
+        game.tick(20);
+    }
+}
 function catchOne(game: Game): void {
     for (let i = 0; i < 30_000 && game.fishing.phase !== 'landed'; i++) {
         const f = game.fishing;
@@ -37,6 +44,11 @@ function catchOne(game: Game): void {
     }
 }
 const netOf = (...list: [SpeciesId, number][]) => list.map(([species, g]) => ({ species, g }));
+/** 剛拉上岸，戰利品卡還開著 */
+function landed(game: Game, ...list: [SpeciesId, number][]): void {
+    game.fishing.catches = netOf(...list);
+    game.fishing.phase = 'landed';
+}
 
 describe('錢與時間', () => {
     it('買票扣錢、加時間；錢不夠就買不到', () => {
@@ -51,11 +63,7 @@ describe('錢與時間', () => {
 
     it('時間到的時候正在拉，拉完那隻才結束', () => {
         const game = seated();
-        while (game.fishing.phase !== 'fight') {
-            if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
-            if (game.fishing.beat?.kind === 'take' && game.fishing.beatT > 700) game.fishing.strike();
-            game.tick(20);
-        }
+        fight(game);
         game.save.ticketMs = 20;
         game.drain();
         const during = run(game, () => {
@@ -65,6 +73,34 @@ describe('錢與時間', () => {
         expect(during.some((e) => e.type === 'ticketEnd')).toBe(false);
         game.stow();
         expect(run(game, () => !game.isFishing).some((e) => e.type === 'ticketEnd')).toBe(true);
+    });
+
+    it('整數小時的單，超時拉上來的那隻算在這一小時', () => {
+        const game = seated();
+        fight(game);
+        game.save.window = { ms: HOUR_MS - 20, g: 230, count: 4, ribbons: 0 };
+        game.save.ticketMs = 20;
+        game.tick(20);
+        landed(game, ['male', 100]);
+        game.stow();
+        expect(game.save.rank).toBe(1);
+    });
+
+    it('拉到時間歸零才離開座位，這張單就算結束，吃飽也跟著退', () => {
+        const game = seated({ fullness: 3 });
+        game.tick(20);
+        game.save.ticketMs = 0;
+        landed(game, ['female', 50]);
+        game.leaveSeat();
+        expect(game.isFishing).toBe(false);
+        expect(game.save).toMatchObject({ fullness: 0, net: netOf(['female', 50]) });
+    });
+
+    it('看戰利品看到一半關掉網頁，蝦子已經在存檔裡', () => {
+        const game = seated();
+        landed(game, ['king', 600]);
+        expect(game.snapshot()).toMatchObject({ net: netOf(['king', 600]), dex: { king: { count: 1 } } });
+        expect(game.save.net).toEqual([]);
     });
 
     it('身無分文、網子也空了，刷池子換半小時；還有蝦可以賣就不行', () => {
@@ -119,6 +155,51 @@ describe('釣', () => {
         expect(game.fishing.holding).toBe(false);
     });
 
+    it('線已經在水裡才喝，這一竿也有用', () => {
+        const game = seated({ drinks: { energy: 1 } });
+        game.cast(...ahead(game), 1000);
+        run(game, () => game.fishing.phase === 'soak');
+        game.drink('energy');
+        run(game, () => game.fishing.beat?.kind === 'take');
+        expect(game.fishing.float.glow).toBe(true);
+    });
+
+    it('蝦子在吃的時候換成免費的餌，照樣扣鉤子上那一份', () => {
+        const game = seated({ bait: 'liver', baits: { liver: 5 } });
+        game.cast(...ahead(game), 1000);
+        run(game, () => game.fishing.phase === 'bite');
+        game.useBait('dry');
+        game.fishing.strike();
+        game.tick(20);
+        expect(game.fishing.phase === 'fight' || game.save.baits.liver === 4).toBe(true);
+    });
+
+    it('彩帶蝦釣到才少一隻，空收竿不會不見', () => {
+        const game = seated();
+        game.tick(20);
+        game.save.window.ribbons = 2;
+        for (let i = 0; i < 60; i++) {
+            game.cast(...ahead(game), 1000);
+            game.fishing.reset();
+        }
+        expect(game.save.window.ribbons).toBe(2);
+        landed(game, ['ribbon', 90]);
+        game.stow();
+        expect(game.save.window.ribbons).toBe(1);
+    });
+
+    it('停電的時候離開座位，電還是會來', () => {
+        const game = seated();
+        game.blackoutMs = 1000;
+        game.leaveSeat();
+        expect(run(game, () => game.blackoutMs <= 0).some((e) => e.type === 'blackout' && !e.on)).toBe(true);
+    });
+
+    it('焦掉的吃了不算', () => {
+        const game = new Game({ ...newSave(), net: netOf(['blue', 200], ['blue', 200]) }, 1);
+        expect(game.eat([0, 1], [0, 0])).toBe(0);
+    });
+
     it('雙弓送一罐飲料', () => {
         const game = seated();
         game.fishing.catches = netOf(['female', 50], ['male', 80]);
@@ -153,6 +234,24 @@ describe('蝦王榜與蝦王', () => {
         game.stow();
         expect(game.save.rank).toBe(1);
         expect(game.save.coins).toBe(coins + RIVALS[0]!.reward.coins!);
+    });
+
+    it('一隻夠大，一次贏過好幾個人', () => {
+        const game = seated();
+        landed(game, ['king', RIVALS[1]!.hourG + 10]);
+        game.stow();
+        expect(game.save.rank).toBe(2);
+        expect(game.drain().filter((e) => e.type === 'rankUp')).toHaveLength(2);
+    });
+
+    it('比賽要報名費，釣到的歸自己，但不算在這張單裡', () => {
+        const game = seated({ rank: 8, coins: MATCH_FEE });
+        expect(game.startMatch()).toBe(true);
+        expect(game.save.coins).toBe(0);
+        landed(game, ['male', 100]);
+        game.stow();
+        expect(game.save).toMatchObject({ net: netOf(['male', 100]), trip: { count: 0 } });
+        expect(game.startMatch()).toBe(false);
     });
 
     it('蝦王賽贏了才會遇到蝦王', () => {

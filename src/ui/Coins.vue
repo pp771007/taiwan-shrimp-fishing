@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import Icon from './Icon.vue';
 import { money } from './text.ts';
@@ -21,6 +21,7 @@ const roll = (dt: number) => {
     shown.value = Math.abs(goal - next) < 1 ? goal : next;
 };
 onFrame.add(roll);
+onUnmounted(() => onFrame.delete(roll));
 </script>
 
 <template>

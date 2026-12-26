@@ -18,6 +18,8 @@ const { coach } = s;
 .say img { width: 50px; height: 50px; flex: none; border-radius: 50%; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; }
 .say p { font-size: 19px; line-height: 1.35; }
 .hand { position: absolute; top: 58%; left: 34%; }
+/* 拉扯的時候中間是「拉／放」，手讓到左邊 */
+.hand.hold, .hand.release { left: 9%; }
 .hand .icon { position: relative; display: block; width: 76px; height: 76px; filter: drop-shadow(0 4px 5px rgb(0 0 0 / 0.4)); }
 .hand i { position: absolute; top: -16px; left: 0; width: 54px; height: 54px; border: 4px solid #fff; border-radius: 50%; opacity: 0; }
 .drag .icon { animation: drag 2.4s ease-in-out infinite; }

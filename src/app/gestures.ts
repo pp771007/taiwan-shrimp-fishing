@@ -61,6 +61,12 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         else if (f.phase === 'soak' && !struck && held < TAP_MS) f.jig();
         f.setHold(false);
     };
+    /** 放開了，但畫面已經不是在釣：只把狀態清掉，不算一個動作 */
+    const drop = () => {
+        pressed = false;
+        world.aiming = false;
+        window.clearTimeout(holdTimer);
+    };
     const strike = (side: number) => {
         struck = true;
         window.clearTimeout(holdTimer);
@@ -108,19 +114,14 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         if (e.pointerId !== finger) return;
         finger = null;
         if (playing()) lift();
-        else {
-            pressed = false;
-            world.aiming = false;
-        }
+        else drop();
     };
     stage.addEventListener('pointerup', up);
     stage.addEventListener('pointercancel', (e) => {
         if (e.pointerId !== finger) return;
         // 被系統手勢搶走的不算放開，不然會莫名其妙下竿
         finger = null;
-        pressed = false;
-        world.aiming = false;
-        window.clearTimeout(holdTimer);
+        drop();
         fishing().setHold(false);
     });
     stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -147,12 +148,13 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     });
     window.addEventListener('keyup', (e) => {
         keys.delete(e.key);
-        if ((e.key === ' ' || e.key === 'Enter') && playing()) lift();
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        if (playing()) lift();
+        else drop();
     });
     window.addEventListener('blur', () => {
         keys.clear();
-        pressed = false;
-        world.aiming = false;
+        drop();
         fishing().setHold(false);
     });
 

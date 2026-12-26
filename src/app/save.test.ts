@@ -1,6 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newSave } from '../engine/game.ts';
-import { cleanSave, fromCode, toCode } from './save.ts';
+import { cleanSave, fromCode, readSave, toCode, writeSave } from './save.ts';
+
+describe('兩個分頁', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('另一個分頁寫過之後，舊分頁不會把它蓋掉', () => {
+        const disk = new Map<string, string>();
+        vi.stubGlobal('localStorage', { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v) });
+        expect(writeSave(newSave())).toBe('ok');
+        const [key] = disk.keys();
+        disk.set(key!, JSON.stringify({ ...newSave(), coins: 9999 }));
+        expect(writeSave(newSave())).toBe('elsewhere');
+        expect(readSave()?.coins).toBe(9999);
+        expect(writeSave(newSave())).toBe('ok');
+    });
+});
 
 describe('帶走與放入存檔', () => {
     it('帶到另一台，進度一樣', () => {

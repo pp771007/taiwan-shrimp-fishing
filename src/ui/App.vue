@@ -26,16 +26,21 @@ const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board
 const paper = computed(() => (sheet.value ? SHEETS[sheet.value] : null));
 /** 每顆鈕都要有聲音；自己另外出聲的動作會蓋過去 */
 const click = (e: Event) => {
+    if (s.settling) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+    }
     if ((e.target as Element).closest('button')) s.audio.play('tap');
 };
 </script>
 
 <template>
     <div class="app" @click.capture="click">
-        <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" /></Transition>
+        <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" :inert="sheet !== null || modal !== null" /></Transition>
         <Overlays />
         <Transition name="fade"><div v-if="paper" class="veil low" @click.self="sheet = null" /></Transition>
-        <Transition name="rise"><component :is="paper" v-if="paper" /></Transition>
+        <Transition name="rise"><component :is="paper" v-if="paper" :inert="modal !== null" /></Transition>
         <Transition name="pop"><Modals v-if="modal" /></Transition>
     </div>
 </template>

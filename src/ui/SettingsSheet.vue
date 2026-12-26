@@ -15,7 +15,7 @@ const code = ref('');
 const bad = ref(false);
 const typed = ref('');
 const WIPE_WORD = '重來';
-const mine = computed(() => toCode(s.game.save));
+const mine = computed(() => toCode(s.game.snapshot()));
 const version = new Date(BUILD_TIME).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 const copy = async (e: Event) => {

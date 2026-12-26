@@ -19,7 +19,8 @@ export type Modal =
     | { kind: 'rankUp'; rival: Rival; rank: number }
     | { kind: 'matchEnd'; match: Match }
     | { kind: 'king'; g: number }
-    | { kind: 'cooked'; stars: number; burnt: number };
+    | { kind: 'cooked'; stars: number; burnt: number }
+    | { kind: 'elsewhere' };
 export interface Card {
     items: (Catch & { fresh: boolean; record: boolean })[];
     at: number;
@@ -53,6 +54,10 @@ const NOTE_MS = 3200;
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
 const bubbleMs = (text: string) => 1400 + text.length * 190;
 const CARD_MIN_MS = 450;
+/** 畫面剛換掉時的點擊不算。Android 把 300 毫秒內的第二下當連點 */
+const DOUBLE_TAP_MS = 350;
+/** 自己跳出來的框要再久一點：看到、停手大約半秒多 */
+const SURPRISE_MS = 700;
 /** 教學的時候放慢，讓人來得及看字再動手 */
 const SLOW_TAKE = 0.22;
 const SLOW_FLICK = 0.4;
@@ -72,8 +77,6 @@ export class Session {
     readonly gift = shallowRef<{ drink: DrinkId; why: 'double' | 'ribbon'; key: number } | null>(null);
     readonly bubble = shallowRef<Bubble | null>(null);
     readonly coach = shallowRef<Coach | null>(null);
-    /** 這張單從開始到現在釣了什麼，時間到的時候看 */
-    readonly tally = { count: 0, g: 0 };
     /** 烤台上放的是網子裡的哪幾隻 */
     grillPick: number[] = [];
     /** 每一格都要更新的元件掛在這裡 */
@@ -96,6 +99,7 @@ export class Session {
     private chat = 9;
     private giftLeft = 0;
     private warnedStorage = false;
+    private settledAt = 0;
 
     constructor(canvas: HTMLCanvasElement) {
         this.game = new Game(readSave() ?? newSave(), crypto.getRandomValues(new Uint32Array(1))[0]!);
@@ -110,6 +114,7 @@ export class Session {
             if ((sheet && sheet !== oldSheet) || (modal && modal !== oldModal)) this.audio.play('open');
             else if (oldSheet && !sheet) this.audio.play('close');
             this.game.fishing.setHold(false);
+            this.settle(modal && modal !== oldModal ? SURPRISE_MS : DOUBLE_TAP_MS);
         });
         this.audio.setMood('lobby');
         this.audio.ambience(0.6);
@@ -139,13 +144,33 @@ export class Session {
             // 照片一張一張先洗好，打開圖鑑才不會頓。坐著釣的時候不洗，會掉格
             if (this.screen.value !== 'fish') this.darkroom.shift()?.();
             this.updateCoach();
+            this.tune();
             this.touch();
         }
     };
 
-    /** 坐著的時候，看紙、看框都不扣時間 */
+    /** 坐著的時候，看紙、看框都不扣時間；畫面被系統收走的時候也是 */
     get paused(): boolean {
-        return this.screen.value === 'fish' && (this.sheet.value !== null || this.modal.value !== null);
+        return this.world.lost || (this.screen.value === 'fish' && (this.sheet.value !== null || this.modal.value !== null));
+    }
+
+    /** 東西剛換位置：這段時間的點擊不算，連點才不會按到底下剛冒出來的鈕 */
+    settle(ms = DOUBLE_TAP_MS): void {
+        this.settledAt = performance.now() + ms;
+    }
+    get settling(): boolean {
+        return performance.now() < this.settledAt;
+    }
+
+    /** 現在該放什麼音樂。停電和蝦王靠近的時候要安靜 */
+    private tune(): void {
+        const { game } = this;
+        this.audio.setMood(
+            this.screen.value !== 'fish' || game.match?.done ? 'lobby'
+                : game.match ? 'match'
+                : game.blackoutMs > 0 || game.fishing.stalked ? 'off'
+                : 'pool',
+        );
     }
 
     private advance(dt: number): void {
@@ -196,7 +221,6 @@ export class Session {
                 break;
             case 'splash':
                 audio.play('splash');
-                audio.setMood(game.match ? 'match' : 'pool');
                 buzz(12);
                 break;
             case 'reel': audio.play('reel'); break;
@@ -266,7 +290,6 @@ export class Session {
             case 'baitOut': this.note('餌用完了，換回乾蝦米', 'bait'); break;
             case 'sipEnd': this.note('飲料退了', 'drink'); break;
             case 'omen':
-                audio.setMood('off');
                 audio.play('omen');
                 buzz([200, 100, 400]);
                 break;
@@ -299,7 +322,6 @@ export class Session {
                 break;
             case 'blackout':
                 audio.play(e.on ? 'powerOff' : 'powerOn');
-                audio.setMood(e.on ? 'off' : 'pool');
                 if (e.on) this.talk('dark', 1);
                 else this.world.hall.ticker.say('電來了 請繼續', '#7dff9a');
                 break;
@@ -308,7 +330,6 @@ export class Session {
                 break;
             case 'matchEnd':
                 audio.play('whistle');
-                audio.setMood('lobby');
                 this.push({ kind: 'matchEnd', match: game.match! });
                 this.persist();
                 break;
@@ -341,8 +362,7 @@ export class Session {
         const two = catches.length > 1;
         this.audio.play(two ? 'double' : 'land');
         buzz(two ? [60, 50, 60, 50, 120] : 50);
-        this.tally.count += catches.length;
-        this.tally.g += catches.reduce((sum, c) => sum + c.g, 0);
+        this.persist();
         if (catches.some((c) => c.species === 'king')) this.talk('king', 1);
         else if (two) this.talk('double', 0.9);
         else if (speciesOf(catches[0]!.species).big) this.talk('big', 0.8);
@@ -453,7 +473,8 @@ export class Session {
         audio.tension(0);
         audio.sizzle(0);
         audio.ambience({ title: 0.6, counter: 0.35, seats: 0.7, fish: 1, grill: 0, chore: 0 }[screen]);
-        audio.setMood(this.game.match ? 'match' : screen === 'fish' ? 'pool' : 'lobby');
+        this.tune();
+        this.settle();
         this.touch();
     }
 
@@ -467,7 +488,8 @@ export class Session {
     }
 
     toCounter(): void {
-        this.game.leaveSeat();
+        if (this.game.match) this.game.endMatch();
+        else this.game.leaveSeat();
         this.go('counter');
         this.persist();
         this.greet();
@@ -489,6 +511,11 @@ export class Session {
     }
 
     toSeats(): void {
+        // 拉到時間歸零才想換位子：這張單已經沒了
+        if (this.game.save.ticketMs <= 0) {
+            this.toCounter();
+            return;
+        }
         this.game.leaveSeat();
         this.go('seats');
     }
@@ -509,10 +536,7 @@ export class Session {
     }
 
     buyTicket(hours: number): void {
-        const fresh = this.game.save.ticketMs <= 0;
-        if (!this.paid(this.game.buyTicket(hours))) return;
-        if (fresh) Object.assign(this.tally, { count: 0, g: 0 });
-        this.toSeats();
+        if (this.paid(this.game.buyTicket(hours))) this.toSeats();
     }
     renew(): boolean {
         return this.paid(this.game.renew());
@@ -520,6 +544,7 @@ export class Session {
     sell(): number {
         const total = this.game.sell();
         this.paid(true, 'coins');
+        this.settle();
         this.boss('sold');
         return total;
     }
@@ -595,28 +620,23 @@ export class Session {
     }
     finishChore(): void {
         this.game.doChore();
-        Object.assign(this.tally, { count: 0, g: 0 });
         this.persist();
         this.go('counter');
         this.boss('chore');
     }
 
     startMatch(): void {
-        this.game.startMatch();
+        if (!this.paid(this.game.startMatch(), 'whistle')) return;
         this.go('fish');
-        this.audio.play('whistle');
         this.world.hall.ticker.say('蝦王賽 開始！', '#ff5a5a');
     }
-    endMatch(): void {
-        this.game.endMatch();
-        this.toCounter();
-    }
-
     // ------ 存檔、照片
 
     persist(): void {
         this.sinceSave = 0;
-        if (writeSave(this.game.save) || this.warnedStorage) return;
+        const wrote = writeSave(this.game.snapshot());
+        if (wrote === 'elsewhere' && this.modal.value?.kind !== 'elsewhere') this.modal.value = { kind: 'elsewhere' };
+        if (wrote !== 'blocked' || this.warnedStorage) return;
         this.warnedStorage = true;
         this.note('這個瀏覽器存不了進度', 'lock');
     }

@@ -1,19 +1,25 @@
 /** 手機的返回鍵：先關紙，再一層一層往外走，在標題才真的離開 */
+import { watch } from 'vue';
 import type { Session } from './session.ts';
 
 export function attachBack(session: Session): void {
     const { screen, sheet, modal } = session;
-    history.pushState(null, '');
-    window.addEventListener('popstate', () => {
-        if (screen.value === 'title' && !sheet.value) {
-            history.back();
-            return;
-        }
+    let guarded = false;
+    // 玩家點了東西才墊一層：一開網頁就墊的，瀏覽器按返回時會直接跳過
+    const guard = () => {
+        if (guarded || (screen.value === 'title' && !sheet.value)) return;
+        guarded = true;
         history.pushState(null, '');
-        if (modal.value) return;
-        if (sheet.value) sheet.value = null;
-        else if (screen.value === 'fish') sheet.value = 'time';
-        else if (screen.value === 'seats') session.toCounter();
-        else if (screen.value === 'counter') session.toTitle();
+    };
+    watch([screen, sheet], guard, { flush: 'sync' });
+    window.addEventListener('popstate', () => {
+        guarded = false;
+        if (!modal.value) {
+            if (sheet.value) sheet.value = null;
+            else if (screen.value === 'fish') sheet.value = 'time';
+            else if (screen.value === 'seats') session.toCounter();
+            else if (screen.value === 'counter') session.toTitle();
+        }
+        guard();
     });
 }

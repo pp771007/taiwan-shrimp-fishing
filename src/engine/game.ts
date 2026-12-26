@@ -1,6 +1,6 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、蝦王榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, hookOf, rigOf, rodOf, speciesOf,
     type BaitId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
 } from './balance.ts';
@@ -36,8 +36,10 @@ export interface Save {
     /** 烤蝦吃飽 0–3，持續到這張單結束 */
     fullness: number;
     dex: Partial<Record<SpeciesId, DexEntry>>;
-    /** 這一小時釣了多少 */
-    window: { ms: number; g: number; count: number };
+    /** 這張單從開始到現在釣了多少 */
+    trip: { g: number; count: number };
+    /** 這一小時釣了多少，還有幾隻彩帶蝦在池子裡 */
+    window: { ms: number; g: number; count: number; ribbons: number };
     best: { g: number; count: number };
     /** 蝦王榜贏過幾個人 */
     rank: number;
@@ -52,6 +54,8 @@ export interface Save {
     /** 看過哪些教學 */
     taught: string[];
 }
+
+const freshWindow = (): Save['window'] => ({ ms: 0, g: 0, count: 0, ribbons: 0 });
 
 export function newSave(): Save {
     return {
@@ -68,7 +72,8 @@ export function newSave(): Save {
         sip: null,
         fullness: 0,
         dex: {},
-        window: { ms: 0, g: 0, count: 0 },
+        trip: { g: 0, count: 0 },
+        window: freshWindow(),
         best: { g: 0, count: 0 },
         rank: 0,
         soldG: 0,
@@ -142,6 +147,8 @@ const BLACKOUT_MS = 22_000;
 const CHORE_HOURS = 0.5;
 const REMOTE_REWARD = 1000;
 const FULL_STARS_G = [70, 170, 300] as const;
+/** 整數小時的單，最後一小時跟單子同時結束；差這麼一點就當作一起，超時拉上來那隻才算得進這一小時 */
+const SAME_END_MS = 1000;
 
 export class Game {
     save: Save;
@@ -149,8 +156,6 @@ export class Game {
     readonly fishing: Fishing;
     npcs: Npc[] = [];
     match: Match | null = null;
-    /** 這一輪放進池子還沒被釣走的彩帶蝦 */
-    ribbons = 0;
     blackoutMs = 0;
     private blackoutAt = Infinity;
     private warned = false;
@@ -287,6 +292,7 @@ export class Game {
         if (id !== 'dry' && !this.save.baits[id]) return false;
         if (this.save.bait === id) return true;
         this.save.bait = id;
+        // 已經有蝦在吃的那一份不收回，換的餌從下一竿開始
         if (this.fishing.phase === 'soak') this.fishing.strike();
         return true;
     }
@@ -303,10 +309,9 @@ export class Game {
         return true;
     }
 
-    /** 烤蝦：`done` 是每一隻烤得多好 0–1 */
+    /** 烤蝦：`done` 是每一隻烤得多好 0–1，0 是焦掉不能吃 */
     eat(indexes: readonly number[], done: readonly number[]): number {
-        const eaten = indexes.map((i) => this.save.net[i]).filter((c): c is Catch => c !== undefined);
-        const worth = eaten.reduce((sum, c, i) => sum + c.g * (0.4 + 0.6 * (done[i] ?? 0)), 0);
+        const worth = indexes.reduce((sum, at, i) => sum + (done[i] ? this.save.net[at]!.g * (0.4 + 0.6 * done[i]) : 0), 0);
         this.save.net = this.save.net.filter((_, i) => !indexes.includes(i));
         const stars = FULL_STARS_G.filter((g) => worth >= g).length;
         this.save.fullness = Math.max(this.save.fullness, stars);
@@ -322,9 +327,11 @@ export class Game {
         return true;
     }
     leaveSeat(): void {
+        if (this.fishing.phase === 'landed') this.stow();
         this.save.seat = null;
-        this.running = false;
         this.fishing.reset();
+        if (this.running && this.save.ticketMs <= 0) this.closeTicket();
+        this.running = false;
     }
 
     // ------ 釣
@@ -338,37 +345,54 @@ export class Game {
 
     stow(): Catch[] {
         const got = this.fishing.stow();
-        const { save } = this;
+        this.keep(got, this.save, this.out, this.match);
+        return got;
+    }
+
+    /** 要寫進存檔的樣子：還掛在手上的當作已經進網子，看戰利品看到一半關掉也不會不見 */
+    snapshot(): Save {
+        if (this.fishing.phase !== 'landed') return this.save;
+        const copy = JSON.parse(JSON.stringify(this.save)) as Save;
+        this.keep(this.fishing.catches, copy, [], this.match && { ...this.match });
+        return copy;
+    }
+
+    private keep(got: readonly Catch[], save: Save, out: GameEvent[], match: { g: number; count: number } | null): void {
         for (const c of got) {
             const entry = save.dex[c.species];
-            if (!entry) this.out.push({ type: 'newSpecies', species: c.species });
-            else if (c.g > entry.bestG) this.out.push({ type: 'record', species: c.species });
+            if (!entry) out.push({ type: 'newSpecies', species: c.species });
+            else if (c.g > entry.bestG) out.push({ type: 'record', species: c.species });
             save.dex[c.species] = { count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g) };
             save.net.push(c);
             save.stats.caught++;
             save.stats.biggestG = Math.max(save.stats.biggestG, c.g);
-            const tally = this.match ?? save.window;
-            tally.g += c.g;
-            tally.count++;
-            if (c.species === 'ribbon') this.gift('ribbon');
+            for (const tally of match ? [match] : [save.window, save.trip]) {
+                tally.g += c.g;
+                tally.count++;
+            }
+            if (c.species === 'ribbon') {
+                save.window.ribbons = Math.max(0, save.window.ribbons - 1);
+                this.gift(save, out, 'ribbon');
+            }
             if (c.species === 'remote' && save.remote === 'lost') save.remote = 'held';
             if (c.species === 'king') {
                 save.kingAt = save.playedMs;
-                this.out.push({ type: 'kingCaught' });
+                out.push({ type: 'kingCaught' });
             }
         }
         if (got.length > 1) {
             save.stats.doubles++;
-            this.gift('double');
+            this.gift(save, out, 'double');
         }
         save.stats.bestStreak = Math.max(save.stats.bestStreak, this.fishing.streak);
-        if (!this.match) this.climb();
-        return got;
+        if (!match) this.climb(save, out);
     }
 
     tick(ms: number): void {
         this.pool.tick(ms);
         this.tickNpcs(ms);
+        // 離開座位電也照樣會來
+        if (this.blackoutMs > 0 && (this.blackoutMs -= ms) <= 0) this.out.push({ type: 'blackout', on: false });
         if (!this.isFishing) return;
         this.fishing.tick(ms);
         this.absorb();
@@ -384,7 +408,6 @@ export class Game {
                 this.out.push({ type: 'sipEnd' });
             }
         }
-        this.tickBlackout(ms);
         if (this.match) this.tickMatch(ms);
         else this.tickTicket(ms);
     }
@@ -396,7 +419,8 @@ export class Game {
     }
 
     /** 比賽的位子用抽籤的 */
-    startMatch(): void {
+    startMatch(): boolean {
+        if (!this.pay(MATCH_FEE)) return false;
         this.save.seat = null;
         this.match = {
             leftMs: MATCH_MS, count: 0, g: 0, done: false, won: false,
@@ -412,9 +436,12 @@ export class Game {
         this.sit(this.rng.pick(SEATS.filter((s) => !this.npcs.some((n) => n.seat.id === s.id))).id);
         this.pool.stock();
         this.out.push({ type: 'stock', ribbons: 0 });
+        return true;
     }
 
     endMatch(): void {
+        // 先把手上那隻收好，還算比賽的
+        if (this.fishing.phase === 'landed') this.stow();
         this.match = null;
         this.leaveSeat();
         this.seatNpcs();
@@ -464,52 +491,56 @@ export class Game {
     }
 
     private freshTicket(): void {
-        this.save.window = { ms: 0, g: 0, count: 0 };
+        this.save.window = freshWindow();
+        this.save.trip = { g: 0, count: 0 };
         this.seatNpcs();
     }
+    private closeTicket(): void {
+        this.running = false;
+        this.save.fullness = 0;
+        this.save.window = freshWindow();
+        this.fishing.reset();
+    }
 
-    private gift(why: 'double' | 'ribbon'): void {
+    private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon'): void {
         const drink = this.rng.weighted(DRINKS, (d) => d.weight).id;
-        this.addDrink(drink);
-        this.out.push({ type: 'gift', drink, why });
+        this.addDrink(save, drink);
+        out.push({ type: 'gift', drink, why });
         if (why === 'ribbon') {
             const coins = this.rng.pick([50, 100, 100, 150, 200]);
-            this.save.coins += coins;
-            this.out.push({ type: 'prize', coins });
+            save.coins += coins;
+            out.push({ type: 'prize', coins });
         }
     }
-    private addDrink(id: DrinkId): void {
-        this.save.drinks[id] = (this.save.drinks[id] ?? 0) + 1;
+    private addDrink(save: Save, id: DrinkId): void {
+        save.drinks[id] = (save.drinks[id] ?? 0) + 1;
     }
 
-    /** 這一小時的重量超過榜上下一位，當場就換名次 */
-    private climb(): void {
-        const { save } = this;
+    /** 這一小時的重量超過榜上下一位，當場就換名次；一隻夠大可以一次贏過好幾個 */
+    private climb(save: Save, out: GameEvent[]): void {
         if (save.window.g > save.best.g) save.best = { g: save.window.g, count: save.window.count };
-        const next = RIVALS[save.rank];
-        if (!next || save.window.g < next.hourG) return;
-        save.rank++;
-        save.coins += next.reward.coins ?? 0;
-        for (const d of next.reward.drinks ?? []) this.addDrink(d);
-        this.out.push({ type: 'rankUp', rival: next, rank: save.rank });
+        for (let next = RIVALS[save.rank]; next && save.window.g >= next.hourG; next = RIVALS[save.rank]) {
+            save.rank++;
+            save.coins += next.reward.coins ?? 0;
+            for (const d of next.reward.drinks ?? []) this.addDrink(save, d);
+            out.push({ type: 'rankUp', rival: next, rank: save.rank });
+        }
     }
 
     private tickTicket(ms: number): void {
         const { save } = this;
         this.running = true;
         if (save.window.ms === 0) this.openHour();
-        save.window.ms += ms;
-        if (save.window.ms >= HOUR_MS) save.window = { ms: 0, g: 0, count: 0 };
+        this.startBlackout();
         save.ticketMs = Math.max(0, save.ticketMs - ms);
+        save.window.ms += ms;
+        if (save.window.ms >= HOUR_MS && save.ticketMs > SAME_END_MS) save.window = freshWindow();
         if (!this.warned && save.ticketMs <= WARN_MS && save.ticketMs > 0) {
             this.warned = true;
             this.out.push({ type: 'timeWarning' });
         }
         if (save.ticketMs <= 0 && !this.finishing) {
-            this.running = false;
-            save.fullness = 0;
-            save.window = { ms: 0, g: 0, count: 0 };
-            this.fishing.reset();
+            this.closeTicket();
             this.out.push({ type: 'ticketEnd' });
         }
     }
@@ -517,40 +548,36 @@ export class Game {
     /** 每小時放一次蝦 */
     private openHour(): void {
         this.pool.stock();
-        this.ribbons = this.rng.chance(RIBBON_CHANCE) ? this.rng.int(1, 3) : 0;
+        const ribbons = (this.save.window.ribbons = this.rng.chance(RIBBON_CHANCE) ? this.rng.int(1, 3) : 0);
         this.blackoutAt = this.save.rank > 0 && this.rng.chance(BLACKOUT_CHANCE) ? this.rng.range(60_000, HOUR_MS - 60_000) : Infinity;
-        this.out.push({ type: 'stock', ribbons: this.ribbons });
+        this.out.push({ type: 'stock', ribbons });
     }
 
-    private tickBlackout(ms: number): void {
-        if (this.blackoutMs > 0) {
-            this.blackoutMs -= ms;
-            if (this.blackoutMs <= 0) this.out.push({ type: 'blackout', on: false });
-        } else if (!this.match && this.save.window.ms >= this.blackoutAt) {
-            this.blackoutAt = Infinity;
-            this.blackoutMs = BLACKOUT_MS;
-            this.out.push({ type: 'blackout', on: true });
-        }
+    private startBlackout(): void {
+        if (this.save.window.ms < this.blackoutAt) return;
+        this.blackoutAt = Infinity;
+        this.blackoutMs = BLACKOUT_MS;
+        this.out.push({ type: 'blackout', on: true });
     }
 
     /** 釣蝦過程的事件：該扣餌的扣掉，其餘原樣往外送 */
     private absorb(): void {
-        const events = this.fishing.events;
+        const { events, baited } = this.fishing;
         if (!events.length) return;
         this.fishing.events = [];
         for (const e of events) {
             this.out.push(e);
-            if (e.type === 'stolen' || e.type === 'dissolved' || e.type === 'cut') this.spendBait(1);
-            if (e.type === 'miss' || e.type === 'lose' || e.type === 'landed') this.spendBait(1 - baitOf(this.save.bait).tough);
+            if (e.type === 'stolen' || e.type === 'dissolved' || e.type === 'cut') this.spendBait(baited, 1);
+            if (e.type === 'miss' || e.type === 'lose' || e.type === 'landed') this.spendBait(baited, 1 - baitOf(baited).tough);
         }
     }
 
-    private spendBait(chance: number): void {
-        const id = this.save.bait;
+    /** 扣的是鉤子上那一份，不是現在選的那一種 */
+    private spendBait(id: BaitId, chance: number): void {
         if (id === 'dry' || !this.rng.chance(chance)) return;
         const left = (this.save.baits[id] ?? 0) - 1;
         this.save.baits[id] = Math.max(0, left);
-        if (left <= 0) {
+        if (left <= 0 && this.save.bait === id) {
             this.save.bait = 'dry';
             this.out.push({ type: 'baitOut' });
         }
@@ -565,7 +592,7 @@ export class Game {
             rig: rigOf(save.rig),
             bait: baitOf(save.bait),
             depth: save.depth,
-            drink: save.sip?.drink ?? null,
+            drink: () => this.save.sip?.drink ?? null,
             fullness: save.fullness,
             rank: save.rank,
             seasoned: this.seasoned,
@@ -584,11 +611,7 @@ export class Game {
             this.out.push({ type: 'omen' });
             return 'king';
         }
-        if (this.ribbons > 0 && this.rng.chance(RIBBON_PER_CAST)) {
-            this.ribbons--;
-            return 'ribbon';
-        }
-        return null;
+        return save.window.ribbons > 0 && this.rng.chance(RIBBON_PER_CAST) ? 'ribbon' : null;
     }
 
     private crowd(x: number, z: number): number {

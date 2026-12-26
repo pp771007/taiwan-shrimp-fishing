@@ -43,7 +43,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                     </div>
                     <footer>
                         <button class="btn red big wide" @click="s.sell()">回蝦<Price :n="quote.total" /></button>
-                        <button class="later" @click="later = true">先放著</button>
+                        <button class="later" @click="later = true, s.settle()">先放著</button>
                     </footer>
                 </template>
 
@@ -73,6 +73,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
             </div>
 
             <nav>
+                <button v-if="g.save.net.length && later" class="cell" @click="later = false, s.settle()"><Icon name="scale" />回蝦</button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon name="rod" />裝備</button>
                 <button v-if="g.save.net.length" class="cell" @click="s.sheet.value = 'cook'"><Icon name="grill" />烤蝦</button>
                 <button class="cell" @click="s.sheet.value = 'dex'"><Icon name="dex" />圖鑑</button>

@@ -13,6 +13,7 @@ const short = computed(() => RENEW_PRICE - g.value.save.coins);
 const renew = () => {
     if (s.renew()) s.closeModal();
 };
+const reload = () => location.reload();
 const leave = () => {
     s.closeModal();
     s.toCounter();
@@ -30,7 +31,7 @@ const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
         <div :key="m.kind" class="board" role="dialog" aria-modal="true">
             <template v-if="m.kind === 'ticketEnd'">
                 <h2 class="title">時間到</h2>
-                <p class="sum two"><span><b class="pen">{{ s.tally.count }}</b> 隻</span><b class="pen">{{ jin(s.tally.g) }}</b></p>
+                <p class="sum two"><span><b class="pen">{{ g.save.trip.count }}</b> 隻</span><b class="pen">{{ jin(g.save.trip.g) }}</b></p>
                 <button class="btn red big wide" :disabled="short > 0" @click="renew">續一小時<Price :n="-RENEW_PRICE" /></button>
                 <p v-if="short > 0" class="short">差 {{ money(short) }}{{ g.save.net.length ? '，先去回蝦' : '' }}</p>
                 <button class="btn wide" :class="{ gold: short > 0 }" @click="leave"><Icon name="scale" />{{ g.save.net.length ? '去回蝦' : '回櫃台' }}</button>
@@ -55,7 +56,12 @@ const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
                     <li v-for="(r, i) in table" :key="r.id" :class="{ me: r.id === 'me' }"><b class="pen">{{ i + 1 }}</b><span class="grow">{{ r.name }}</span><span class="pen">{{ r.count }} 隻</span><span class="pen w">{{ jin(r.g) }}</span></li>
                 </ol>
                 <p v-if="m.match.won" class="loot"><Price :n="MATCH_PRIZE" /></p>
-                <button class="btn red big wide" @click="s.closeModal(), s.endMatch()">{{ m.match.won ? '領獎' : '回櫃台' }}</button>
+                <button class="btn red big wide" @click="s.closeModal(), s.toCounter()">{{ m.match.won ? '領獎' : '回櫃台' }}</button>
+            </template>
+
+            <template v-else-if="m.kind === 'elsewhere'">
+                <h2 class="title">另一個分頁在玩</h2>
+                <button class="btn red big wide" @click="reload">換到這裡玩</button>
             </template>
 
             <template v-else-if="m.kind === 'king'">
@@ -63,7 +69,7 @@ const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
                 <img class="king" :src="s.photo('king')" alt="" />
                 <p class="sum"><span class="pen">{{ m.g }}</span> 克</p>
                 <p>整間店的人都站起來了。</p>
-                <button class="btn red big wide" @click="s.closeModal()">收進網子</button>
+                <button class="btn red big wide" @click="s.closeModal()">繼續釣</button>
             </template>
 
             <template v-else>

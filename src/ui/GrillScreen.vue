@@ -69,7 +69,7 @@ const poke = (i: number) => {
     s.audio.sizzle(list.filter((y) => !y.done).length / list.length);
     if (list.every((y) => y.done)) {
         over.value = true;
-        window.setTimeout(() => s.finishGrill(list.map((y) => (score(y.heat[0]) + score(y.heat[1])) / 2), smoked), 700);
+        window.setTimeout(() => s.finishGrill(list.map((y) => (Math.max(...y.heat) >= BURN ? 0 : (score(y.heat[0]) + score(y.heat[1])) / 2)), smoked), 700);
     }
 };
 const R = 40;

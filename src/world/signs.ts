@@ -5,9 +5,9 @@ import { canvasTexture, scatter } from './kit.ts';
 
 export const FONT = { ui: '"Shrimp UI"', hand: '"Shrimp Hand"', sign: '"Shrimp Sign"', led: '"Shrimp LED"' };
 
-/** 畫布不會等字型，先載好再畫 */
+/** 畫布不會等字型，先載好再畫。有一個載不到就用系統字，不可以因此開不了店 */
 export async function loadFonts(): Promise<void> {
-    await Promise.all(Object.values(FONT).map((f) => document.fonts.load(`32px ${f}`, '台灣釣蝦場')));
+    await Promise.allSettled(Object.values(FONT).map((f) => document.fonts.load(`32px ${f}`, '台灣釣蝦場')));
 }
 
 type G = CanvasRenderingContext2D;

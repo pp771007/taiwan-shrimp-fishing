@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { onMounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { buzz } from '../app/settings.ts';
 import Icon from './Icon.vue';
@@ -15,13 +15,12 @@ const ENOUGH = 0.1;
 let rows = 0;
 let grime: boolean[] = [];
 let g: CanvasRenderingContext2D;
-let px = 1;
 let last: { x: number; y: number } | null = null;
 let since = 0;
 
 const lay = () => {
     const el = board.value!;
-    px = Math.min(2, window.devicePixelRatio);
+    const px = Math.min(2, window.devicePixelRatio);
     el.width = el.clientWidth * px;
     el.height = el.clientHeight * px;
     g = el.getContext('2d')!;
@@ -72,8 +71,9 @@ const scrub = (e: PointerEvent) => {
     if (done.value) return;
     const el = board.value!;
     const box = el.getBoundingClientRect();
-    const x = (e.clientX - box.left) * px;
-    const y = (e.clientY - box.top) * px;
+    // 網址列收放、轉向會改變大小；青苔不重鋪，只換算比例
+    const x = ((e.clientX - box.left) * el.width) / box.width;
+    const y = ((e.clientY - box.top) * el.height) / box.height;
     if (brush.value) brush.value.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px) translate(-24%, -78%)`;
     if (e.buttons === 0 && e.pointerType === 'mouse') {
         last = null;
@@ -125,11 +125,7 @@ const down = (e: PointerEvent) => {
     scrub(e);
 };
 const lift = () => (last = null);
-onMounted(() => {
-    lay();
-    window.addEventListener('resize', lay);
-});
-onUnmounted(() => window.removeEventListener('resize', lay));
+onMounted(lay);
 </script>
 
 <template>

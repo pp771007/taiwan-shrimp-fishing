@@ -43,7 +43,7 @@ export const SPECIES: readonly Species[] = [
     { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。拉太兇會斷。', grams: [45, 78], pricePerJin: 560, weight: 7, fromRank: 2, cunning: 0.25, strength: 1.35, flickEvery: [1500, 2300], flickFor: [260, 380], male: false, big: false },
     { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一下餌就搶，彈個不停。', grams: [34, 60], pricePerJin: 620, weight: 7, fromRank: 3, cunning: 0.1, strength: 0.9, flickEvery: [620, 980], flickFor: [240, 360], male: false, big: false },
     { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，被夾到會記一輩子。', grams: [130, 215], pricePerJin: 400, weight: 8, fromRank: 2, cunning: 0.6, strength: 1.3, flickEvery: [950, 1500], flickFor: [450, 720], male: true, big: true },
-    { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，拿去櫃台有好康。', grams: [70, 120], pricePerJin: 330, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, flickEvery: [1000, 1700], flickFor: [380, 560], male: true, big: false },
+    { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 330, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, flickEvery: [1000, 1700], flickFor: [380, 560], male: true, big: false },
     { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 700, weight: 3, fromRank: 3, cunning: 0.55, strength: 1.2, flickEvery: [900, 1600], flickFor: [420, 640], male: true, big: true },
     { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 760, weight: 2.5, fromRank: 5, cunning: 0.8, strength: 1.55, flickEvery: [820, 1350], flickFor: [520, 820], male: true, big: true },
     { id: 'king', name: '蝦王', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1400, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, flickEvery: [720, 1250], flickFor: [600, 1000], male: true, big: true },
@@ -81,7 +81,7 @@ export const BAITS: readonly Bait[] = [
     { id: 'pork', name: '豬肉條', note: '耐咬，一份釣好幾隻', price: 60, uses: 15, aroma: 1.3, tough: 0.7, fromRank: 1 },
     { id: 'greenTail', name: '赤尾青', note: '白亮顯眼，稀有的也愛', price: 80, uses: 20, aroma: 1.55, tough: 0.1, fromRank: 2 },
     { id: 'gut', name: '虱目魚腸', note: '守同一點越釣越多', price: 90, uses: 15, aroma: 1.35, tough: 0.45, gather: { perSec: 0.014, max: 1.1 }, fromRank: 3 },
-    { id: 'shrimpMeat', name: '泰國蝦肉', note: '大隻的才來', price: 120, uses: 15, aroma: 1.3, tough: 0.25, bigOnly: true, fromRank: 4 },
+    { id: 'shrimpMeat', name: '泰國蝦肉', note: '大隻的特別愛', price: 120, uses: 15, aroma: 1.3, tough: 0.25, bigOnly: true, fromRank: 4 },
 ];
 export const baitOf = (id: BaitId): Bait => BAITS.find((b) => b.id === id)!;
 
@@ -224,5 +224,7 @@ export const MATCH_RIVALS: readonly { id: string; name: string; count: number }[
     { id: 'chef', name: '鴻哥', count: 10 },
 ];
 export const MATCH_PRIZE = 5000;
+/** 報名費抵得過場地費：比賽釣到的蝦歸自己，不收錢就變成免費的一小時 */
+export const MATCH_FEE = 400;
 /** 蝦王：拿到冠軍之後才會出來，隔這麼多小時一次，時候到了每次下竿的機率 */
 export const KING = { everyHours: 4, chance: 0.06 };

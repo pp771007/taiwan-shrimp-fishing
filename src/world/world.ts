@@ -67,7 +67,7 @@ export class World {
     readonly scene = new THREE.Scene();
     readonly camera = new THREE.PerspectiveCamera(60, 1, 0.05, 40);
     readonly hall: Hall;
-    readonly env: THREE.Texture;
+    env: THREE.Texture;
     view: View = 'title';
     game: Game;
     /** 想下竿的地方 */
@@ -122,7 +122,11 @@ export class World {
     private load = 0;
     private whip = 0;
     private lowered = 0;
+    /** 手機把顯示卡收走了，畫面是空的 */
+    lost = false;
     private lifted = 0;
+    /** 擋到鏡頭、先不畫的客人 */
+    private readonly away = new Set<string>();
     private lastPhase = '';
     private hooked: Shrimp[] = [];
     private hookedFor: readonly Catch[] | null = null;
@@ -145,6 +149,14 @@ export class World {
         scene.fog = new THREE.Fog('#1a2622', 10, 26);
         this.env = reflections(this.renderer);
         scene.environment = this.env;
+        canvas.addEventListener('webglcontextlost', () => (this.lost = true));
+        canvas.addEventListener('webglcontextrestored', () => {
+            // 模型和貼圖 three 會自己重傳；反射是現場畫出來的，要重畫一次
+            this.env = reflections(this.renderer);
+            scene.environment = this.env;
+            this.renderer.shadowMap.needsUpdate = true;
+            this.lost = false;
+        });
 
         this.hemi = new THREE.HemisphereLight('#f2fff9', '#b9b39a', 1.7);
         this.sun = new THREE.DirectionalLight('#f8fffa', 1.7);
@@ -201,8 +213,12 @@ export class World {
 
     /** 標題與櫃台：坐在鏡頭正前方的人先不畫，不然滿畫面都是他的後腦勺 */
     private clearView(): void {
-        const near = this.view === 'counter' ? COUNTER : this.view === 'title' ? TITLE_EYE : null;
-        for (const p of this.people) p.person.root.visible = !near || Math.hypot(p.seat.x - near.x, p.seat.z - near.z) > 2;
+        const [near, room] = this.view === 'counter' ? [COUNTER, 2] : this.view === 'title' ? [TITLE_EYE, 2.7] : [null, 0];
+        this.away.clear();
+        for (const p of this.people) {
+            p.person.root.visible = !near || Math.hypot(p.seat.x - near.x, p.seat.z - near.z) > room;
+            if (!p.person.root.visible) this.away.add(p.person.id);
+        }
     }
 
     /** 換鏡頭時直接切過去，不要從店的另一頭飛過來 */
@@ -412,7 +428,7 @@ export class World {
         this.smoke.tick(dt);
         if (moving) this.swarm.tick(dt, t, game.pool, this.water, this.drops);
         this.stocking.tick(dt, this.water, this.drops, this.onSplash);
-        this.neighbours.tick(dt, t, game.npcs);
+        this.neighbours.tick(dt, t, game.npcs, this.away);
         for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
         this.boss.tick(dt, t, false);
         this.moveBoss();

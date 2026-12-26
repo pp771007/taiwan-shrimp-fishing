@@ -4,7 +4,7 @@
  */
 import {
     BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, SPECIES, depthOf, speciesOf,
-    type Bait, type Depth, type DrinkId, type Hook, type Rig, type Rod, type Species, type SpeciesId,
+    type Bait, type BaitId, type Depth, type DrinkId, type Hook, type Rig, type Rod, type Species, type SpeciesId,
 } from './balance.ts';
 import { clampCast, type Pool, type Seat } from './pool.ts';
 import { clamp, type Rng } from './rng.ts';
@@ -45,7 +45,8 @@ export interface FishingEnv {
     rig: Rig;
     bait: Bait;
     depth: Depth;
-    drink: DrinkId | null;
+    /** 用問的：線已經在水裡才喝，也要馬上有用 */
+    drink: () => DrinkId | null;
     /** 烤蝦吃飽 0–3 */
     fullness: number;
     rank: number;
@@ -149,6 +150,15 @@ export class Fishing {
         this.getEnv = getEnv;
     }
 
+    /** 鉤子上掛的是哪一種 */
+    get baited(): BaitId {
+        return this.env?.bait.id ?? 'dry';
+    }
+    /** 蝦王正在這條線附近 */
+    get stalked(): boolean {
+        return this.env?.lure === 'king' && (this.phase === 'flying' || this.phase === 'soak' || this.phase === 'bite' || this.phase === 'fight');
+    }
+
     /** 第二隻也咬上了 */
     get joined(): boolean {
         if (this.beat?.kind === 'dive') return this.joinAt < Infinity;
@@ -161,7 +171,8 @@ export class Fishing {
         const env = (this.env = this.getEnv());
         this.spot = clampCast(env.seat, env.rod.feet, x, z);
         const hurry = 1 - clamp(heldMs / BALANCE_SETTLE_MS, 0, 1);
-        this.tangled = env.rig.balance && this.rng.chance(hurry * BALANCE_TANGLE_MAX) ? 'tangle'
+        // 蝦王的預兆都出現了，不可以輸給運氣
+        this.tangled = env.lure === 'king' ? null : env.rig.balance && this.rng.chance(hurry * BALANCE_TANGLE_MAX) ? 'tangle'
             : this.rng.chance(env.noodle(this.spot.x, this.spot.z)) ? 'noodle' : null;
         this.enter('flying', FLY_MS);
         this.events.push({ type: 'cast' });
@@ -256,7 +267,7 @@ export class Fishing {
         const p = t / ms;
         const scale = amp * depthOf(env.depth).signal * env.rig.clarity;
         const lifted = this.holding ? 0.25 : 0;
-        const glow = env.drink === 'energy' && (kind === 'take' || kind === 'dive');
+        const glow = env.drink() === 'energy' && (kind === 'take' || kind === 'dive');
         const second = this.joined ? 0.55 * (kind === 'dive' ? 1 : smooth((t - this.joinAt) / 320)) : 0;
         switch (kind) {
             case 'nibble': {
@@ -311,7 +322,8 @@ export class Fishing {
         if (!near) this.gatherMs = 0;
         this.lastSpot = { ...this.spot };
         this.soakMs = 0;
-        this.sinceJig = 0;
+        // 下水後的第一下一定有用；教學就是叫人點這一下
+        this.sinceJig = JIG_GOOD_GAP_MS;
         this.waitLeft = WAIT_MS * this.rng.range(...WAIT_SPREAD) * depthOf(this.env!.depth).wait;
         this.enter('soak', 0);
     }
@@ -329,7 +341,7 @@ export class Fishing {
         const aroma = env.bait.aroma + (gather ? Math.min(gather.max, (this.gatherMs / 1000) * gather.perSec) : 0);
         const hot = this.pool.density(this.spot.x, this.spot.z, env.rig.reach) * env.crowd(this.spot.x, this.spot.z);
         const lively = 1 + Math.min(0.25, this.streak * 0.05);
-        const drink = env.drink === 'sarsaparilla' ? 1.5 : 1;
+        const drink = env.drink() === 'sarsaparilla' ? 1.5 : 1;
         // 開根號：熱點有感，但冷門的地方也不會等到天荒地老
         this.waitLeft -= ms * aroma * Math.sqrt(hot) * lively * drink;
         if (this.waitLeft <= 0) this.startBite();
@@ -375,9 +387,9 @@ export class Fishing {
                 add('carry', 900, 1700);
                 add('rest', 260, 480);
             }
-            const linger = (env.drink === 'tea' ? 1.5 : 1) * (1.18 - 0.42 * wits) * (env.seasoned === 0 ? 1.35 : 1);
+            const linger = (env.drink() === 'tea' ? 1.5 : 1) * (1.18 - 0.42 * wits) * (env.seasoned === 0 ? 1.35 : 1);
             const take: Beat = { kind: 'take', ms: rng.range(...TAKE_MS) * linger, amp: 1, dir };
-            const double = clamp(env.rig.double * (env.drink === 'ramune' ? 2 : 1), 0, 0.92);
+            const double = clamp(env.rig.double * (env.drink() === 'ramune' ? 2 : 1), 0, 0.92);
             if (first.id !== 'king' && rng.chance(double)) {
                 this.joinAt = rng.range(700, take.ms * 0.72);
                 this.hooked.push(this.choose(null));
@@ -453,7 +465,7 @@ export class Fishing {
         const gripe = { shallow: 1.12, solid: 1, deep: 0.88, snag: 1.2 }[grade];
         const grip = { shallow: 0.82, solid: 1, deep: 1.14, snag: 0.86 }[grade];
         const strength = Math.max(...list.map((s) => s.strength)) * (double ? 1.16 : 1) * gripe
-            * (env.drink === 'sport' ? 0.72 : 1) * (env.seasoned === 0 ? 0.85 : 1);
+            * (env.drink() === 'sport' ? 0.72 : 1) * (env.seasoned === 0 ? 0.85 : 1);
         this.events.push({ type: 'hooked', grade, double });
         this.enter('fight', 0);
         this.fight = {
