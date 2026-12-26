@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { TICKETS, nameOf } from '../engine/balance.ts';
 import Coins from './Coins.vue';
@@ -8,16 +8,17 @@ import Price from './Price.vue';
 import { clock, jin, money } from './text.ts';
 
 const s = useSession();
-const { g } = s;
-/** 蝦子先放著不賣，去做別的事 */
-const later = ref(false);
+const { g, world, onFrame } = s;
 const quote = computed(() => g.value.quote());
-const mode = computed(() => {
-    const { save } = g.value;
-    if (save.net.length && !later.value) return 'sell';
-    if (save.ticketMs > 0) return 'seat';
-    return g.value.broke ? 'chore' : 'ticket';
-});
+const selling = computed(() => g.value.save.net.length > 0);
+const timed = computed(() => g.value.save.ticketMs > 0);
+/** 剛剛那張椅子還空著 */
+const seat = computed(() => (g.value && s.lastSeat.value !== null && s.seatFree(s.lastSeat.value) ? s.lastSeat.value : null));
+
+const desk = useTemplateRef<HTMLElement>('desk');
+const follow = () => (world.deskPx = desk.value && innerHeight > innerWidth ? desk.value.offsetHeight : 0);
+onFrame.add(follow);
+onUnmounted(() => onFrame.delete(follow));
 const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.price - t.price;
 </script>
 
@@ -28,10 +29,10 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
             <Coins v-show="s.sheet.value !== 'gear'" />
         </div>
 
-        <div class="desk">
+        <div ref="desk" class="desk"><div class="pile">
             <button v-if="g.save.remote === 'held'" class="btn gold wide" @click="s.returnRemote()"><Icon name="remote" />還老闆遙控器</button>
-            <div class="paper slip">
-                <template v-if="mode === 'sell'">
+            <div v-if="selling || !timed" class="paper slip">
+                <template v-if="selling">
                     <header><Icon name="scale" /><h2>回蝦</h2><span class="end pen">{{ jin(quote.g) }}</span></header>
                     <div class="body list">
                         <div v-for="l in quote.lines" :key="`${l.species}:${l.color}`" class="line">
@@ -41,46 +42,40 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                             <span class="pen sum">{{ money(l.coins) }}</span>
                         </div>
                     </div>
-                    <footer>
-                        <button class="btn red big wide" @click="s.sell()">回蝦<Price :n="quote.total" /></button>
-                        <button class="later" @click="later = true, s.settle()">先放著</button>
-                    </footer>
+                    <footer><button class="btn red big wide" @click="s.sell()">回蝦<Price :n="quote.total" /></button></footer>
                 </template>
 
-                <template v-else-if="mode === 'seat'">
-                    <header><Icon name="clock" /><h2>還有時間</h2><span class="end led">{{ clock(g.save.ticketMs) }}</span></header>
-                    <button class="btn red big wide" @click="s.toSeats()">找位子</button>
-                </template>
-
-                <template v-else-if="mode === 'chore'">
+                <template v-else-if="g.broke">
                     <header><Icon name="brush" /><h2>錢不夠開單</h2></header>
                     <button class="btn red big wide" @click="s.toChore()">刷池子，換半小時</button>
                 </template>
 
-                <template v-else>
-                    <header><Icon name="clock" /><h2>開單</h2></header>
-                    <div class="tickets">
-                        <div v-for="t in TICKETS" :key="t.hours">
-                            <button class="ticket" :disabled="g.save.coins < t.price" @click="s.buyTicket(t.hours)">
-                                <b>{{ t.hours }}</b><span>小時</span>
-                                <Price :n="-t.price" />
-                            </button>
-                            <span v-if="saves(t)" class="save">省 {{ saves(t) }}</span>
-                            <p v-if="g.save.coins < t.price" class="short">差 {{ money(t.price - g.save.coins) }}</p>
-                        </div>
+                <header v-else><Icon name="clock" /><h2>開單</h2></header>
+                <div v-if="!timed && !g.broke" class="tickets" :class="{ slim: selling }">
+                    <div v-for="t in TICKETS" :key="t.hours">
+                        <button class="ticket" :disabled="g.save.coins < t.price" @click="s.buyTicket(t.hours)">
+                            <b>{{ t.hours }}</b><span>小時</span>
+                            <Price :n="-t.price" />
+                        </button>
+                        <span v-if="saves(t)" class="save">省 {{ saves(t) }}</span>
+                        <p v-if="g.save.coins < t.price" class="short">差 {{ money(t.price - g.save.coins) }}</p>
                     </div>
-                </template>
+                </div>
+            </div>
+
+            <div v-if="timed" class="meter">
+                <span class="left"><span class="tape">剩餘時間</span><span class="led">{{ clock(g.save.ticketMs) }}</span></span>
+                <button class="btn green big" @click="s.resume()">{{ seat === null ? '找位子' : '繼續釣' }}<i v-if="seat !== null" class="number">{{ seat + 1 }}</i></button>
             </div>
 
             <nav>
-                <button v-if="g.save.net.length && later" class="cell" @click="later = false, s.settle()"><Icon name="scale" /><span class="tape">回蝦</span></button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon name="rod" /><span class="tape">裝備</span></button>
                 <button v-if="g.save.net.length" class="cell" @click="s.sheet.value = 'cook'"><Icon name="grill" /><span class="tape">烤蝦</span></button>
                 <button class="cell" @click="s.sheet.value = 'dex'"><Icon name="dex" /><span class="tape">圖鑑</span></button>
                 <button class="cell" @click="s.sheet.value = 'board'"><Icon name="crown" /><span class="tape">蝦王榜</span></button>
                 <button v-if="g.canCompete" class="cell hot" @click="s.sheet.value = 'match'"><Icon name="trophy" /><span class="tape">蝦王賽</span></button>
             </nav>
-        </div>
+        </div></div>
     </div>
 </template>
 
@@ -93,10 +88,11 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
     inset: auto 0 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
     max-height: calc(100% - var(--edge-t) - 60px);
-    padding: 0 var(--edge-r) var(--edge-b) var(--edge-l);
 }
+/* 放不下就整疊往上捲，東西不互相壓 */
+.pile { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 0 var(--edge-r) var(--edge-b) var(--edge-l); overflow: hidden auto; }
+.pile > * { flex: none; }
 .desk::before {
     content: '';
     position: absolute;
@@ -113,21 +109,26 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
 header { margin-bottom: 6px; }
 header .end { font-size: 25px; }
 header .led { min-height: 42px; font-size: 24px; }
-.list { min-height: 3em; max-height: 24vh; }
-.desk > .btn, nav, footer, header { flex: none; }
+.list { min-height: 3em; max-height: min(24vh, 100vh - 520px); }
 .list img { width: 44px; height: 36px; object-fit: contain; }
 .line { flex-wrap: nowrap; padding-block: 0; }
-.line .grow { flex-basis: 2em; }
+.line .grow { flex-basis: 2.3em; }
 .line .pen { font-size: 21px; }
 /* 估價單的直格線 */
 .many, .sum { align-self: stretch; display: grid; align-items: center; min-height: 44px; padding-left: 10px; border-left: 1px solid var(--rule); }
-.sum { min-width: 3.6em; text-align: right; }
-.later { display: block; min-height: 44px; margin: 2px auto -8px; padding: 0 18px; color: var(--dim); font-size: 17px; text-decoration: underline wavy 1px; text-underline-offset: 5px; }
+.sum { min-width: 2.7em; text-align: right; }
+/* 擺在桌上的計時器，旁邊就是回座位的鈕。要捲的時候黏在底下，一直按得到 */
+.meter { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 3px 2px 0; }
+.left { display: flex; flex: 1 1 3.8em; flex-direction: column; font-size: 30px; }
+.left .tape { z-index: 1; align-self: flex-start; margin: 0 0 -11px 8px; font-size: 15px; line-height: 1.25; }
+.left .led { flex: 1; justify-content: center; min-height: 58px; padding-top: 10px; font-size: 30px; }
+.meter .btn { flex: 1.5 1 6.6em; min-height: 70px; font-size: 27px; white-space: nowrap; }
+.number { display: inline-grid; place-items: center; min-width: 36px; height: 34px; margin-left: 10px; border-radius: 3px; background: var(--grain), #f7c93a; box-shadow: inset 0 0 0 2.6px #f7c93a, inset 0 0 0 4px var(--navy), 0 2px 3px rgb(0 0 0 / 0.4); color: var(--navy); font-family: 'Shrimp Sign', sans-serif; font-size: 18px; font-style: normal; line-height: 1; }
 nav { display: flex; flex-wrap: wrap; gap: 6px 4px; }
 nav .cell { flex: 1 0 auto; min-width: 0; }
 .hot .tape { background: var(--grain), var(--neon); color: var(--red); }
 
-.tickets { display: flex; flex-wrap: wrap; gap: 12px 8px; min-height: 0; margin: 0 -8px -6px -4px; padding: 14px 8px 8px 4px; overflow: hidden auto; }
+.tickets { display: flex; flex-wrap: wrap; gap: 12px 8px; margin: 0 -8px -6px -4px; padding: 14px 8px 8px 4px; }
 .tickets > div { flex: 1 0 74px; }
 .tickets p { margin-top: 5px; text-align: center; }
 /* 撕下來的票：左右兩邊各咬一個半圓 */
@@ -163,18 +164,29 @@ nav .cell { flex: 1 0 auto; min-width: 0; }
 .ticket .price::before { display: none; }
 .save { position: absolute; top: -11px; right: -7px; padding: 3px 9px 4px; background: var(--red); clip-path: var(--torn); color: #fff; font-size: 16px; line-height: 1.2; rotate: 7deg; pointer-events: none; }
 .ticket:disabled { filter: grayscale(0.85) opacity(0.6); cursor: default; }
+/* 上面還有回蝦單的時候，票縮成一排矮的 */
+.slim { margin-top: 2px; padding-top: 12px; }
+.slim .ticket { min-height: 74px; padding: 9px 4px 8px; }
+.slim .ticket b { font-size: 30px; }
+.slim .ticket .price { margin-top: 3px; font-size: 17px; }
+.slim p { margin-top: 1px; font-size: 16px; line-height: 1.2; }
+.slim .save { font-size: 14px; }
 
 @media (min-aspect-ratio: 1/1) {
-    .desk { inset: 0 0 0 auto; justify-content: center; width: min(430px, 48%); max-height: none; padding: 70px var(--edge-r) 14px 24px; }
+    .desk { inset: 0 0 0 auto; justify-content: center; width: min(430px, 48%); max-height: none; padding: 62px 0 0 9px; }
+    .pile { padding: 8px var(--edge-r) 14px 15px; }
     .desk::before { inset: 0 0 0 9px; background: linear-gradient(90deg, #f4f6f6, #b9bfc1 55%, #7f8689) 0 0 / 9px 100% no-repeat, repeating-linear-gradient(1.4deg, rgb(90 45 10 / 0.16) 0 2px, transparent 2px 9px, rgb(255 220 170 / 0.12) 9px 11px, transparent 11px 23px), var(--grain), #c08a52; }
     .list { max-height: 34vh; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 440px) {
-    .desk { padding-block: 60px 8px; }
+    .desk { padding-top: 50px; }
+    .pile { gap: 5px; padding-block: 6px 8px; }
+    .list { min-height: 0; max-height: 66px; }
     .desk .paper { padding: 24px 14px 8px; }
     .desk footer { display: flex; gap: 6px; padding-top: 6px; }
     .desk .btn.red.wide.big { flex: 1; min-height: 50px; font-size: 21px; }
-    .later { margin: 0; padding: 0 6px; }
+    .meter .btn { min-height: 58px; font-size: 22px; }
+    .left .led { min-height: 46px; font-size: 25px; }
     .ticket .price { font-size: 17px; }
     nav .icon { width: 38px; height: 38px; }
     nav .cell { min-height: 52px; }

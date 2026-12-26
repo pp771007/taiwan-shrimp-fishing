@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
 import { useSession } from '../app/session.ts';
+import { NPC_NAMES } from '../app/lines.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
-import type { NpcId } from '../engine/game.ts';
 import Icon from './Icon.vue';
 
 const s = useSession();
 const { g, world, onFrame } = s;
 const picked = ref<number | null>(null);
-const free = computed(() => SEATS.filter((x) => !g.value.npcs.some((n) => n.seat.id === x.id)));
+const free = computed(() => SEATS.filter((x) => g.value && s.seatFree(x.id)));
 const plates = new Map<number, HTMLElement>();
 const keep = (id: number) => (el: unknown) => {
     if (el instanceof HTMLElement) plates.set(id, el);
@@ -23,7 +23,6 @@ const follow = () => {
 onFrame.add(follow);
 onUnmounted(() => onFrame.delete(follow));
 
-const NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 /** 這張椅子有什麼：角落、水泡、隔壁是誰。好不好讓玩家自己判斷 */
 const traits = computed(() => {
     const seat = SEATS[picked.value ?? -1];
@@ -33,7 +32,7 @@ const traits = computed(() => {
     const z = seat.z - Math.cos(seat.yaw) * 1.7;
     if (BUBBLES.some((b) => Math.hypot(b.x - x, b.z - z) < 1.15)) out.push('水泡旁');
     if (seat.corner) out.push('角落');
-    for (const n of g.value.npcs) if (Math.hypot(n.seat.x - seat.x, n.seat.z - seat.z) < 1.95) out.push(`${NAMES[n.id]}隔壁`);
+    for (const n of g.value.npcs) if (Math.hypot(n.seat.x - seat.x, n.seat.z - seat.z) < 1.95) out.push(`${NPC_NAMES[n.id]}隔壁`);
     return out.slice(0, 3);
 });
 const pick = (id: number) => {

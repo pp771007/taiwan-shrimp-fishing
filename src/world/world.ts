@@ -21,6 +21,10 @@ const TITLE_EYE = { x: 0.35, z: 4.75 };
 const UNDER_ROOF_Y = 2.3;
 /** 選位子那張紙大約多高 */
 const SEATS_PANEL_PX = 120;
+/** 櫃台的紙蓋到畫面的幾成以內，老闆的臉都還看得到 */
+const DESK_SHARE = 0.56;
+/** 再往上推，頭就出畫面了 */
+const RAISE_MAX = 0.15;
 export type Quality = 'auto' | 'low';
 
 interface Pose {
@@ -135,6 +139,9 @@ export class World {
     /** 手機把顯示卡收走了，畫面是空的 */
     lost = false;
     private lifted = 0;
+    /** 櫃台上的紙有多高（直拿的時候），太高就把老闆往上推 */
+    deskPx = 0;
+    private raised = 0;
     /** 擋到鏡頭、先不畫的客人 */
     private readonly away = new Set<string>();
     private lastPhase = '';
@@ -649,16 +656,17 @@ export class World {
         this.camera.updateMatrixWorld();
     }
 
-    /** 選位子時底下有一張紙，整個畫面往上縮，前排的號碼才不會被蓋住 */
+    /** 底下有紙蓋著的時候讓開：選位子整個往上縮，前排的號碼才看得到；櫃台整個往上推，老闆的臉才看得到 */
     private liftView(dt: number): void {
         const { camera, width: w, height: h } = this;
         this.lifted = chase(this.lifted, this.view === 'seats' ? Math.min(SEATS_PANEL_PX, h * 0.17) : 0, 6, dt);
-        if (this.lifted < 0.5) {
+        this.raised = chase(this.raised, this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
+        if (this.lifted < 0.5 && this.raised < 0.5) {
             if (camera.view) camera.clearViewOffset();
             return;
         }
         const grow = h / (h - this.lifted);
-        camera.setViewOffset(w, h, (w - w * grow) / 2, 0, w * grow, h * grow);
+        camera.setViewOffset(w, h, (w - w * grow) / 2, this.raised, w * grow, h * grow);
     }
 
     /** 竿子、線、浮標、鉤子上的蝦 */

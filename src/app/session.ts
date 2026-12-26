@@ -83,6 +83,8 @@ export class Session {
     /** 下戰帖的人說的那句 */
     readonly dare = ref('');
     readonly bubble = shallowRef<Bubble | null>(null);
+    /** 剛剛坐的那張椅子：去櫃台回完蝦，一按就坐回去 */
+    readonly lastSeat = ref<number | null>(null);
     readonly coach = shallowRef<Coach | null>(null);
     /** 烤台上放的是網子裡的哪幾隻 */
     grillPick: number[] = [];
@@ -598,7 +600,16 @@ export class Session {
     sit(id: number): void {
         if (!this.game.sit(id)) return;
         this.audio.play('sit');
+        this.lastSeat.value = id;
         this.go('fish');
+    }
+    /** 椅子還空著就直接坐回去，不然重新挑 */
+    resume(): void {
+        if (this.lastSeat.value !== null && this.seatFree(this.lastSeat.value)) this.sit(this.lastSeat.value);
+        else this.toSeats();
+    }
+    seatFree(id: number): boolean {
+        return !this.game.npcs.some((n) => n.seat.id === id);
     }
 
     // ------ 櫃台上的事
