@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { HAIR_COLORS, SHIRTS, SKINS, type HairId, type HatId, type Look } from '../engine/look.ts';
 import { Batch, ball, box, cyl, lathe, pill, ring, tube } from './kit.ts';
-import { R, apron, cap, curls, flowers, glasses, hair, headcloth, helmet, jersey, schoolHat, wrap, type Bodies, type Outfit } from './outfit.ts';
+import { R, apron, cap, curls, flowers, glasses, hair, headcloth, helmet, jersey, schoolHat, temples, wrap, type Bodies, type Outfit } from './outfit.ts';
 
 /** 帽子蓋住頭頂的時候，頭髮只留貼著頭的這一層 */
 const FLAT = [0, 0.022, -0.035, 1.04, 0.94, 0.99] as const;
@@ -189,8 +189,8 @@ export function outfitOf(look: Look): Outfit {
             if (look.glasses === 'square') {
                 for (const s of [-1, 1]) {
                     for (const [w, h, x, y] of [[0.08, 0.009, 0, 0.026], [0.08, 0.006, 0, -0.026], [0.006, 0.056, 0.038, 0], [0.006, 0.056, -0.038, 0]] as const) head.add(box(w, h, 0.008, 0.003), '#20222a', { x: s * 0.058 + x, y: 0.01 + y, z: 0.166 - (x * s > 0 ? 0.012 : x ? -0.002 : 0.005), ry: x ? 0 : s * 0.18 }, 'plastic');
-                    head.add(cyl(0.005, 0.005, 0.13, 6), '#20222a', { x: s * 0.128, y: 0.024, z: 0.09, rx: Math.PI / 2, ry: s * 0.35 }, 'plastic');
                 }
+                temples(head, '#20222a', 0.02);
                 head.add(box(0.036, 0.007, 0.008, 0.003), '#20222a', { y: 0.026, z: 0.169 }, 'plastic');
             } else if (look.glasses !== 'none') glasses(head, look.glasses === 'round' ? '#8a5a2a' : '#17181d', lens[look.glasses]);
             clothes(body, look, SHIRTS[look.topColor]!);

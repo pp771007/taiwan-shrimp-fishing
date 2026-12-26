@@ -70,11 +70,16 @@ export const apron = (b: Batch, color: string) => {
     b.add(box(0.23, 0.24, 0.02, 0.01), color, { y: 0.16, z: 0.14, rx: -0.06 });
     for (const s of [-1, 1]) b.add(tube([[s * 0.08, 0.27, 0.14], [s * 0.07, 0.36, 0.08], [s * 0.04, 0.38, -0.02]], 0.008, 10, 6), color);
 };
+/** 鏡腳：從鏡框外緣貼著臉繞到耳朵上。推到頭頂上的，尾端一樣勾在耳朵 */
+export const temples = (b: Batch, color: string, y: number, from = 0.097) => {
+    const ear = Math.min(y + 0.012, 0.035);
+    for (const s of [-1, 1]) b.add(tube([[s * from, y + 0.006, 0.153], [s * 0.147, (y + ear) / 2 + 0.006, 0.1], [s * 0.171, ear, 0.012]], 0.005, 14, 6), color, {}, 'plastic');
+};
 export const glasses = (b: Batch, color: string, lens?: string, y = 0.012) => {
+    temples(b, color, y);
     for (const s of [-1, 1]) {
         b.add(ring(0.04, 0.0065, 20), color, { x: s * 0.058, y, z: 0.158, ry: s * 0.2 }, 'plastic');
         if (lens) b.add(cyl(0.039, 0.039, 0.006, 18), lens, { x: s * 0.058, y, z: 0.158, ry: s * 0.2, rx: Math.PI / 2 }, 'plastic');
-        b.add(cyl(0.005, 0.005, 0.13, 6), color, { x: s * 0.125, y: y + 0.005, z: 0.09, rx: Math.PI / 2, ry: s * 0.35 }, 'plastic');
     }
     b.add(cyl(0.005, 0.005, 0.03, 6), color, { y: y + 0.006, z: 0.17, rz: Math.PI / 2 }, 'plastic');
 };

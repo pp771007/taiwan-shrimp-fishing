@@ -208,6 +208,12 @@ export class World {
 
     /** 開店前先把所有材質編好（連坐下後才出現的手和竿子），第一次坐下才不會頓 */
     async warmUp(): Promise<void> {
+        // 第一隻上鉤那一刻才編著色器會頓一下。留著看不見的兩隻（實心、半透明），編好的才不會被回收
+        for (const id of ['female', 'soft'] as const) {
+            const spare = new Shrimp(id, 50);
+            spare.root.visible = false;
+            this.scene.add(spare.root);
+        }
         await this.renderer.compileAsync(this.scene, this.camera);
     }
 
