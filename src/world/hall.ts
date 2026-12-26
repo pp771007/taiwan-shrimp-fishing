@@ -211,15 +211,13 @@ export function stool(b: Batch, color = RED): void {
 
 function seats(group: THREE.Group): void {
     const b = new Batch();
-    for (const s of SEATS) {
-        b.origin({ x: s.x, y: FLOOR_Y, z: s.z, ry: s.yaw + (s.id % 3) * 0.06 - 0.05 });
-        stool(b);
-    }
+    const red = new Batch();
+    const blue = new Batch();
+    stool(red);
+    stool(blue, '#2f7fd0');
+    for (const s of SEATS) b.stamp(red, { x: s.x, y: FLOOR_Y, z: s.z, ry: s.yaw + (s.id % 3) * 0.06 - 0.05 });
     // 疊在牆角的備用椅
-    for (let i = 0; i < 6; i++) {
-        b.origin({ x: 5.95, y: FLOOR_Y + i * 0.075, z: 3.1, ry: i * 0.05 });
-        stool(b, i % 3 === 1 ? '#2f7fd0' : RED);
-    }
+    for (let i = 0; i < 6; i++) b.stamp(i % 3 === 1 ? blue : red, { x: 5.95, y: FLOOR_Y + i * 0.075, z: 3.1, ry: i * 0.05 });
     group.add(b.build());
     for (const s of SEATS) {
         const shade = blob(0.34, 0.34, 0.55);

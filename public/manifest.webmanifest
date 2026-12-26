@@ -1,0 +1,19 @@
+{
+    "name": "台灣釣蝦場",
+    "short_name": "台灣釣蝦場",
+    "description": "買時間、挑位子、看浮標、揚竿。",
+    "lang": "zh-Hant",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#10161a",
+    "theme_color": "#10161a",
+    "categories": ["games"],
+    "icons": [
+        { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+        { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+        { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

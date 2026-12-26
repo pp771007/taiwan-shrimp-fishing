@@ -33,7 +33,7 @@ export default defineConfig({
             manifest: false,
             workbox: {
                 globPatterns: ['**/*'],
-                globIgnores: ['og.png'],
+                globIgnores: ['og.jpg'],
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },
         }),

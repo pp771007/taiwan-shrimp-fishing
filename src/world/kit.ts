@@ -78,6 +78,18 @@ export class Batch {
         return this;
     }
 
+    /** 同樣的東西擺很多個：形狀只算一次，其他的整組複製過來 */
+    stamp(model: Batch, p: Place): this {
+        for (const [kind, list] of model.parts) {
+            if (list.length > 1) list.splice(0, list.length, mergeGeometries(list));
+            const g = list[0]!.clone().applyMatrix4(placed(p));
+            const mine = this.parts.get(kind);
+            if (mine) mine.push(g);
+            else this.parts.set(kind, [g]);
+        }
+        return this;
+    }
+
     build(shadow = true): THREE.Group {
         const group = new THREE.Group();
         for (const [kind, list] of this.parts) {

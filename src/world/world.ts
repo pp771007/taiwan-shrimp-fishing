@@ -14,6 +14,7 @@ import { Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
 export type View = 'title' | 'counter' | 'seats' | 'fish' | 'grill';
+const TITLE_EYE = { x: 0.35, z: 4.75 };
 const UNDER_ROOF_Y = 2.3;
 /** 選位子那張紙大約多高 */
 const SEATS_PANEL_PX = 120;
@@ -178,6 +179,11 @@ export class World {
 
     // ------ 給外面用的
 
+    /** 開店前先把所有材質編好（連坐下後才出現的手和竿子），第一次坐下才不會頓 */
+    async warmUp(): Promise<void> {
+        await this.renderer.compileAsync(this.scene, this.camera);
+    }
+
     setGame(game: Game): void {
         this.game = game;
         this.dropHooked();
@@ -193,9 +199,10 @@ export class World {
         this.renderer.shadowMap.needsUpdate = true;
     }
 
-    /** 站在櫃台前的時候，坐在鏡頭正前方的人先不畫，不然滿畫面都是他的後腦勺 */
+    /** 標題與櫃台：坐在鏡頭正前方的人先不畫，不然滿畫面都是他的後腦勺 */
     private clearView(): void {
-        for (const p of this.people) p.person.root.visible = this.view !== 'counter' || Math.hypot(p.seat.x - COUNTER.x, p.seat.z - COUNTER.z) > 2;
+        const near = this.view === 'counter' ? COUNTER : this.view === 'title' ? TITLE_EYE : null;
+        for (const p of this.people) p.person.root.visible = !near || Math.hypot(p.seat.x - near.x, p.seat.z - near.z) > 2;
     }
 
     /** 換鏡頭時直接切過去，不要從店的另一頭飛過來 */
@@ -483,7 +490,7 @@ export class World {
         const tall = this.width / this.height < 0.8;
         const t = this.time;
         if (this.view === 'title') {
-            pos.set(0.35 + Math.sin(t * 0.12) * 0.5, 1.28 + Math.sin(t * 0.17) * 0.07, 4.75);
+            pos.set(TITLE_EYE.x + Math.sin(t * 0.12) * 0.5, 1.28 + Math.sin(t * 0.17) * 0.07, TITLE_EYE.z);
             look.set(0, tall ? 0.5 : 0.8, -5);
             this.want.fov = tall ? 60 : 44;
         } else if (this.view === 'counter') {
