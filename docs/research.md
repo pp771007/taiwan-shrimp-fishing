@@ -32,6 +32,8 @@
 
 天秤：兩支鉤子分開貼底，找蝦範圍大，雙弓機率高；比賽限制臂長 30 公分。
 
+握竿：食指伸直搭在竿子上、拇指貼著側面，兩指往竿尾指；另外三指從底下鬆鬆托著，竿子的尾巴從手腕底下穿過去。揚竿是手腕頓一下，不是整隻手臂往上抬。
+
 ## 資料來源
 
 讀過原文：
@@ -44,6 +46,12 @@
 - 新手常犯的錯：<https://www.irtrips.tw/blogs/567594>
 - 歷史、雞肝易散、該鬆線要鬆：<https://udn.com/news/story/120910/6232679>
 - 雙弓送紅茶、彩帶蝦：<https://bluesky525.pixnet.net/blog/post/34362033>
+
+看過影片：
+
+- 第一人稱握竿：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
+- 揚竿的手腕：<https://www.youtube.com/watch?v=MA_Qy8Bcb1s>
+- 公竿怎麼拿：<https://www.youtube.com/watch?v=K29xvVrUK_A>
 
 只看到搜尋摘要：
 
