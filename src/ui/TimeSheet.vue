@@ -17,7 +17,7 @@ const renew = () => {
     <Paper v-if="g.match" title="蝦王賽" icon="trophy" look="poster">
         <template #footer><button class="btn wide" @click="s.toCounter()">放棄比賽</button></template>
     </Paper>
-    <Paper v-else title="時間" icon="clock">
+    <Paper v-else title="暫停" icon="clock">
         <template #end><span class="led">{{ clock(g.save.ticketMs) }}</span></template>
         <div class="acts">
             <button class="btn red big wide" :disabled="g.save.coins < RENEW_PRICE" @click="renew">續一小時<Price :n="-RENEW_PRICE" /></button>

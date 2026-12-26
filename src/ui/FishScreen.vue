@@ -30,7 +30,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
     <div class="fish">
         <div class="top">
             <div class="row">
-                <button class="led" :class="{ low: left < LOW_MS }" aria-label="剩下的時間" @click="s.sheet.value = 'time'">{{ clock(left) }}</button>
+                <button class="led" :class="{ low: left < LOW_MS }" :aria-label="`暫停，還剩 ${clock(left)}`" @click="s.sheet.value = 'time'"><i class="pause" />{{ clock(left) }}</button>
                 <div class="right">
                     <Coins v-if="!g.match" v-show="s.sheet.value !== 'gear'" />
                     <button class="bare" aria-label="設定" @click="s.sheet.value = 'settings'"><Icon name="gear" /></button>
@@ -49,13 +49,12 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
         <Transition name="fade">
             <div v-if="!quiet" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
-                <span class="gap" />
+                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
                 <button v-if="g.save.sip || drinks" class="cell" @click="s.sheet.value = 'drinks'">
                     <Icon :name="g.save.sip ? `drink:${g.save.sip.drink}` : 'drink'" />
                     <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
                     <span v-if="drinks" class="count">{{ drinks }}</span>
                 </button>
-                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
             </div>
         </Transition>
 
@@ -69,8 +68,9 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 <style scoped>
 .fish { position: absolute; inset: 0; overflow: hidden; }
 .top { position: absolute; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.row { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
-.right { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; width: 100%; }
+.right { flex: 1 0 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.pause { flex: none; width: 13px; height: 17px; margin-right: 9px; border: solid currentColor; border-width: 0 4.5px; }
 .led.low { animation: blink 1s steps(2, jump-none) infinite; }
 @keyframes blink { 50% { --lit: #ffd23f; --haze: rgb(255 60 20 / 0.8); } }
 
@@ -92,6 +92,5 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 
 .tools { position: absolute; right: var(--edge-r); bottom: var(--edge-b); left: var(--edge-l); display: flex; align-items: flex-end; gap: 6px; }
 .tools .icon { width: 54px; height: 54px; }
-.gap { flex: 1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
