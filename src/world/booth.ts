@@ -1,0 +1,101 @@
+/** 店門口的大頭貼機：挑造型時自己站在布幕前面。跟店裡是分開的一小景，不用陪著算整間店 */
+import * as THREE from 'three';
+import type { Look } from '../engine/look.ts';
+import { chase, paint } from './kit.ts';
+import { Person } from './people.ts';
+
+/** 站著的人頭頂多高 */
+const HEAD_TOP = 0.83;
+const CURTAIN = { w: 5, h: 3.4, folds: 46, depth: 0.028 };
+/** 看臉、看衣服時鏡頭離多遠、看多低（從頭頂往下算） */
+const SHOTS = { face: { dist: 1.72, down: 0.27, fov: 25 }, body: { dist: 1.9, down: 0.4, fov: 34 } } as const;
+export type Shot = keyof typeof SHOTS;
+
+function curtain(): THREE.Mesh {
+    const geo = new THREE.PlaneGeometry(CURTAIN.w, CURTAIN.h, 220, 1);
+    const at = geo.attributes.position as THREE.BufferAttribute;
+    const wave = (x: number) => Math.sin(x * CURTAIN.folds / 2) + 0.35 * Math.sin(x * CURTAIN.folds * 0.81 + 1);
+    for (let i = 0; i < at.count; i++) at.setZ(i, wave(at.getX(i)) * CURTAIN.depth);
+    geo.computeVertexNormals();
+    // 凹進去的摺子暗一點
+    paint(geo, '#3f86cf', (x) => 0.86 + wave(x) * 0.13);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+    mesh.position.set(0, 0.6, -0.95);
+    return mesh;
+}
+
+export class Booth {
+    readonly scene = new THREE.Scene();
+    readonly camera = new THREE.PerspectiveCamera(SHOTS.face.fov, 1, 0.1, 12);
+    shot: Shot = 'face';
+    /** 沒被面板蓋到的那一塊；人要站在它正中間 */
+    readonly stage = { x: 0, y: 0, w: 1, h: 1 };
+    private person: Person | null = null;
+    private turn = 0;
+    private spin = 0;
+    private rest = 0;
+    private readonly now = { dist: 1.72, down: 0.27, fov: 25 };
+    /** 換了東西，身體彈一下 */
+    private bounce = 0;
+
+    constructor(env: THREE.Texture) {
+        this.scene.background = new THREE.Color('#2c6cb3');
+        this.scene.environment = env;
+        this.scene.environmentIntensity = 0.35;
+        const key = new THREE.DirectionalLight('#fff4e2', 2.1);
+        key.position.set(1.2, 1.9, 2.6);
+        const rim = new THREE.DirectionalLight('#ffd9ee', 0.9);
+        rim.position.set(-2, 1.4, -0.4);
+        this.scene.add(new THREE.HemisphereLight('#ffffff', '#dccbb0', 2.1), key, rim, curtain());
+    }
+
+    wear(look: Look): void {
+        const fresh = !this.person;
+        this.person?.dispose();
+        this.person = new Person(look, true);
+        this.scene.add(this.person.root);
+        if (!fresh) this.bounce = 1;
+    }
+
+    drag(dx: number): void {
+        this.turn += dx * 0.011;
+        this.spin = dx * 0.011 * 30;
+        this.rest = 0;
+    }
+
+    clear(): void {
+        this.person?.dispose();
+        this.person = null;
+        this.turn = 0;
+    }
+
+    render(renderer: THREE.WebGLRenderer, dt: number, t: number, width: number, height: number): void {
+        const { person, camera, stage, now } = this;
+        if (!person) return;
+        // 轉完放著，過一下自己轉回正面
+        this.spin *= Math.exp(-dt * 4);
+        this.turn += this.spin * dt;
+        this.rest += dt;
+        if (this.rest > 1.6) this.turn = chase(this.turn, Math.round(this.turn / (Math.PI * 2)) * Math.PI * 2, 3, dt);
+        this.bounce = Math.max(0, this.bounce - dt * 3.4);
+        person.tick(dt, t, false);
+        const squash = Math.sin(this.bounce * Math.PI * 2) * this.bounce * 0.035;
+        person.root.scale.set(1 - squash, 1 + squash, 1 - squash);
+        person.root.rotation.y = this.turn + Math.sin(t * 0.6) * 0.07;
+
+        const want = SHOTS[this.shot];
+        now.dist = chase(now.dist, want.dist, 7, dt);
+        now.down = chase(now.down, want.down, 7, dt);
+        now.fov = chase(now.fov, want.fov, 7, dt);
+        const top = HEAD_TOP;
+        // 鏡頭放在下巴的高度，帽簷才不會蓋住眼睛
+        camera.position.set(0.12, top - now.down - 0.07, now.dist);
+        camera.lookAt(0, top - now.down, 0);
+        // 那一塊比較窄的時候拉遠，手肘才不會被切掉
+        const aspect = stage.w / stage.h;
+        camera.fov = now.fov * Math.max(1, 0.86 / aspect);
+        camera.aspect = aspect;
+        camera.setViewOffset(stage.w, stage.h, -stage.x, -stage.y, width, height);
+        renderer.render(this.scene, camera);
+    }
+}

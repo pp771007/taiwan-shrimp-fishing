@@ -38,6 +38,7 @@ const traits = computed(() => {
 });
 const pick = (id: number) => {
     picked.value = id;
+    world.seatMe(id);
     s.audio.play('tap');
 };
 </script>

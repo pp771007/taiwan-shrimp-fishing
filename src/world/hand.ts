@@ -220,6 +220,8 @@ function forearm(): THREE.Group {
 
 export class Hand {
     readonly root = new THREE.Group();
+    /** 膚色只換這隻手的，店裡的人不能跟著變 */
+    private readonly skin = finish('skin').clone() as THREE.MeshStandardMaterial;
     private readonly palm = new THREE.Group();
     private readonly arm = forearm();
     private readonly roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ROLL);
@@ -236,6 +238,15 @@ export class Hand {
         this.palm.scale.setScalar(SCALE);
         this.arm.scale.setScalar(SCALE);
         this.root.add(this.palm, this.arm);
+        this.root.traverse((o) => {
+            if (o instanceof THREE.Mesh && o.material === finish('skin')) o.material = this.skin;
+        });
+    }
+
+    /** 模型的顏色是照 SKIN 上的，換膚色就整個乘上差距 */
+    tint(color: string): void {
+        const want = new THREE.Color(color), made = new THREE.Color(SKIN);
+        this.skin.color.setRGB(want.r / made.r, want.g / made.g, want.b / made.b);
     }
 
     /** `at` 握在竿子的哪一點、`out` 竿子往哪伸、`elbow` 手肘在哪：手跟著竿子轉，前臂朝著手肘，手腕自己折 */

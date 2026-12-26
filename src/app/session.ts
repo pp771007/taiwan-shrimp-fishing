@@ -4,6 +4,7 @@ import { Audio, type Sound } from '../audio/audio.ts';
 import { RIVALS, SPECIES, baitOf, rigOf, speciesOf, type BaitId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { Game, newSave, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
 import type { Catch } from '../engine/fishing.ts';
+import type { Me, Wear, WearKind } from '../engine/look.ts';
 import { rivalFaces } from '../ui/text.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
@@ -13,7 +14,7 @@ import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
-export type Screen = 'title' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
+export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
 export type Sheet = 'gear' | 'dex' | 'board' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
 export type Modal =
     | { kind: 'ticketEnd' }
@@ -85,7 +86,7 @@ export class Session {
 
     private readonly modals: Modal[] = [];
     private readonly photos = new Map<SpeciesId, string>();
-    private readonly faces = new Map<PersonId, string>();
+    private readonly faces = new Map<PersonId | 'me', string>();
     private readonly darkroom: (() => unknown)[] = [
         () => this.face('uncle'),
         ...SPECIES.map((x) => () => this.photo(x.id)),
@@ -109,6 +110,7 @@ export class Session {
         this.world.setGame(this.game);
         this.world.onSplash = () => this.audio.play('plop');
         this.syncTv();
+        this.syncMe();
         watch(() => settings.saver, (on) => this.world.setQuality(on ? 'low' : 'auto'), { immediate: true });
         watch(() => [settings.music, settings.sound], ([m, s]) => this.audio.setLevels(m!, s!), { immediate: true });
         watch([this.sheet, this.modal], ([sheet, modal], [oldSheet, oldModal]) => {
@@ -328,6 +330,7 @@ export class Session {
                 break;
             case 'matchEnd':
                 audio.play('whistle');
+                if (game.match!.won) this.syncMe();
                 this.push({ kind: 'matchEnd', match: game.match! });
                 this.persist();
                 break;
@@ -400,7 +403,7 @@ export class Session {
 
     boss(cue: BossCue): void {
         const lines = BOSS[cue];
-        this.speak('boss', lines[Math.floor(Math.random() * lines.length)]!);
+        this.speak('boss', lines[Math.floor(Math.random() * lines.length)]!.replace('{name}', this.game.save.me.name));
         this.bubbleLeft = Infinity;
     }
 
@@ -470,7 +473,7 @@ export class Session {
         const { audio } = this;
         audio.tension(0);
         audio.sizzle(0);
-        audio.ambience({ title: 0.6, counter: 0.35, seats: 0.7, fish: 1, grill: 0, chore: 0 }[screen]);
+        audio.ambience({ title: 0.6, look: 0.2, counter: 0.35, seats: 0.7, fish: 1, grill: 0, chore: 0 }[screen]);
         this.tune();
         this.settle();
         this.touch();
@@ -478,7 +481,37 @@ export class Session {
 
     enter(): void {
         this.audio.wake();
+        if (this.game.save.me.name) this.toCounter();
+        else this.toLook();
+    }
+
+    toLook(): void {
+        this.go('look');
+    }
+    /** 沒報過名的人還不能到櫃台 */
+    leaveLook(): void {
+        if (this.game.save.me.name) this.toCounter();
+        else this.toTitle();
+    }
+    finishLook(me: Me): void {
+        this.game.save.me = me;
+        this.syncMe();
         this.toCounter();
+    }
+    buyWear(kind: WearKind, item: Wear): void {
+        this.paid(this.game.buyWear(kind, item));
+    }
+    putOn(kind: WearKind, id: string): void {
+        Object.assign(this.game.save.me.look, { [kind]: id });
+        this.audio.play('equip');
+        this.syncMe();
+        this.persist();
+    }
+    private syncMe(): void {
+        const { me, champion } = this.game.save;
+        this.faces.delete('me');
+        this.world.setMe(me.name ? me.look : null);
+        void this.world.hangKing(champion && me.name ? this.face('me') : null);
     }
 
     toTitle(): void {
@@ -645,8 +678,9 @@ export class Session {
         this.g.value = this.game;
         this.world.setGame(this.game);
         this.syncTv();
+        this.syncMe();
         this.persist();
-        this.toCounter();
+        this.leaveLook();
     }
 
     photo(species: SpeciesId): string {
@@ -654,9 +688,9 @@ export class Session {
         if (!url) this.photos.set(species, (url = photograph(this.world.renderer, this.world.env, species, 360)));
         return url;
     }
-    face(id: PersonId): string {
+    face(id: PersonId | 'me'): string {
         let url = this.faces.get(id);
-        if (!url) this.faces.set(id, (url = portrait(this.world.renderer, id, 176)));
+        if (!url) this.faces.set(id, (url = portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176)));
         return url;
     }
 }

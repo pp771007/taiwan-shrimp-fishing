@@ -5,6 +5,7 @@ import {
     type BaitId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
 } from './balance.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
+import { PLAIN, wearKey, type Me, type Wear, type WearKind } from './look.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
@@ -53,6 +54,9 @@ export interface Save {
     stats: { casts: number; caught: number; doubles: number; bestStreak: number; spent: number; earned: number; biggestG: number };
     /** 看過哪些教學 */
     taught: string[];
+    me: Me;
+    /** 買過的衣服帽子 */
+    closet: string[];
 }
 
 const freshWindow = (): Save['window'] => ({ ms: 0, g: 0, count: 0, ribbons: 0 });
@@ -82,6 +86,8 @@ export function newSave(): Save {
         remote: 'lost',
         stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0 },
         taught: [],
+        me: { name: '', look: { ...PLAIN } },
+        closet: [],
     };
 }
 
@@ -117,6 +123,8 @@ export interface Match {
     rivals: { id: string; name: string; count: number; g: number; at: number[] }[];
     done: boolean;
     won: boolean;
+    /** 第一次當上蝦王 */
+    first: boolean;
 }
 
 /** 時間剩這麼多時廣播 */
@@ -280,6 +288,21 @@ export class Game {
         return true;
     }
 
+    /** 這件衣服帽子能不能穿：一開始就有的、買過的、贏來的 */
+    hasWear(kind: WearKind, item: Wear): boolean {
+        const { save } = this;
+        if (item.price) return save.closet.includes(wearKey(kind, item.id));
+        if (!item.prize) return true;
+        if (item.prize === 'champion') return save.champion;
+        if (item.prize === 'king') return save.dex.king !== undefined;
+        return RIVALS.findIndex((r) => r.id === item.prize) < save.rank;
+    }
+    buyWear(kind: WearKind, item: Wear): boolean {
+        if (!item.price || this.hasWear(kind, item) || !this.pay(item.price)) return false;
+        this.save.closet.push(wearKey(kind, item.id));
+        return true;
+    }
+
     /** 已經有的直接換上，沒有的付錢買 */
     private gear<T extends string>(owned: T[], id: T, item: { price: number; fromRank: number }): boolean {
         if (owned.includes(id)) return true;
@@ -423,7 +446,7 @@ export class Game {
         if (!this.pay(MATCH_FEE)) return false;
         this.save.seat = null;
         this.match = {
-            leftMs: MATCH_MS, count: 0, g: 0, done: false, won: false,
+            leftMs: MATCH_MS, count: 0, g: 0, done: false, won: false, first: false,
             rivals: MATCH_RIVALS.map((r) => {
                 const n = Math.max(4, Math.round(r.count + this.rng.range(-2.2, 2.2)));
                 return {
@@ -474,6 +497,7 @@ export class Game {
             if (m.won) {
                 this.save.coins += MATCH_PRIZE;
                 this.save.stats.earned += MATCH_PRIZE;
+                m.first = !this.save.champion;
                 this.save.champion = true;
             }
             this.fishing.reset();

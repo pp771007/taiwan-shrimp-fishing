@@ -86,10 +86,10 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     },
 };
 
-/** 老闆在櫃台講的 */
+/** 老闆在櫃台講的。{name} 是玩家的名字 */
 export const BOSS = {
-    first: ['第一次來喔？先開一小時就好。'],
-    welcome: ['來啦，今天水不錯。', '坐幾小時？', '竿子自己拿，餌在旁邊。'],
+    first: ['{name}喔？第一次來，先開一小時就好。'],
+    welcome: ['{name}來啦，今天水不錯。', '{name}，坐幾小時？', '竿子自己拿，餌在旁邊。'],
     ticket: ['位子自己挑，看誰一直中。', '還有時間，趕快坐。'],
     net: ['有喔？拿來秤。', '來，放秤上。'],
     bigNet: ['釣這麼多，你是來上班的喔。'],
@@ -98,7 +98,7 @@ export const BOSS = {
     chore: ['刷得比我還乾淨。半小時，去釣。'],
     remote: ['那支遙控器！我找三個月了！'],
     returned: ['終於可以不用看股票了。'],
-    champion: ['蝦王來了，大家讓一下。'],
+    champion: ['蝦王{name}來了，大家讓一下。'],
     match: ['蝦王賽喔？位子用抽的。'],
     sold: ['謝謝，錢數一下。'],
 } as const;

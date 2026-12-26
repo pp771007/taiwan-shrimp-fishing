@@ -4,6 +4,7 @@ import {
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
+import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 
 const KEY = 'taiwan-shrimp-fishing/save';
 const CODE_HEAD = 'SHRIMP1.';
@@ -14,6 +15,7 @@ const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v
 const known = <T extends string>(list: readonly { id: T }[], v: unknown): T | undefined => list.find((x) => x.id === v)?.id;
 const owned = <T extends string>(list: readonly { id: T; price: number }[], v: unknown): T[] =>
     list.filter((x) => x.price === 0 || (Array.isArray(v) && v.includes(x.id))).map((x) => x.id);
+const FOR_SALE = (Object.keys(CLOSET) as WearKind[]).flatMap((kind) => (CLOSET[kind] as readonly Wear[]).filter((x) => x.price).map((x) => wearKey(kind, x.id)));
 const counts = <T extends string>(list: readonly { id: T }[], v: unknown): Partial<Record<T, number>> => {
     const out: Partial<Record<T, number>> = {};
     for (const { id } of list) {
@@ -83,6 +85,8 @@ export function cleanSave(raw: unknown): Save | null {
             bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0),
         },
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
+        me: cleanMe(s.me),
+        closet: FOR_SALE.filter((k) => Array.isArray(s.closet) && s.closet.includes(k)),
     };
 }
 
@@ -112,7 +116,8 @@ export function writeSave(save: Save): 'ok' | 'blocked' | 'elsewhere' {
     }
 }
 
-export const toCode = (save: Save): string => CODE_HEAD + btoa(JSON.stringify(save));
+/** btoa 只吃得下英數，名字裡的中文先換成跳脫寫法，JSON 讀回來是一樣的 */
+export const toCode = (save: Save): string => CODE_HEAD + btoa(JSON.stringify(save).replace(/[^ -~]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`));
 
 export function fromCode(code: string): Save | null {
     const text = code.replace(/\s/g, '');

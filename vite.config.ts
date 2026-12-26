@@ -65,8 +65,12 @@ export default defineConfig({
             workbox: {
                 globPatterns: ['**/*'],
                 // 音樂用到哪首才抓哪首，抓過就留著，不佔第一次開店的時間
-                globIgnores: ['og.jpg', 'llms.txt', '**/{lobby,pool,match}-*.mp3'],
-                runtimeCaching: [{ urlPattern: /\/(lobby|pool|match)-[^/]+\.mp3$/, handler: 'CacheFirst', options: { cacheName: 'songs', expiration: { maxEntries: 3 } } }],
+                // 名字用的字型也是，打到哪個字才抓那一小包
+                globIgnores: ['og.jpg', 'llms.txt', '**/{lobby,pool,match}-*.mp3', 'fonts/name/*'],
+                runtimeCaching: [
+                    { urlPattern: /\/(lobby|pool|match)-[^/]+\.mp3$/, handler: 'CacheFirst', options: { cacheName: 'songs', expiration: { maxEntries: 3 } } },
+                    { urlPattern: /\/fonts\/name\/[^/]+\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'name-font', expiration: { maxEntries: 60 } } },
+                ],
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },
         }),

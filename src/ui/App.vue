@@ -10,6 +10,7 @@ import DrinksSheet from './DrinksSheet.vue';
 import FishScreen from './FishScreen.vue';
 import GearSheet from './GearSheet.vue';
 import GrillScreen from './GrillScreen.vue';
+import LookScreen from './LookScreen.vue';
 import MatchSheet from './MatchSheet.vue';
 import Modals from './Modals.vue';
 import NetSheet from './NetSheet.vue';
@@ -21,7 +22,7 @@ import TitleScreen from './TitleScreen.vue';
 
 const s = useSession();
 const { screen, sheet, modal } = s;
-const SCREENS: Record<typeof screen.value, Component> = { title: TitleScreen, counter: CounterScreen, seats: SeatsScreen, fish: FishScreen, grill: GrillScreen, chore: ChoreScreen };
+const SCREENS: Record<typeof screen.value, Component> = { title: TitleScreen, look: LookScreen, counter: CounterScreen, seats: SeatsScreen, fish: FishScreen, grill: GrillScreen, chore: ChoreScreen };
 const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board: BoardSheet, settings: SettingsSheet, net: NetSheet, drinks: DrinksSheet, time: TimeSheet, cook: CookSheet, match: MatchSheet };
 const paper = computed(() => (sheet.value ? SHEETS[sheet.value] : null));
 /** 每顆鈕都要有聲音；自己另外出聲的動作會蓋過去 */

@@ -128,7 +128,7 @@ function hookModel(rig: RigId): THREE.Group {
 export class Tackle {
     readonly root = new THREE.Group();
     readonly float = floatModel();
-    private readonly hand = new Hand();
+    readonly hand = new Hand();
     /** 竿子尾巴的橡皮塞 */
     private readonly plug = new Batch().add(ball(GRIP_R * 1.08, 20), '#1d1e22', { s: [1, 1, 0.42] }).build(false);
     /** 竿尾，蝦子與線從這裡掛下去 */

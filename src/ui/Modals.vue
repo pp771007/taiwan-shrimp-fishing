@@ -4,6 +4,7 @@ import { useSession } from '../app/session.ts';
 import { MATCH_PRIZE, RENEW_PRICE, drinkOf } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
+import WonWear from './WonWear.vue';
 import { jin, money, placeOf, rivalFaces } from './text.ts';
 
 const s = useSession();
@@ -21,7 +22,7 @@ const leave = () => {
 const table = computed(() => {
     if (m.value?.kind !== 'matchEnd') return [];
     const { match } = m.value;
-    return [...match.rivals, { id: 'me', name: '你', count: match.count, g: match.g }].sort((a, b) => b.count - a.count || b.g - a.g);
+    return [...match.rivals, { id: 'me', name: g.value.save.me.name, count: match.count, g: match.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
 const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
 /** 贏了給獎狀，算帳給單子，其他老闆寫一張海報 */
@@ -49,21 +50,23 @@ const look = computed(() => {
                 <h2 class="title">第 {{ placeOf(m.rank) }} 名</h2>
                 <div class="faces"><img v-for="f in rivalFaces(m.rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
                 <p class="quote">{{ m.rival.line }}</p>
-                <p class="cite">贏過{{ m.rival.name }}了</p>
+                <p class="cite"><span class="who">{{ g.save.me.name }}</span> 贏過{{ m.rival.name }}了</p>
                 <div class="loot">
                     <Price v-if="m.rival.reward.coins" :n="m.rival.reward.coins" />
                     <span v-for="d in m.rival.reward.drinks" :key="d"><Icon :name="`drink:${d}`" />{{ drinkOf(d).name }}</span>
                 </div>
+                <WonWear :from="m.rival.id" />
                 <button class="btn red big wide" @click="s.closeModal()">收下</button>
             </template>
 
             <template v-else-if="m.kind === 'matchEnd'">
-                <h2 class="title">{{ m.match.won ? '你是蝦王！' : '比賽結束' }}</h2>
-                <div v-if="m.match.won" class="cup"><Icon name="trophy" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
+                <h2 class="title">{{ m.match.won ? '蝦王' : '比賽結束' }}</h2>
+                <div v-if="m.match.won" class="cup"><img :src="s.face('me')" alt="" /><Icon name="trophy" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
                 <ol class="table">
-                    <li v-for="(r, i) in table" :key="r.id" :class="{ me: r.id === 'me' }"><b class="pen">{{ i + 1 }}</b><span class="grow">{{ r.name }}</span><span class="pen">{{ r.count }} 隻</span><span class="pen w">{{ jin(r.g) }}</span></li>
+                    <li v-for="(r, i) in table" :key="r.id" :class="{ me: r.id === 'me' }"><b class="pen">{{ i + 1 }}</b><span class="grow" :class="{ who: r.id === 'me' }">{{ r.name }}</span><span class="pen">{{ r.count }} 隻</span><span class="pen w">{{ jin(r.g) }}</span></li>
                 </ol>
                 <p v-if="m.match.won" class="loot"><Price :n="MATCH_PRIZE" /></p>
+                <WonWear v-if="m.match.first" from="champion" />
                 <button class="btn red big wide" @click="s.closeModal(), s.toCounter()">{{ m.match.won ? '領獎' : '回櫃台' }}</button>
             </template>
 
@@ -76,7 +79,8 @@ const look = computed(() => {
                 <h2 class="title">蝦王</h2>
                 <div class="king"><img :src="s.photo('king')" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
                 <p class="sum"><span class="pen">{{ m.g }}</span> 克</p>
-                <p class="cite">整間店的人都站起來了。</p>
+                <WonWear v-if="g.save.dex.king?.count === 1" from="king" />
+                <p v-else class="cite">整間店的人都站起來了。</p>
                 <button class="btn red big wide" @click="s.closeModal()">繼續釣</button>
             </template>
 
@@ -109,8 +113,9 @@ const look = computed(() => {
 .loot .price { font-size: 27px; rotate: none; }
 .loot .price::before { display: none; }
 .cup { position: relative; }
-.cup .icon { display: block; width: 92px; height: 92px; }
-.cup .seal { right: -62px; bottom: 4px; }
+.cup img { display: block; width: 122px; height: 122px; border: 5px solid #fff; background: #a9cfe8; box-shadow: 0 2px 6px rgb(60 30 0 / 0.45); object-fit: cover; }
+.cup .icon { position: absolute; left: -46px; bottom: -8px; width: 78px; height: 78px; }
+.cup .seal { right: -52px; bottom: 4px; }
 .table { width: 100%; margin: 0; padding: 0; list-style: none; }
 .table li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 6px 8px; border-bottom: 1px solid #d98f86; font-size: 19px; text-align: left; }
 .table b { width: 22px; font-weight: 400; }
@@ -127,7 +132,8 @@ const look = computed(() => {
     .board { gap: 7px; }
     .board .title { font-size: 30px; }
     .faces img { width: 70px; height: 78px; }
-    .cup .icon { width: 58px; height: 58px; }
+    .cup img { width: 72px; height: 72px; }
+    .cup .icon { width: 52px; height: 52px; }
     .king img { max-height: 120px; }
     .up { padding: 6px 18px; font-size: 32px; }
     .quote { display: none; }

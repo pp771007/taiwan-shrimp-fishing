@@ -12,7 +12,7 @@ const { g } = s;
 const rows = computed(() => {
     const { rank } = g.value.save;
     const list = RIVALS.map((r, i) => ({ ...r, beaten: i < rank, next: i === rank, me: false }));
-    const me = { id: 'me', name: '你', title: g.value.save.champion ? '蝦王' : '', hourG: g.value.save.best.g, line: '', reward: {}, beaten: false, next: false, me: true };
+    const me = { id: 'me', name: g.value.save.me.name, title: '', hourG: g.value.save.best.g, line: '', reward: {}, beaten: false, next: false, me: true };
     return [...list.slice(0, rank), me, ...list.slice(rank)].reverse();
 });
 </script>
@@ -23,8 +23,8 @@ const rows = computed(() => {
         <ol>
             <li v-for="(r, i) in rows" :key="r.id" class="line" :class="{ me: r.me, beaten: r.beaten, next: r.next }">
                 <b class="no">{{ i + 1 }}</b>
-                <span class="faces"><template v-if="!r.me"><img v-for="f in rivalFaces(r.id)" :key="f" :src="s.face(f)" alt="" /></template><Icon v-else name="crown" /></span>
-                <div class="grow"><h3>{{ r.name }}</h3><p class="dim">{{ r.title }}</p></div>
+                <span class="faces"><img v-if="r.me" :src="s.face('me')" alt="" /><template v-else><img v-for="f in rivalFaces(r.id)" :key="f" :src="s.face(f)" alt="" /></template></span>
+                <div class="grow"><h3 :class="{ who: r.me }">{{ r.name }}<Icon v-if="r.me && g.save.champion" name="crown" /></h3><p class="dim">{{ r.title }}</p></div>
                 <span class="end"><span class="n">{{ r.hourG }}</span><small> 克</small></span>
             </li>
         </ol>
@@ -47,7 +47,7 @@ ol { margin: 0; padding: 0; border-top: 1.5px solid #d8443a; font-family: 'Shrim
 .faces img { width: 38px; height: 44px; border: 2px solid #fff; background: #a9cfe8; box-shadow: 0 1px 2px rgb(80 30 0 / 0.5); object-fit: cover; object-position: 50% 20%; }
 .faces img:not(:only-child) { width: 29px; height: 36px; }
 .faces img + img { margin-left: -8px; translate: 0 5px; }
-.faces .icon { width: 42px; height: 42px; }
+h3 .icon { width: 26px; height: 26px; margin: -4px 0 -4px 5px; }
 h3 { font-size: 22px; line-height: 1.2; }
 .line p { font-family: 'Shrimp UI', sans-serif; font-size: 16px; line-height: 1.25; }
 .end { font-size: 24px; white-space: nowrap; }

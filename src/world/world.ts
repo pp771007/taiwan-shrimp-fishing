@@ -3,17 +3,20 @@ import * as THREE from 'three';
 import { BALANCE_SETTLE_MS, rigOf, rodOf } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import type { Game, GameEvent } from '../engine/game.ts';
+import { SKINS, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
+import { Booth } from './booth.ts';
 import { Drops, Foam, Neighbours, Smoke, Stocking, Swarm } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { Dog, Person } from './people.ts';
 import { Shrimp } from './shrimp.ts';
+import { KING_PHOTO, kingPhoto } from './signs.ts';
 import { Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
-export type View = 'title' | 'counter' | 'seats' | 'fish' | 'grill';
+export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
 const TITLE_EYE = { x: 0.35, z: 4.75 };
 const UNDER_ROOF_Y = 2.3;
 /** 選位子那張紙大約多高 */
@@ -89,6 +92,13 @@ export class World {
     private readonly boss = new Person('boss', true);
     private readonly bucket: THREE.Group;
     private readonly dog = new Dog();
+    /** 挑造型的地方 */
+    readonly booth: Booth;
+    /** 蝦王的照片，掛在價目表跟招牌中間 */
+    private readonly kingFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.62, (0.62 * KING_PHOTO.h) / KING_PHOTO.w), new THREE.MeshStandardMaterial({ roughness: 0.45 }));
+    private kingFace: string | null = null;
+    /** 玩家自己：選位子時坐給你看，標題時坐在店裡 */
+    private me: Person | null = null;
     private people: { person: Person; seat: Seat }[] = [];
     private readonly marker: THREE.Group;
     private readonly settleRing: THREE.Mesh;
@@ -154,6 +164,7 @@ export class World {
             // 模型和貼圖 three 會自己重傳；反射是現場畫出來的，要重畫一次
             this.env = reflections(this.renderer);
             scene.environment = this.env;
+            this.booth.scene.environment = this.env;
             this.renderer.shadowMap.needsUpdate = true;
             this.lost = false;
         });
@@ -172,7 +183,11 @@ export class World {
         this.warm.position.set(GRILL.x, GRILL.top + 0.75, GRILL.z + 0.2);
         scene.add(this.hemi, this.sun, this.signLight, this.warm);
 
+        this.booth = new Booth(this.env);
         this.hall = buildHall();
+        this.kingFrame.position.set(-2.62, 1.76, -ROOM.z + 0.09);
+        this.kingFrame.visible = false;
+        this.hall.group.add(this.kingFrame);
         this.bucket = makeBucket();
         this.boss.root.add(this.bucket);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
@@ -202,11 +217,54 @@ export class World {
         this.syncPeople();
     }
 
+    /** 換造型。沒報過名的還沒有人 */
+    setMe(look: Look | null): void {
+        this.me?.dispose();
+        this.me = look && new Person(look);
+        if (!look || !this.me) return;
+        this.tackle.hand.tint(SKINS[look.skin]!);
+        this.scene.add(this.me.root);
+        this.seatMe(this.view === 'title' ? this.farSeat : null);
+    }
+
+    /** 把蝦王的照片掛上牆；`null` 是還沒當上 */
+    async hangKing(url: string | null): Promise<void> {
+        this.kingFace = url;
+        let map: THREE.Texture | null = null;
+        if (url) {
+            const img = new Image();
+            img.src = url;
+            await img.decode();
+            // 等圖的時候又換了一張
+            if (this.kingFace !== url) return;
+            map = kingPhoto(img);
+        }
+        this.kingFrame.material.map?.dispose();
+        this.kingFrame.material.map = map;
+        this.kingFrame.material.needsUpdate = true;
+        this.kingFrame.visible = map !== null;
+    }
+
+    /** 選位子時坐上去看看；`null` 是站起來 */
+    seatMe(id: number | null): void {
+        if (!this.me) return;
+        this.me.root.visible = id !== null;
+        if (id !== null) this.place(this.me, SEATS[id]!);
+        this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    /** 標題畫面上看得到臉的空位：對面那排、離中間最近的 */
+    private get farSeat(): number | null {
+        const free = SEATS.filter((s) => s.z < 0 && Math.abs(s.x) < 2.6 && Math.abs(Math.sin(s.yaw)) < 0.5 && !this.taken(s.id));
+        return free.length ? free.reduce((a, b) => (Math.abs(b.x) < Math.abs(a.x) ? b : a)).id : null;
+    }
+
     setView(view: View): void {
         if (view === this.view) return;
         this.view = view;
         this.orbit = 0;
         if (view === 'fish') this.takeSeat();
+        this.seatMe(view === 'title' ? this.farSeat : null);
         this.clearView();
         this.renderer.shadowMap.needsUpdate = true;
     }
@@ -245,6 +303,10 @@ export class World {
     /** 拇指在畫面上滑多少，下竿點就在水面上移多少 */
     drag(dx: number, dy: number): void {
         const seat = this.game.seat;
+        if (this.view === 'look') {
+            this.booth.drag(dx);
+            return;
+        }
         if (this.view === 'seats') {
             this.orbit = Math.max(-0.7, Math.min(0.7, this.orbit - dx * 0.004));
             return;
@@ -421,6 +483,10 @@ export class World {
         this.time += dt;
         const t = this.time;
         const { game } = this;
+        if (this.view === 'look') {
+            this.booth.render(this.renderer, dt, t, this.width, this.height);
+            return;
+        }
         this.lighting(dt);
         this.water.tick(dt);
         this.foam.tick(dt);
@@ -430,6 +496,7 @@ export class World {
         this.stocking.tick(dt, this.water, this.drops, this.onSplash);
         this.neighbours.tick(dt, t, game.npcs, this.away);
         for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
+        if (this.me?.root.visible) this.me.tick(dt, t, false);
         this.boss.tick(dt, t, false);
         this.moveBoss();
         this.dog.tick(t);

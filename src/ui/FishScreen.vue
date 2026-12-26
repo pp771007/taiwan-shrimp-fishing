@@ -20,7 +20,7 @@ const uses = computed(() => g.value.save.baits[g.value.save.bait]);
 const ranking = computed(() => {
     const m = g.value.match;
     if (!m) return [];
-    return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: '你', count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
+    return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: g.value.save.me.name, count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
 /** 看戰利品、拉扯的時候，旁邊的鈕先收起來 */
 const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'fight');
@@ -37,7 +37,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
                 </div>
             </div>
             <ol v-if="g.match" class="score">
-                <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span>{{ r.name }}</span><b>{{ r.count }}</b></li>
+                <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span :class="{ who: r.id === 'me' }">{{ r.name }}</span><b>{{ r.count }}</b></li>
             </ol>
             <div v-else-if="rival" class="goal" role="img" :aria-label="`這小時 ${g.save.window.g} 克，贏過${rival.name}要 ${rival.hourG} 克`">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>

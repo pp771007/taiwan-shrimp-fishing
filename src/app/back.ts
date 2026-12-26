@@ -19,6 +19,7 @@ export function attachBack(session: Session): void {
             else if (screen.value === 'fish') sheet.value = 'time';
             else if (screen.value === 'seats') session.toCounter();
             else if (screen.value === 'counter') session.toTitle();
+            else if (screen.value === 'look') session.leaveLook();
         }
         guard();
     });

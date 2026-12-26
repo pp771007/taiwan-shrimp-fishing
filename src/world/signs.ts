@@ -101,6 +101,30 @@ export function priceBoard(): THREE.CanvasTexture {
     });
 }
 
+/** 歷任蝦王掛在牆上的那張：金框、紅牌子 */
+export const KING_PHOTO = { w: 384, h: 480 } as const;
+export function kingPhoto(face: CanvasImageSource): THREE.CanvasTexture {
+    const { w, h } = KING_PHOTO;
+    return canvasTexture(w, h, (g) => {
+        const gold = g.createLinearGradient(0, 0, w, h);
+        for (const [at, color] of [[0, '#fbe08a'], [0.35, '#c98f22'], [0.6, '#f7d873'], [1, '#a86f12']] as const) gold.addColorStop(at, color);
+        g.fillStyle = gold;
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#6d4309';
+        g.fillRect(26, 26, w - 52, h - 52);
+        g.fillStyle = '#a9cfe8';
+        g.fillRect(34, 34, w - 68, w - 68);
+        g.drawImage(face, 34, 34, w - 68, w - 68);
+        g.fillStyle = '#b3160f';
+        g.fillRect(34, w - 34, w - 68, h - w);
+        g.fillStyle = '#ffe28a';
+        g.font = `900 74px ${FONT.sign}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('蝦王', w / 2, h - 34 - (h - w) / 2 + 4);
+    });
+}
+
 export function poster(kind: 'grill' | 'rule' | 'contest'): THREE.CanvasTexture {
     return canvasTexture(512, 720, (g) => {
         g.textAlign = 'center';

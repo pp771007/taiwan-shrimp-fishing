@@ -4,6 +4,8 @@ import { attachBack } from './app/back.ts';
 import { attachGestures } from './app/gestures.ts';
 import { watchForUpdate } from './pwa.ts';
 import App from './ui/App.vue';
+// 要在 skin.css 前面：同名的字型後宣告的先查，常用字那包沒有的才輪到這些
+import './ui/name-font.css';
 import './ui/skin.css';
 import './ui/looks.css';
 import { loadFonts } from './world/signs.ts';
