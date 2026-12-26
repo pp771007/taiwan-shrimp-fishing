@@ -1,19 +1,33 @@
 /** 玩家自己的長相與名字。只影響看起來怎樣，不影響釣蝦 */
 
-export const SKINS = ['#fadcc4', '#f1c39c', '#eab58c', '#d99e72', '#b77b50', '#8b5738'] as const;
-export const HAIR_COLORS = ['#1f1613', '#4a2a1c', '#8a5229', '#d2a04a', '#a5a49e', '#e0648a'] as const;
-export const SHIRTS = ['#f6f5ee', '#2a2b32', '#d8362c', '#ffb92e', '#1f8f6a', '#2f6fd0', '#ff93b4', '#8a62c4'] as const;
+export const SKINS = ['#fadcc4', '#f1c39c', '#eab58c', '#d99e72', '#b77b50', '#8b5738', '#5f3a29'] as const;
+export const HAIR_COLORS = ['#1f1613', '#4a2a1c', '#8a5229', '#d2a04a', '#a5a49e', '#e0648a', '#a83a22', '#efd9a6', '#f1efe8', '#e8862c', '#7c4fae', '#3767b8', '#3f8f74', '#2b3350'] as const;
+export const EYE_COLORS = ['#4a2817', '#8a5426', '#b88a34', '#4f8a4a', '#3a78b8', '#7a5aa8', '#5d6468'] as const;
+export const SHIRTS = ['#f6f5ee', '#2a2b32', '#d8362c', '#ffb92e', '#1f8f6a', '#2f6fd0', '#ff93b4', '#8a62c4', '#a9dcea', '#c9d75f', '#ef7a35', '#7d5a3c', '#5c6672', '#1c3a70'] as const;
+/** 淺色的衣服，滾邊和花要配深的 */
+export const PALE_SHIRTS: readonly number[] = [0, 3, 6, 8, 9];
 
+export const SHAPES = [{ id: 'round', name: '圓臉' }, { id: 'oval', name: '鵝蛋臉' }, { id: 'heart', name: '瓜子臉' }, { id: 'square', name: '國字臉' }, { id: 'chubby', name: '肉肉臉' }] as const;
+export const MARKS = [
+    { id: 'none', name: '乾淨' }, { id: 'rosy', name: '蘋果肌' }, { id: 'shy', name: '害羞' }, { id: 'freckle', name: '雀斑' }, { id: 'mole', name: '痣' }, { id: 'plaster', name: 'OK 繃' }, { id: 'wrinkle', name: '皺紋' },
+] as const;
 export const HAIRS = [
-    { id: 'short', name: '短髮' }, { id: 'side', name: '旁分' }, { id: 'bowl', name: '西瓜皮' }, { id: 'spiky', name: '刺蝟頭' }, { id: 'perm', name: '電棒燙' },
-    { id: 'bun', name: '丸子頭' }, { id: 'pony', name: '馬尾' }, { id: 'twin', name: '雙馬尾' }, { id: 'long', name: '長髮' }, { id: 'none', name: '光頭' },
+    { id: 'short', name: '短髮' }, { id: 'side', name: '旁分' }, { id: 'part', name: '中分' }, { id: 'quiff', name: '飛機頭' }, { id: 'buzz', name: '平頭' }, { id: 'bowl', name: '西瓜皮' },
+    { id: 'spiky', name: '刺蝟頭' }, { id: 'perm', name: '電棒燙' }, { id: 'wolf', name: '狼尾' }, { id: 'bob', name: '鮑伯頭' }, { id: 'long', name: '長髮' },
+    { id: 'pony', name: '馬尾' }, { id: 'twin', name: '雙馬尾' }, { id: 'braid', name: '麻花辮' }, { id: 'bun', name: '丸子頭' }, { id: 'none', name: '光頭' },
 ] as const;
 export const EYES = [
-    { id: 'dot', name: '豆豆眼' }, { id: 'big', name: '大眼' }, { id: 'lash', name: '睫毛' }, { id: 'smile', name: '瞇瞇眼' }, { id: 'sleepy', name: '想睡' }, { id: 'fierce', name: '三白眼' },
+    { id: 'dot', name: '豆豆眼' }, { id: 'big', name: '大眼' }, { id: 'lash', name: '睫毛' }, { id: 'almond', name: '丹鳳眼' }, { id: 'droop', name: '垂眼' },
+    { id: 'star', name: '星星眼' }, { id: 'slim', name: '單眼皮' }, { id: 'smile', name: '瞇瞇眼' }, { id: 'sleepy', name: '想睡' }, { id: 'fierce', name: '三白眼' },
 ] as const;
-export const BROWS = [{ id: 'soft', name: '細眉' }, { id: 'thick', name: '濃眉' }, { id: 'worry', name: '八字眉' }, { id: 'angry', name: '倒眉' }, { id: 'none', name: '沒眉毛' }] as const;
+export const BROWS = [
+    { id: 'soft', name: '細眉' }, { id: 'thick', name: '濃眉' }, { id: 'arch', name: '柳葉眉' }, { id: 'flat', name: '一字眉' }, { id: 'short', name: '豆豆眉' },
+    { id: 'worry', name: '八字眉' }, { id: 'angry', name: '倒眉' }, { id: 'none', name: '沒眉毛' },
+] as const;
+export const NOSES = [{ id: 'button', name: '圓鼻' }, { id: 'tiny', name: '小鼻' }, { id: 'high', name: '高鼻' }, { id: 'wide', name: '蒜頭鼻' }, { id: 'long', name: '長鼻' }] as const;
 export const MOUTHS = [
-    { id: 'smile', name: '微笑' }, { id: 'grin', name: '露齒笑' }, { id: 'cat', name: '貓嘴' }, { id: 'smirk', name: '歪嘴' }, { id: 'open', name: '張嘴' }, { id: 'flat', name: '抿嘴' },
+    { id: 'smile', name: '微笑' }, { id: 'grin', name: '露齒笑' }, { id: 'cat', name: '貓嘴' }, { id: 'smirk', name: '歪嘴' }, { id: 'fang', name: '虎牙' },
+    { id: 'tongue', name: '吐舌' }, { id: 'open', name: '張嘴' }, { id: 'flat', name: '抿嘴' }, { id: 'pout', name: '嘟嘴' }, { id: 'lips', name: '口紅' },
 ] as const;
 export const BEARDS = [{ id: 'none', name: '沒鬍子' }, { id: 'mustache', name: '八字鬍' }, { id: 'goatee', name: '山羊鬍' }, { id: 'full', name: '落腮鬍' }] as const;
 /** 沒寫價錢也沒寫 `prize` 的一開始就有。`prize`：贏過榜上的誰、拿到冠軍、釣到蝦王 */
@@ -49,6 +63,9 @@ export function prizeOf(from: string): { kind: WearKind; item: Wear } | null {
 export const wearKey = (kind: WearKind, id: string) => `${kind}:${id}`;
 
 type IdOf<T extends readonly { id: string }[]> = T[number]['id'];
+export type ShapeId = IdOf<typeof SHAPES>;
+export type MarkId = IdOf<typeof MARKS>;
+export type NoseId = IdOf<typeof NOSES>;
 export type HairId = IdOf<typeof HAIRS>;
 export type EyeId = IdOf<typeof EYES>;
 export type BrowId = IdOf<typeof BROWS>;
@@ -63,11 +80,21 @@ export interface Look {
     skin: number;
     hairColor: number;
     topColor: number;
-    /** 臉寬、臉長、眼睛大小、眼距：0–1，0.5 是正中間 */
+    eyeColor: number;
+    /** 拉桿：0–1，0.5 是正中間 */
     faceW: number;
     faceH: number;
     eyeSize: number;
     eyeGap: number;
+    eyeY: number;
+    eyeTilt: number;
+    browY: number;
+    noseSize: number;
+    mouthSize: number;
+    mouthY: number;
+    shape: ShapeId;
+    mark: MarkId;
+    nose: NoseId;
     eyes: EyeId;
     brow: BrowId;
     mouth: MouthId;
@@ -88,21 +115,24 @@ export const NAME_MAX = 6;
 export const NICKNAMES = ['阿蝦', '大尾', '小螯', '阿竿', '浮標'] as const;
 
 export const PLAIN: Look = {
-    skin: 2, hairColor: 0, topColor: 5, faceW: 0.5, faceH: 0.5, eyeSize: 0.5, eyeGap: 0.5,
-    eyes: 'dot', brow: 'soft', mouth: 'smile', beard: 'none', hair: 'short', glasses: 'none', hat: 'none', top: 'tee',
+    skin: 2, hairColor: 0, topColor: 5, eyeColor: 0,
+    faceW: 0.5, faceH: 0.5, eyeSize: 0.5, eyeGap: 0.5, eyeY: 0.5, eyeTilt: 0.5, browY: 0.5, noseSize: 0.5, mouthSize: 0.5, mouthY: 0.5,
+    shape: 'round', mark: 'none', nose: 'button', eyes: 'dot', brow: 'soft', mouth: 'smile', beard: 'none', hair: 'short', glasses: 'none', hat: 'none', top: 'tee',
 };
 
 /** `mine`：衣櫃裡有沒有這一件 */
 export function randomLook(mine: (kind: WearKind, item: Wear) => boolean, rnd: () => number = Math.random): Look {
     const int = (n: number) => Math.floor(rnd() * n);
     const pick = <T extends { id: string }>(list: readonly T[]): T['id'] => list[int(list.length)]!.id;
-    const mid = () => 0.15 + rnd() * 0.7;
+    /** 兩次平均：多半在中間附近，偶爾才有特別的 */
+    const mid = () => 0.15 + (rnd() + rnd()) * 0.35;
     /** 配件大多數人沒有，隨機出來才不會每個都像變裝 */
     const seldom = <T extends { id: string }>(list: readonly T[], chance: number): T['id'] => (rnd() < chance ? pick(list.slice(1)) : list[0]!.id);
     return {
-        skin: int(SKINS.length), hairColor: rnd() < 0.55 ? 0 : int(HAIR_COLORS.length), topColor: int(SHIRTS.length),
-        faceW: mid(), faceH: mid(), eyeSize: mid(), eyeGap: mid(),
-        eyes: pick(EYES), brow: pick(BROWS.slice(0, 4)), mouth: pick(MOUTHS), hair: pick(HAIRS), top: pick(TOPS.filter((x) => mine('top', x))),
+        skin: int(SKINS.length), hairColor: rnd() < 0.55 ? 0 : int(HAIR_COLORS.length), topColor: int(SHIRTS.length), eyeColor: rnd() < 0.6 ? 0 : int(EYE_COLORS.length),
+        faceW: mid(), faceH: mid(), eyeSize: mid(), eyeGap: mid(), eyeY: mid(), eyeTilt: mid(), browY: mid(), noseSize: mid(), mouthSize: mid(), mouthY: mid(),
+        shape: pick(SHAPES), mark: seldom(MARKS.slice(0, -1), 0.4), nose: pick(NOSES),
+        eyes: pick(EYES), brow: pick(BROWS.slice(0, -1)), mouth: pick(MOUTHS), hair: pick(HAIRS), top: pick(TOPS.filter((x) => mine('top', x))),
         beard: seldom(BEARDS, 0.18), glasses: seldom(GLASSES.filter((x) => mine('glasses', x)), 0.3), hat: seldom(HATS.filter((x) => mine('hat', x)), 0.35),
     };
 }
@@ -120,8 +150,10 @@ export function cleanMe(raw: unknown): Me {
     return {
         name: cleanName(me.name),
         look: {
-            skin: at(l.skin, SKINS, PLAIN.skin), hairColor: at(l.hairColor, HAIR_COLORS, PLAIN.hairColor), topColor: at(l.topColor, SHIRTS, PLAIN.topColor),
-            faceW: part(l.faceW, 0.5), faceH: part(l.faceH, 0.5), eyeSize: part(l.eyeSize, 0.5), eyeGap: part(l.eyeGap, 0.5),
+            skin: at(l.skin, SKINS, PLAIN.skin), hairColor: at(l.hairColor, HAIR_COLORS, PLAIN.hairColor), topColor: at(l.topColor, SHIRTS, PLAIN.topColor), eyeColor: at(l.eyeColor, EYE_COLORS, PLAIN.eyeColor),
+            faceW: part(l.faceW, 0.5), faceH: part(l.faceH, 0.5), eyeSize: part(l.eyeSize, 0.5), eyeGap: part(l.eyeGap, 0.5), eyeY: part(l.eyeY, 0.5), eyeTilt: part(l.eyeTilt, 0.5),
+            browY: part(l.browY, 0.5), noseSize: part(l.noseSize, 0.5), mouthSize: part(l.mouthSize, 0.5), mouthY: part(l.mouthY, 0.5),
+            shape: one(l.shape, SHAPES, PLAIN.shape), mark: one(l.mark, MARKS, PLAIN.mark), nose: one(l.nose, NOSES, PLAIN.nose),
             eyes: one(l.eyes, EYES, PLAIN.eyes), brow: one(l.brow, BROWS, PLAIN.brow), mouth: one(l.mouth, MOUTHS, PLAIN.mouth), beard: one(l.beard, BEARDS, PLAIN.beard),
             hair: one(l.hair, HAIRS, PLAIN.hair), glasses: one(l.glasses, GLASSES, PLAIN.glasses), hat: one(l.hat, HATS, PLAIN.hat), top: one(l.top, TOPS, PLAIN.top),
         },

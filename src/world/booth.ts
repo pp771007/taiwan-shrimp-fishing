@@ -2,13 +2,19 @@
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
 import { chase, paint } from './kit.ts';
-import { Person } from './people.ts';
+import { Person, sameBody } from './people.ts';
 
 /** 站著的人頭頂多高 */
 const HEAD_TOP = 0.83;
 const CURTAIN = { w: 5, h: 3.4, folds: 46, depth: 0.028 };
-/** 看臉、看衣服時鏡頭離多遠、看多低（從頭頂往下算） */
-const SHOTS = { face: { dist: 1.72, down: 0.27, fov: 25 }, body: { dist: 1.9, down: 0.4, fov: 34 } } as const;
+/** 挑哪裡就湊近看哪裡：鏡頭離多遠、看多低（從頭頂往下算）、多窄、人側過去多少 */
+const SHOTS = {
+    face: { dist: 1.72, down: 0.27, fov: 23, turn: 0 },
+    eyes: { dist: 1.6, down: 0.25, fov: 17, turn: 0 },
+    lips: { dist: 1.6, down: 0.285, fov: 18, turn: 0 },
+    hair: { dist: 1.75, down: 0.29, fov: 28, turn: -0.42 },
+    body: { dist: 1.9, down: 0.4, fov: 34, turn: 0 },
+} as const;
 export type Shot = keyof typeof SHOTS;
 
 function curtain(): THREE.Mesh {
@@ -31,10 +37,11 @@ export class Booth {
     /** 沒被面板蓋到的那一塊；人要站在它正中間 */
     readonly stage = { x: 0, y: 0, w: 1, h: 1 };
     private person: Person | null = null;
+    private worn: Look | null = null;
     private turn = 0;
     private spin = 0;
     private rest = 0;
-    private readonly now = { dist: 1.72, down: 0.27, fov: 25 };
+    private readonly now = { dist: 1.72, down: 0.27, fov: 23 };
     /** 換了東西，身體彈一下 */
     private bounce = 0;
 
@@ -49,12 +56,20 @@ export class Booth {
         this.scene.add(new THREE.HemisphereLight('#ffffff', '#dccbb0', 2.1), key, rim, curtain());
     }
 
-    wear(look: Look): void {
+    /** `smooth`：拉桿正在拉，不要每一下都彈 */
+    wear(look: Look, smooth = false): void {
         const fresh = !this.person;
+        const same = this.person && this.worn && sameBody(this.worn, look);
+        this.worn = look;
+        if (!smooth && !fresh) this.bounce = 1;
+        if (same) {
+            this.person!.remake(look);
+            return;
+        }
         this.person?.dispose();
         this.person = new Person(look, true);
+        this.person.gaze = 0.2;
         this.scene.add(this.person.root);
-        if (!fresh) this.bounce = 1;
     }
 
     drag(dx: number): void {
@@ -76,14 +91,14 @@ export class Booth {
         this.spin *= Math.exp(-dt * 4);
         this.turn += this.spin * dt;
         this.rest += dt;
-        if (this.rest > 1.6) this.turn = chase(this.turn, Math.round(this.turn / (Math.PI * 2)) * Math.PI * 2, 3, dt);
+        const want = SHOTS[this.shot];
+        if (this.rest > 1.6) this.turn = chase(this.turn, Math.round(this.turn / (Math.PI * 2)) * Math.PI * 2 + want.turn, 3, dt);
         this.bounce = Math.max(0, this.bounce - dt * 3.4);
         person.tick(dt, t, false);
         const squash = Math.sin(this.bounce * Math.PI * 2) * this.bounce * 0.035;
         person.root.scale.set(1 - squash, 1 + squash, 1 - squash);
         person.root.rotation.y = this.turn + Math.sin(t * 0.6) * 0.07;
 
-        const want = SHOTS[this.shot];
         now.dist = chase(now.dist, want.dist, 7, dt);
         now.down = chase(now.down, want.down, 7, dt);
         now.fov = chase(now.fov, want.fov, 7, dt);

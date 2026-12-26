@@ -1,71 +1,16 @@
 /** 玩家自己的造型 → 一套衣服。店裡其他人的在 people.ts */
 import * as THREE from 'three';
-import { HAIR_COLORS, SHIRTS, SKINS, type HairId, type HatId, type Look } from '../engine/look.ts';
-import { Batch, ball, box, cyl, lathe, pill, ring, tube } from './kit.ts';
-import { R, apron, cap, curls, flowers, glasses, hair, headcloth, helmet, jersey, schoolHat, temples, wrap, type Bodies, type Outfit } from './outfit.ts';
+import { HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, type BeardId, type HatId, type Look } from '../engine/look.ts';
+import { PRESS, hair, lock, type Press } from './hair.ts';
+import { Batch, ball, box, cyl, lathe, lerp, pill, ring, smooth01, tube } from './kit.ts';
+import { apron, cap, flowers, glasses, headcloth, helmet, jersey, schoolHat, wrap, type Bodies, type Outfit } from './outfit.ts';
+import { R, type Skull } from './skull.ts';
 
-/** 帽子蓋住頭頂的時候，頭髮只留貼著頭的這一層 */
-const FLAT = [0, 0.022, -0.035, 1.04, 0.94, 0.99] as const;
-const FRINGE = [0, 0.112, 0.06, 0.92, 0.34, 0.58] as const;
-const SOFT = [[0, 0.028, -0.032, 1.08, 1.02, 1.03], [0.075, 0.074, 0.075, 0.56, 0.5, 0.6], [-0.062, 0.084, 0.085, 0.62, 0.42, 0.52]] as const;
-
-const HAIR: Record<HairId, (b: Batch, c: string, hatted: boolean) => void> = {
-    none() {},
-    short: (b, c, hatted) => hair(b, c, hatted ? [FLAT] : [FLAT, FRINGE]),
-    side: (b, c, hatted) => hair(b, c, hatted ? [FLAT] : [[0.05, 0.05, -0.035, 0.98, 0.94, 0.98], [-0.035, 0.112, 0.06, 0.92, 0.34, 0.58]]),
-    bowl(b, c, hatted) {
-        hair(b, c, [FLAT]);
-        // 後腦勺剪齊，前面一刀平
-        b.add(new THREE.SphereGeometry(R * 1.1, 24, 12, Math.PI * 0.98, Math.PI * 1.04, 0, Math.PI * 0.6), c, { y: 0.004, z: -0.004 });
-        if (hatted) {
-            b.add(cyl(R * 1.03, R * 1.05, 0.035, 26, true), c, { y: 0.05, z: 0.002 });
-            return;
-        }
-        b.add(new THREE.SphereGeometry(R * 1.12, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), c, { y: 0.004 });
-        b.add(ring(R * 1.075, 0.0095, 34), c, { y: 0.05, rx: Math.PI / 2 });
-    },
-    spiky(b, c, hatted) {
-        hair(b, c, [FLAT]);
-        if (hatted) return;
-        for (let i = 0; i < 22; i++) {
-            const tilt = 0.18 + Math.sqrt(i / 22) * 1.12;
-            const a = i * 2.4;
-            const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a) - 0.12).normalize();
-            if (dir.z > 0.62) continue;
-            const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-            b.add(new THREE.ConeGeometry(0.042, 0.1, 9), c, { x: dir.x * 0.176, y: 0.022 + dir.y * 0.172, z: -0.025 + dir.z * 0.176, rx: turn.x, ry: turn.y, rz: turn.z });
-        }
-    },
-    perm: (b, c, hatted) => curls(b, c, hatted),
-    bun(b, c, hatted) {
-        hair(b, c, hatted ? [FLAT] : SOFT);
-        const at = hatted ? { y: -0.05, z: -0.2 } : { y: 0.225, z: -0.045 };
-        b.add(ball(0.066, 18), c, { ...at, s: [1.05, 0.92, 1.05] });
-        b.add(ring(0.04, 0.0095, 18), '#ff4d7d', hatted ? { y: -0.045, z: -0.158 } : { y: 0.178, z: -0.045, rx: Math.PI / 2 }, 'plastic');
-    },
-    pony(b, c, hatted) {
-        hair(b, c, hatted ? [FLAT] : SOFT);
-        b.add(tube([[0, 0.055, -0.165], [0, 0.05, -0.235], [0.012, -0.05, -0.262], [0, -0.17, -0.225]], 0.043, 18, 10), c);
-        b.add(ball(0.036, 12), c, { y: -0.185, z: -0.218, s: [0.9, 1.3, 0.9] });
-        b.add(ring(0.035, 0.011, 16), '#ffd23f', { y: 0.055, z: -0.185 }, 'plastic');
-    },
-    twin(b, c, hatted) {
-        hair(b, c, hatted ? [FLAT] : SOFT);
-        for (const s of [-1, 1]) {
-            b.add(tube([[s * 0.155, 0.045, -0.02], [s * 0.235, 0.035, -0.015], [s * 0.245, -0.07, 0.0], [s * 0.215, -0.17, 0.02]], 0.036, 16, 9), c);
-            b.add(ball(0.031, 12), c, { x: s * 0.212, y: -0.18, z: 0.022, s: [0.9, 1.3, 0.9] });
-            b.add(ball(0.027, 12), '#ff4d7d', { x: s * 0.183, y: 0.048, z: -0.018, s: [0.6, 1.1, 1.1] }, 'plastic');
-        }
-    },
-    long(b, c, hatted) {
-        hair(b, c, hatted ? [FLAT] : SOFT);
-        hair(b, c, [[0, -0.13, -0.09, 0.98, 0.95, 0.5]]);
-        for (const s of [-1, 1]) b.add(tube([[s * 0.145, 0.02, 0.0], [s * 0.172, -0.1, 0.02], [s * 0.15, -0.22, 0.03], [s * 0.16, -0.29, 0.045]], 0.037, 16, 9), c);
-    },
+/** 每一頂帽子把頭髮壓成什麼樣 */
+const PRESSED: Record<HatId, Press> = {
+    none: PRESS.none, crown: PRESS.none, prawn: PRESS.none, band: PRESS.band,
+    cap: PRESS.cover, back: PRESS.cover, bucket: PRESS.cover, bamboo: PRESS.cover, towel: PRESS.cover, helmet: PRESS.cover, school: PRESS.cover,
 };
-
-/** 蓋住頭頂的帽子 */
-const COVERS: Record<HatId, boolean> = { none: false, band: false, crown: false, prawn: false, cap: true, back: true, bucket: true, bamboo: true, towel: true, helmet: true, school: true };
 const HAT: Record<HatId, (b: Batch) => void> = {
     none() {},
     cap(b) {
@@ -121,17 +66,31 @@ const HAT: Record<HatId, (b: Batch) => void> = {
     },
 };
 
-function beard(b: Batch, look: Look, c: string): void {
-    if (look.beard === 'mustache' || look.beard === 'full') for (const s of [-1, 1]) b.add(pill(0.0115, 0.026, 8), c, { x: s * 0.021, y: -0.0535, z: 0.157, rz: Math.PI / 2 - s * 0.32, ry: s * 0.18 });
-    if (look.beard === 'goatee') b.add(ball(0.024, 14), c, { y: -0.128, z: 0.098, s: [0.95, 1.35, 0.8], rx: 0.5 });
-    if (look.beard !== 'full') return;
-    // 下巴一片、兩邊接到鬢角，嘴巴露出來
-    b.add(new THREE.SphereGeometry(R * 1.05, 26, 8, 0, Math.PI, Math.PI * 0.69, Math.PI * 0.31), c, { s: [1, 1, 1.02] });
-    for (const from of [-0.04, 0.8]) b.add(new THREE.SphereGeometry(R * 1.05, 8, 8, Math.PI * from, Math.PI * 0.24, Math.PI * 0.5, Math.PI * 0.24), c, { s: [1, 1, 1.02] });
+export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
+    const at = (x: number, y: number, out: number) => [x, y, skull.front(x, y) + out] as const;
+    if (id === 'mustache' || id === 'full') for (const s of [-1, 1]) lock(b, [at(s * 0.002, -0.0455, 0.006), at(s * 0.022, -0.0505, 0.0075), at(s * 0.042, -0.0585, 0.006), at(s * 0.056, -0.0525, 0.007)], 0.0115, c, { root: 0.72, fat: 0.35, tip: 0.05, seg: 12 });
+    if (id === 'goatee') for (const [x, k] of [[-0.017, 0.8], [0.017, 0.8], [0, 1]] as const) lock(b, [at(x, -0.102, 0), at(x * 0.95, -0.124, 0.009), [x * 0.6, -0.15 - k * 0.014, skull.front(0, -0.12) + 0.012], [x * 0.2, -0.17 - k * 0.026, skull.front(0, -0.12) + 0.014]], 0.0165 * k, c, { root: 0.6, fat: 0.4, tip: 0.06, seg: 12 });
+    if (id !== 'full') return;
+    // 下巴一整排往下長、兩邊接到鬢角，嘴巴露出來
+    const top = (u: number) => lerp(-0.103, 0.024, smooth01((Math.abs(u) - 0.3) / 0.7) ** 1.5);
+    const end = (u: number) => lerp(-0.166, -0.052, smooth01((Math.abs(u) - 0.25) / 0.75));
+    b.add(skull.patch((s) => [top(s), Math.max(-0.15, end(s))], 0.2, 0.006, 40, 10), c, {}, 'hair', () => 0.84);
+    const around = (u: number, y: number, out: number) => {
+        const x = skull.half(Math.max(y, -0.145)) * Math.sin(u * 1.4);
+        return at(x, y, 0).map((v, i) => (i === 2 ? skull.front(x, Math.max(y, -0.135)) + out : v * (i ? 1 : 1 + out * 3))) as unknown as readonly [number, number, number];
+    };
+    // 從鬢角往下巴梳：越旁邊的越往前斜
+    const n = 9;
+    for (let i = -n; i <= n; i++) {
+        const u = i / n;
+        const long = i % 2 ? 0.012 : 0;
+        const lean = 1 - 0.3 * Math.abs(u);
+        lock(b, [around(u, top(u) - 0.002, -0.004), around(u * (1 + lean) * 0.5, lerp(top(u), end(u), 0.55), 0.003), around(u * lean, lerp(end(u), end(u * lean), 0.7) - 0.004 - long, 0.004)], 0.021, c, { root: 0.6, fat: 0.5, tip: 0.05, seg: 12 });
+    }
 }
 
 function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> {
-    const pale = look.topColor === 0 || look.topColor === 3 || look.topColor === 6;
+    const pale = PALE_SHIRTS.includes(look.topColor);
     const trim = pale ? '#20407e' : '#fffaf0';
     const jeans = '#3f5478';
     switch (look.top) {
@@ -170,29 +129,20 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
     }
 }
 
-const lens = { round: undefined, shades: '#17181d' } as const;
+const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true } } as const;
 
 export function outfitOf(look: Look): Outfit {
     const c = HAIR_COLORS[look.hairColor]!;
     const wear = clothes(new Batch(), look, SHIRTS[look.topColor]!);
     return {
-        skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: '#f0f0f0', mouth: look.mouth, brow: look.hair === 'none' && look.hairColor === 0 ? '#2b1d17' : c,
+        skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: '#f0f0f0', brow: c,
         ...wear,
-        face: {
-            w: 0.88 + look.faceW * 0.24, h: 0.88 + look.faceH * 0.24,
-            eyes: look.eyes, eyeSize: 0.72 + look.eyeSize * 0.56, eyeGap: 0.76 + look.eyeGap * 0.48, brow: look.brow,
-        },
-        dress({ head, body }: Bodies) {
-            HAIR[look.hair](head, c, COVERS[look.hat]);
+        face: look,
+        dress({ head, body, skull, f }: Bodies) {
+            hair(head, skull, look.hair, c, PRESSED[look.hat]);
             HAT[look.hat](head);
-            beard(head, look, c);
-            if (look.glasses === 'square') {
-                for (const s of [-1, 1]) {
-                    for (const [w, h, x, y] of [[0.08, 0.009, 0, 0.026], [0.08, 0.006, 0, -0.026], [0.006, 0.056, 0.038, 0], [0.006, 0.056, -0.038, 0]] as const) head.add(box(w, h, 0.008, 0.003), '#20222a', { x: s * 0.058 + x, y: 0.01 + y, z: 0.166 - (x * s > 0 ? 0.012 : x ? -0.002 : 0.005), ry: x ? 0 : s * 0.18 }, 'plastic');
-                }
-                temples(head, '#20222a', 0.02);
-                head.add(box(0.036, 0.007, 0.008, 0.003), '#20222a', { y: 0.026, z: 0.169 }, 'plastic');
-            } else if (look.glasses !== 'none') glasses(head, look.glasses === 'round' ? '#8a5a2a' : '#17181d', lens[look.glasses]);
+            beard(head, skull, look.beard, c);
+            if (look.glasses !== 'none') glasses(head, skull, f, SPECS[look.glasses]);
             clothes(body, look, SHIRTS[look.topColor]!);
         },
     };

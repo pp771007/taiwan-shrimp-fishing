@@ -21,7 +21,7 @@ describe('帶走與放入存檔', () => {
     it('帶到另一台，進度一樣', () => {
         const save = newSave();
         Object.assign(save, { coins: 4321, rank: 5, net: [{ species: 'blue', g: 182, color: 'gold' }], dex: { blue: { count: 3, bestG: 200, colors: ['white', 'gold'] } }, closet: ['hat:bamboo'] });
-        save.me = { name: '蝦仔𠮷', look: { ...save.me.look, hair: 'perm', faceW: 0.8 } };
+        save.me = { name: '蝦仔𠮷', look: { ...save.me.look, hair: 'perm', faceW: 0.8, shape: 'heart', mark: 'mole', eyeTilt: 0.7 } };
         save.dex.blue = { count: 3, bestG: 190 };
         save.ownedRods.push('soft');
         expect(fromCode(`  ${toCode(save)}\n`)).toEqual(save);
@@ -30,6 +30,11 @@ describe('帶走與放入存檔', () => {
     it('少複製一段、貼錯東西都認得出來', () => {
         const code = toCode(newSave());
         for (const bad of ['', 'hello', code.slice(0, 80), code.slice(3), 'SHRIMP1.e30=x']) expect(fromCode(bad)).toBeNull();
+    });
+
+    it('捏臉還沒有臉型、鼻子的時候存的造型，讀進來照舊', () => {
+        const old = { skin: 4, hairColor: 5, topColor: 1, faceW: 0.3, faceH: 0.5, eyeSize: 0.9, eyeGap: 0.5, eyes: 'fierce', brow: 'angry', mouth: 'grin', beard: 'full', hair: 'twin', glasses: 'none', hat: 'cap', top: 'vest' };
+        expect(cleanSave({ ...newSave(), me: { name: '阿蝦', look: old } })?.me.look).toMatchObject({ ...old, shape: 'round', nose: 'button', eyeTilt: 0.5 });
     });
 
     it('欄位壞掉的存檔不會讓金幣變成怪數字', () => {

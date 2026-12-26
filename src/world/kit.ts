@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'glow';
+export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow';
 
 const FINISH: Record<Finish, () => THREE.Material> = {
     matte: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
     plastic: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.9 }),
     metal: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 }),
     skin: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
+    hair: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.7 }),
     glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
 const made = new Map<Finish, THREE.Material>();
@@ -19,17 +20,23 @@ export function finish(kind: Finish): THREE.Material {
     return mat;
 }
 
+/** 深色的東西乘再多倍還是黑的，亮的地方要另外加一點光 */
+const GLINT = 0.11;
 const tint = new THREE.Color();
 export function paint(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
     const pos = geo.attributes.position!;
     const colors = new Float32Array(pos.count * 3);
+    /** 每個點自己帶的深淺 */
+    const own = geo.attributes.shade;
     tint.set(color);
     for (let i = 0; i < pos.count; i++) {
-        const k = shade ? shade(pos.getX(i), pos.getY(i), pos.getZ(i)) : 1;
-        colors[i * 3] = tint.r * k;
-        colors[i * 3 + 1] = tint.g * k;
-        colors[i * 3 + 2] = tint.b * k;
+        const k = own ? own.getX(i) : shade ? shade(pos.getX(i), pos.getY(i), pos.getZ(i)) : 1;
+        const lift = own ? Math.max(0, k - 1) * GLINT : 0;
+        colors[i * 3] = tint.r * k + lift;
+        colors[i * 3 + 1] = tint.g * k + lift;
+        colors[i * 3 + 2] = tint.b * k + lift;
     }
+    if (own) geo.deleteAttribute('shade');
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     return geo;
 }
@@ -69,7 +76,7 @@ export class Batch {
 
     add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: (x: number, y: number, z: number) => number): this {
         const g = geo.index ? geo.toNonIndexed() : geo.clone();
-        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'shade') g.deleteAttribute(name);
         paint(g, color, shade);
         g.applyMatrix4(placed(p)).applyMatrix4(this.base);
         const list = this.parts.get(kind);

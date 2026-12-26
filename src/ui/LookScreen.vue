@@ -3,10 +3,11 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { RIVALS } from '../engine/balance.ts';
 import {
-    BEARDS, BROWS, CLOSET, EYES, GLASSES, HAIRS, HAIR_COLORS, HATS, MOUTHS, NAME_MAX, NICKNAMES, SHIRTS, SKINS, TOPS,
+    BEARDS, BROWS, CLOSET, EYES, EYE_COLORS, GLASSES, HAIRS, HAIR_COLORS, HATS, MARKS, MOUTHS, NAME_MAX, NICKNAMES, NOSES, SHAPES, SHIRTS, SKINS, TOPS,
     cleanName, randomLook, type Look, type Wear, type WearKind,
 } from '../engine/look.ts';
-import { portrait } from '../world/people.ts';
+import type { Shot } from '../world/booth.ts';
+import { portrait, type Crop } from '../world/people.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
@@ -20,23 +21,37 @@ const name = ref<string>(first ? NICKNAMES[Math.floor(Math.random() * NICKNAMES.
 const mine = (kind: WearKind, item: Wear) => g.value.hasWear(kind, item);
 const look = reactive<Look>(first ? { ...randomLook(mine), hat: 'none' } : { ...g.value.save.me.look });
 
-type Part = 'eyes' | 'brow' | 'mouth' | 'beard' | 'hair' | WearKind;
-type Color = 'skin' | 'hairColor' | 'topColor';
-type Size = 'faceW' | 'faceH' | 'eyeSize' | 'eyeGap';
+type Part = 'shape' | 'mark' | 'eyes' | 'brow' | 'nose' | 'mouth' | 'beard' | 'hair' | WearKind;
+type Color = 'skin' | 'eyeColor' | 'hairColor' | 'topColor';
+type Size = 'faceW' | 'faceH' | 'eyeSize' | 'eyeGap' | 'eyeY' | 'eyeTilt' | 'browY' | 'noseSize' | 'mouthSize' | 'mouthY';
 interface Tab {
     id: string;
     name: string;
-    parts: { key: Part; list: readonly Wear[] }[];
+    shot: Shot;
+    /** 同一頁有兩種以上的東西才需要小標 */
+    parts: { key: Part; name?: string; crop: Crop; list: readonly Wear[] }[];
     colors?: { key: Color; name: string; list: readonly string[] };
     sizes?: { key: Size; name: string }[];
 }
 const TABS: readonly Tab[] = [
-    { id: 'face', name: '臉', parts: [], colors: { key: 'skin', name: '膚色', list: SKINS }, sizes: [{ key: 'faceW', name: '寬' }, { key: 'faceH', name: '長' }] },
-    { id: 'eyes', name: '眼睛', parts: [{ key: 'eyes', list: EYES }, { key: 'brow', list: BROWS }], sizes: [{ key: 'eyeSize', name: '大小' }, { key: 'eyeGap', name: '間距' }] },
-    { id: 'mouth', name: '嘴巴', parts: [{ key: 'mouth', list: MOUTHS }, { key: 'beard', list: BEARDS }] },
-    { id: 'hair', name: '頭髮', parts: [{ key: 'hair', list: HAIRS }], colors: { key: 'hairColor', name: '髮色', list: HAIR_COLORS } },
-    { id: 'extra', name: '配件', parts: [{ key: 'hat', list: HATS }, { key: 'glasses', list: GLASSES }] },
-    { id: 'top', name: '衣服', parts: [{ key: 'top', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS } },
+    {
+        id: 'face', name: '臉', shot: 'face', colors: { key: 'skin', name: '膚色', list: SKINS },
+        parts: [{ key: 'shape', name: '臉型', crop: 'cheek', list: SHAPES }, { key: 'mark', name: '臉上', crop: 'cheek', list: MARKS }],
+        sizes: [{ key: 'faceW', name: '臉寬' }, { key: 'faceH', name: '臉長' }],
+    },
+    {
+        id: 'eyes', name: '眼睛', shot: 'eyes', colors: { key: 'eyeColor', name: '眼珠顏色', list: EYE_COLORS },
+        parts: [{ key: 'eyes', name: '眼睛', crop: 'eyes', list: EYES }, { key: 'brow', name: '眉毛', crop: 'eyes', list: BROWS }],
+        sizes: [{ key: 'eyeSize', name: '大小' }, { key: 'eyeGap', name: '間距' }, { key: 'eyeY', name: '高低' }, { key: 'eyeTilt', name: '眼尾' }, { key: 'browY', name: '眉毛高低' }],
+    },
+    {
+        id: 'mouth', name: '鼻嘴', shot: 'lips',
+        parts: [{ key: 'mouth', name: '嘴巴', crop: 'lips', list: MOUTHS }, { key: 'nose', name: '鼻子', crop: 'nose', list: NOSES }, { key: 'beard', name: '鬍子', crop: 'cheek', list: BEARDS }],
+        sizes: [{ key: 'mouthSize', name: '嘴巴大小' }, { key: 'mouthY', name: '嘴巴高低' }, { key: 'noseSize', name: '鼻子大小' }],
+    },
+    { id: 'hair', name: '頭髮', shot: 'hair', parts: [{ key: 'hair', crop: 'hair', list: HAIRS }], colors: { key: 'hairColor', name: '髮色', list: HAIR_COLORS } },
+    { id: 'extra', name: '配件', shot: 'face', parts: [{ key: 'hat', name: '帽子', crop: 'face', list: HATS }, { key: 'glasses', name: '眼鏡', crop: 'cheek', list: GLASSES }] },
+    { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS } },
 ];
 const tab = ref<Tab>(TABS[first ? 3 : 0]!);
 const isWear = (key: Part): key is WearKind => key in CLOSET;
@@ -51,10 +66,10 @@ const sliding = ref(false);
 watch([look, sliding], () => {
     if (!sliding.value) settled.value = { ...look };
 });
-/** 挑頭髮的時候先把帽子拿下來，不然看不出差別 */
-const bare = (l: Look): Look => (tab.value.id === 'hair' ? { ...l, hat: 'none' } : { ...l });
-const jobs = computed(() => tab.value.parts.flatMap(({ key, list }) =>
-    shown(key, list).map((x) => ({ at: `${key}:${x.id}`, wear: { ...bare(settled.value), [key]: x.id } as Look, body: key === 'top' }))));
+/** 挑頭髮的時候先把帽子拿下來、挑眼睛的時候先拿下眼鏡，不然看不出差別 */
+const bare = (l: Look): Look => ({ ...l, ...(tab.value.id === 'hair' && { hat: 'none' }), ...(tab.value.id === 'eyes' && { hat: 'none', glasses: 'none' }) });
+const jobs = computed(() => tab.value.parts.flatMap(({ key, list, crop }) =>
+    shown(key, list).map((x) => ({ at: `${key}:${x.id}`, wear: { ...bare(settled.value), [key]: x.id } as Look, crop }))));
 const panel = ref<HTMLElement>();
 const plate = ref<HTMLElement>();
 const tick = () => {
@@ -64,13 +79,13 @@ const tick = () => {
     for (const j of jobs.value) {
         const key = JSON.stringify(j.wear);
         if (pics[j.at]?.key === key) continue;
-        pics[j.at] = { key, url: portrait(world.renderer, j.wear, 144, j.body ? 'body' : 'face') };
+        pics[j.at] = { key, url: portrait(world.renderer, j.wear, 144, j.crop) };
         return;
     }
 };
 onFrame.add(tick);
-watch(() => JSON.stringify(bare(look)), () => world.booth.wear(bare(look)), { immediate: true });
-watch(tab, (t) => (world.booth.shot = t.id === 'top' ? 'body' : 'face'), { immediate: true });
+watch(() => JSON.stringify(bare(look)), () => world.booth.wear(bare(look), sliding.value), { immediate: true });
+watch(tab, (t) => (world.booth.shot = t.shot), { immediate: true });
 onUnmounted(() => {
     onFrame.delete(tick);
     world.booth.clear();
@@ -135,7 +150,8 @@ const tidy = () => (name.value = cleanName(name.value));
                             :class="{ on: look[tab.colors.key] === i }" :style="{ '--c': c }" @click="set(tab.colors.key, i)"
                         />
                     </div>
-                    <div v-for="p in tab.parts" :key="p.key" class="stickers" role="radiogroup">
+                    <div v-for="p in tab.parts" :key="p.key" class="stickers" role="radiogroup" :aria-label="p.name ?? tab.name">
+                        <span v-if="p.name" class="tape">{{ p.name }}</span>
                         <button
                             v-for="x in shown(p.key, p.list)" :key="x.id" role="radio" :aria-checked="look[p.key] === x.id" :aria-label="x.name"
                             :class="{ on: look[p.key] === x.id }" @click="set(p.key, x.id as never)"
@@ -147,10 +163,12 @@ const tidy = () => (name.value = cleanName(name.value));
                             </template>
                         </button>
                     </div>
-                    <label v-for="z in tab.sizes" :key="z.key" class="size">
-                        <span class="label">{{ z.name }}</span>
-                        <input type="range" min="0" max="1" step="0.05" :value="look[z.key]" :style="{ '--v': look[z.key] }" @input="slide(z.key, $event)" @change="sliding = false" />
-                    </label>
+                    <div v-if="tab.sizes" class="sizes">
+                        <label v-for="z in tab.sizes" :key="z.key" class="size">
+                            <span class="label">{{ z.name }}</span>
+                            <input type="range" min="0" max="1" step="0.05" :value="look[z.key]" :style="{ '--v': look[z.key] }" @input="slide(z.key, $event)" @change="sliding = false" />
+                        </label>
+                    </div>
                 </div>
                 <footer>
                     <template v-if="trying.length">
@@ -187,17 +205,20 @@ const tidy = () => (name.value = cleanName(name.value));
 .tabs button { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 4px 2px; border-radius: 9px 9px 0 0; background: #f58fab; color: #5e0f2a; font-size: 18px; line-height: 1.1; }
 .tabs .on { background: #fff3f6; box-shadow: inset 0 4px var(--red); color: var(--red); }
 .stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 9px 8px; }
+.stickers .tape { grid-column: 1 / -1; justify-self: start; margin-bottom: -3px; font-size: 16px; }
 .stickers button { position: relative; aspect-ratio: 1; border: 4px solid #fff; border-radius: 9px; background: #8fc4ee; box-shadow: 0 2px 4px rgb(120 20 60 / 0.35); }
 .stickers img { display: block; width: 100%; height: 100%; border-radius: 5px; object-fit: cover; }
 .stickers .on { border-color: var(--red); box-shadow: 0 0 0 2px #ffd23f, 0 3px 6px rgb(120 20 60 / 0.45); scale: 1.05; }
 .stickers .price { position: absolute; right: -5px; bottom: -6px; font-size: 14px; }
 .stickers .icon { position: absolute; right: -6px; bottom: -6px; width: 27px; height: 27px; }
 .stickers .price .icon { position: static; width: 1.1em; height: 1.1em; }
-.colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.colors { display: flex; flex-wrap: wrap; gap: 6px; }
 .colors button { width: 46px; height: 46px; border: 4px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 2px 4px rgb(120 20 60 / 0.4); }
 .colors .on { border-color: var(--red); box-shadow: 0 0 0 2px #ffd23f, 0 3px 6px rgb(120 20 60 / 0.45); }
-.size { display: flex; align-items: center; gap: 12px; }
-.size .label { min-width: 2.2em; font-size: 19px; }
+.sizes { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.size { flex: 1 1 8.5em; min-width: 0; }
+.size .label { display: block; font-size: 17px; line-height: 1.2; }
+.size input { width: 100%; }
 footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; min-height: 74px; padding-top: 8px; }
 footer .red { flex: 1; }
 .won { flex: 1; font-size: 19px; line-height: 1.25; }
