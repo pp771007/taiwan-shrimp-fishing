@@ -4,7 +4,7 @@
 
 **▶ <https://pp771007.github.io/taiwan-shrimp-fishing/>**
 
-![標題、釣蝦、雙弓、櫃台](docs/screens.webp)
+![標題、回蝦、釣蝦、雙弓、裝備](docs/screens.webp)
 
 買時間、挑位子、把餌丟進水裡，然後盯著浮標：那一下是蝦子在試，還是真的吃了？
 釣到的蝦拿去櫃台回蝦換金幣，續時間、換餌、換竿，一路釣到蝦王榜第一名。
