@@ -11,6 +11,7 @@ import { World } from '../world/world.ts';
 import { BOSS, LINES, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
+import { TapGuard } from './tap-guard.ts';
 
 export type Screen = 'title' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
 export type Sheet = 'gear' | 'dex' | 'board' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
@@ -99,7 +100,7 @@ export class Session {
     private chat = 9;
     private giftLeft = 0;
     private warnedStorage = false;
-    private settledAt = 0;
+    readonly taps = new TapGuard();
 
     constructor(canvas: HTMLCanvasElement) {
         this.game = new Game(readSave() ?? newSave(), crypto.getRandomValues(new Uint32Array(1))[0]!);
@@ -154,12 +155,9 @@ export class Session {
         return this.world.lost || (this.screen.value === 'fish' && (this.sheet.value !== null || this.modal.value !== null));
     }
 
-    /** 東西剛換位置：這段時間的點擊不算，連點才不會按到底下剛冒出來的鈕 */
+    /** 東西剛換位置就叫一次 */
     settle(ms = DOUBLE_TAP_MS): void {
-        this.settledAt = performance.now() + ms;
-    }
-    get settling(): boolean {
-        return performance.now() < this.settledAt;
+        this.taps.hold(ms);
     }
 
     /** 現在該放什麼音樂。停電和蝦王靠近的時候要安靜 */

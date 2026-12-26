@@ -26,7 +26,7 @@ const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board
 const paper = computed(() => (sheet.value ? SHEETS[sheet.value] : null));
 /** 每顆鈕都要有聲音；自己另外出聲的動作會蓋過去 */
 const click = (e: Event) => {
-    if (s.settling) {
+    if (s.taps.blocks(e.timeStamp)) {
         e.stopPropagation();
         e.preventDefault();
         return;
