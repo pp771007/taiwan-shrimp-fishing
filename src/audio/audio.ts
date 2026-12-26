@@ -5,8 +5,8 @@ import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
-    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'fake' | 'carry' | 'take' | 'second' | 'dive' | 'spook'
-    | 'hook' | 'flick' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
+    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'fake' | 'carry' | 'take' | 'second' | 'mate' | 'mateAway' | 'scatter' | 'gather' | 'dive' | 'spook'
+    | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle';
@@ -55,6 +55,15 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.tone({ f: 400, to: 190, dur: 0.28, gain: 0.26, room: 0.25 });
         d.tone({ f: 1320, at: 0.1, dur: 0.16, gain: 0.09, type: 'triangle' });
     },
+    // 一步一步游過來
+    mate: (d) => {
+        for (const [i, at] of [0, 0.16, 0.32].entries()) d.tone({ f: 300 + i * 70, to: 470 + i * 90, at, dur: 0.09, gain: 0.16, room: 0.3 });
+    },
+    mateAway: (d) => d.tone({ f: 460, to: 230, dur: 0.2, gain: 0.13, room: 0.3 }),
+    scatter: (d) => {
+        for (let i = 0; i < 5; i++) d.hiss({ f: 700 + i * 260, to: 1900 + i * 200, q: 1.4, at: i * 0.035, dur: 0.16, gain: 0.2 });
+    },
+    gather: (d) => arp(d, 'G4 C5', 0.08, 0.09, 0.22),
     dive: (d) => {
         d.tone({ f: 420, to: 60, dur: 0.6, gain: 0.34, room: 0.25 });
         d.hiss({ f: 900, to: 260, q: 1.2, dur: 0.5, gain: 0.16 });
@@ -69,6 +78,20 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     },
     flick: (d) => {
         for (let i = 0; i < 4; i++) d.clip({ name: 'splash', rate: vary(1.5, 0.2), at: i * 0.075, dur: 0.11, gain: 0.9, room: 0.15 });
+    },
+    // 夾住：悶悶的一聲，竿子吱一下
+    grip: (d) => {
+        d.tone({ f: 120, to: 84, dur: 0.22, gain: 0.34 });
+        d.tone({ f: 210, to: 320, at: 0.08, dur: 0.4, gain: 0.07, type: 'sawtooth' });
+    },
+    free: (d) => {
+        d.tone({ f: 300, to: 720, dur: 0.12, gain: 0.22, type: 'triangle' });
+        water(d, 1.1, 0.3);
+    },
+    // 線在水面上劃過去
+    run: (d) => {
+        d.hiss({ f: 1100, to: 3000, q: 2.2, dur: 0.55, gain: 0.42, attack: 0.06 });
+        d.tone({ f: 240, to: 420, dur: 0.4, gain: 0.08, type: 'sawtooth' });
     },
     burst: (d) => {
         d.hiss({ f: 4200, q: 0.9, dur: 0.05, gain: 0.5 });

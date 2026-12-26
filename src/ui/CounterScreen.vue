@@ -19,6 +19,11 @@ const desk = useTemplateRef<HTMLElement>('desk');
 const follow = () => (world.deskPx = desk.value && innerHeight > innerWidth ? desk.value.offsetHeight : 0);
 onFrame.add(follow);
 onUnmounted(() => onFrame.delete(follow));
+/** 收太多、老闆算便宜的時候幾折。九折寫 9，不是 90 */
+const cut = computed(() => {
+    const n = Math.round(quote.value.factor * 100);
+    return n < 100 ? (n % 10 ? n : n / 10) : null;
+});
 const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.price - t.price;
 </script>
 
@@ -33,7 +38,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
             <button v-if="g.save.remote === 'held'" class="btn gold wide" @click="s.returnRemote()"><Icon name="remote" />還老闆遙控器</button>
             <div v-if="selling || !timed" class="paper slip">
                 <template v-if="selling">
-                    <header><Icon name="scale" /><h2>回蝦</h2><span class="end pen">{{ jin(quote.g) }}</span></header>
+                    <header><Icon name="scale" /><h2>回蝦</h2><i v-if="cut" class="seal flat cut">{{ cut }} 折</i><span class="end pen">{{ jin(quote.g) }}</span></header>
                     <div class="body list">
                         <div v-for="l in quote.lines" :key="`${l.species}:${l.color}`" class="line">
                             <img :src="s.photo(l.species, l.color)" alt="" />
@@ -108,6 +113,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
 .desk .paper { margin: 9px 10px 0 2px; padding: 30px 14px 14px; box-shadow: 5px -5px 0 -1px #f6b9c6, 9px -9px 0 -2px #b5dbe8, 0 6px 10px rgb(50 25 0 / 0.4); rotate: -0.5deg; }
 header { margin-bottom: 6px; }
 header .end { font-size: 25px; }
+header .cut { position: static; margin-left: 8px; font-size: 18px; rotate: -3deg; }
 header .led { min-height: 42px; font-size: 24px; }
 .list { min-height: 3em; max-height: min(24vh, 100vh - 520px); }
 .list img { width: 44px; height: 36px; object-fit: contain; }

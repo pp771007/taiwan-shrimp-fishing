@@ -26,6 +26,8 @@ export type Modal =
 export interface Card {
     /** `size`：蓋第幾級的尺寸章，0 是沒有 */
     items: (Catch & { fresh: boolean; record: boolean; size: number })[];
+    /** 連續中幾竿 */
+    streak: number;
     at: number;
 }
 export interface Shout {
@@ -44,7 +46,7 @@ export interface Bubble {
     text: string;
     key: number;
 }
-export type Hand = 'drag' | 'tap' | 'swipe' | 'hold' | 'release';
+export type Hand = 'drag' | 'tap' | 'swipe' | 'hold' | 'release' | 'wait' | 'left' | 'right';
 export interface Coach {
     text: string;
     hand: Hand;
@@ -66,6 +68,19 @@ const SURPRISE_MS = 700;
 /** 教學的時候放慢，讓人來得及看字再動手 */
 const SLOW_TAKE = 0.22;
 const SLOW_FLICK = 0.4;
+/** 第一次看到的訊號、第一次有第二隻靠過來：慢到讀得完阿土伯那句話 */
+const SLOW_NEW = 0.4;
+/** 浮標的新訊號，第一次出現時阿土伯講一次 */
+const SIGNAL_LESSONS: Readonly<Record<string, Coach>> = {
+    fake: { text: '沉一下就彈回來，是假的。', hand: 'wait' },
+    carry: { text: '牠搬著餌在走，等牠停。', hand: 'wait' },
+    dive: { text: '往下鑽了，現在就拉！', hand: 'swipe' },
+    brush: { text: '有蝦路過絆到線，往反方向拉！', hand: 'swipe' },
+};
+/** 這一口結束了 */
+const BITE_OVER: readonly GameEvent['type'][] = ['hooked', 'miss', 'left', 'stolen', 'cut'];
+/** 連中幾竿跑馬燈會報 */
+const CHEER_AT: readonly number[] = [3, 5, 10, 15, 20];
 
 export class Session {
     game: Game;
@@ -201,8 +216,18 @@ export class Session {
         if (this.screen.value !== 'fish' || this.game.match) return 1;
         const { fishing: f } = this.game;
         if (f.phase === 'bite' && f.beat?.kind === 'take' && f.beatT > 500 && !this.knows('strike')) return SLOW_TAKE;
-        if (f.phase === 'fight' && f.fight?.flicking && !this.knows('fight')) return SLOW_FLICK;
+        if (f.phase === 'bite' && (this.signal || (f.mate && !this.knows('mate')))) return SLOW_NEW;
+        if (this.drill) return SLOW_FLICK;
         return 1;
+    }
+
+    /** 牠正在使、或是馬上要使的招，還沒學會的話是哪一課 */
+    private get drill(): string | null {
+        const fight = this.game.fishing.fight;
+        const kind = fight && (fight.move ?? (fight.warning ? fight.next : null));
+        if (!kind) return null;
+        const id = kind !== 'flick' ? kind : fight.lead.combo[0] > 2 && this.knows('fight') ? 'combo' : 'fight';
+        return this.knows(id) ? null : id;
     }
 
     private fade(dt: number): void {
@@ -221,6 +246,7 @@ export class Session {
 
     private react(e: GameEvent): void {
         const { audio, game } = this;
+        if (BITE_OVER.includes(e.type)) this.endBite();
         switch (e.type) {
             case 'cast':
                 audio.play('cast');
@@ -229,12 +255,21 @@ export class Session {
             case 'splash':
                 audio.play('splash');
                 buzz(12);
+                if (game.fishing.gathered > 1) this.learn('gather');
                 break;
             case 'reel': audio.play('reel'); break;
             case 'jig':
                 audio.play('jig');
+                if (e.good) audio.play('gather');
                 this.learn('jig');
                 break;
+            case 'mate': audio.play('mate'); break;
+            case 'mateAway':
+                audio.play('mateAway');
+                this.sawMate = true;
+                break;
+            case 'scatter': audio.play('scatter'); break;
+            case 'mercy': this.talk('calm', 1); break;
             case 'spook':
                 audio.play('spook');
                 this.yell('嚇到牠了', 'plain');
@@ -242,6 +277,7 @@ export class Session {
             case 'beat': this.beat(e.kind); break;
             case 'second':
                 audio.play('second');
+                this.sawMate = true;
                 buzz([25, 40, 25]);
                 break;
             case 'hooked':
@@ -249,14 +285,29 @@ export class Session {
                 buzz(70);
                 this.learn('strike');
                 this.learn('nibble');
+                this.drilled.clear();
                 if (e.color) {
                     audio.play('fresh');
                     this.yell(`${colorOf(e.color).name}的！`, 'good');
                 } else if (e.grade === 'snag') this.yell('巴蝦！', 'good', '勾到身體了');
+                else if (e.grade === 'shallow') this.yell('勾到嘴邊', 'plain', '容易掉，輕輕拉');
+                else if (e.grade === 'deep') this.yell('整個吞了', 'good', '勾得很牢');
                 break;
             case 'flick':
                 audio.play('flick');
                 buzz([18, 22, 18, 22, 18]);
+                break;
+            case 'grip':
+                audio.play('grip');
+                buzz(90);
+                break;
+            case 'free':
+                audio.play('free');
+                buzz(35);
+                break;
+            case 'run':
+                audio.play('run');
+                buzz([40, 20, 40, 20, 40]);
                 break;
             case 'landed': this.land(e.catches); break;
             case 'lose':
@@ -372,6 +423,9 @@ export class Session {
 
     private beat(kind: string): void {
         const { audio } = this;
+        // 沒看過的訊號停在畫面上，直到牠換下一個動作
+        if (kind !== 'rest') this.endSignal();
+        if (kind in SIGNAL_LESSONS && !this.game.match && this.knows('strike') && !this.knows(kind)) this.signal = kind;
         if (kind === 'nibble') {
             audio.play('nibble');
             buzz(8);
@@ -401,8 +455,12 @@ export class Session {
                 size: size > 1 || size > sizeRank(c.species, had?.bestG ?? 0) ? size : 0,
             };
         });
-        this.card.value = { items, at: performance.now() };
+        const { streak, gathered } = this.game.fishing;
+        this.card.value = { items, streak, at: performance.now() };
         this.learn('fight');
+        for (const id of this.drilled) this.learn(id);
+        if (gathered > 1) this.audio.play('gather');
+        if (CHEER_AT.includes(streak)) this.world.hall.ticker.say(`${this.seatNo} 號 連中 ${streak} 竿`, '#ffd23f');
         const two = catches.length > 1;
         this.audio.play(two ? 'double' : 'land');
         buzz(two ? [60, 50, 60, 50, 120] : 50);
@@ -465,6 +523,13 @@ export class Session {
 
     // ------ 教學
 
+    /** 正在演的、還沒看過的浮標訊號 */
+    private signal: string | null = null;
+    /** 這一口看到第二隻咬上或掉頭了 */
+    private sawMate = false;
+    /** 這一隻教了哪幾招，拉上來才算學會 */
+    private readonly drilled = new Set<string>();
+
     knows(id: string): boolean {
         return this.game.save.taught.includes(id);
     }
@@ -489,19 +554,53 @@ export class Session {
         switch (f.phase) {
             case 'ready':
                 if (rigOf(save.rig).balance && !this.knows('balance')) return { text: '天秤要按住，圈圈滿了再放開。', hand: 'hold' };
-                return this.knows('cast') ? null : { text: '手指拖著找位置，放開就下竿。', hand: 'drag' };
+                if (!this.knows('cast')) return { text: '手指拖著找位置，放開就下竿。', hand: 'drag' };
+                return f.gathered > 1 && !this.knows('gather') ? { text: '蝦子聚過來了，再下同一個點。', hand: 'drag' } : null;
             case 'soak':
                 if (!this.knows('jig')) return { text: '點一下抖抖餌，蝦子會注意到。', hand: 'tap' };
-                return this.knows('nibble') ? null : { text: '等。眼睛看著浮標。', hand: 'release' };
+                return this.knows('nibble') ? null : { text: '等。眼睛看著浮標。', hand: 'wait' };
             case 'bite':
-                if (f.beat?.kind === 'take' || f.beat?.kind === 'dive') return this.knows('strike') ? null : { text: '沉下去停住了，往上滑！', hand: 'swipe' };
-                return this.knows('nibble') ? null : { text: '輕輕抖是牠在試，還不要拉。', hand: 'release' };
-            case 'fight':
-                if (this.knows('fight')) return null;
-                return f.fight?.flicking || f.fight?.warning ? { text: '牠在彈，放手！', hand: 'release' } : { text: '按住，把牠拉上來。', hand: 'hold' };
+                if (this.signal) return SIGNAL_LESSONS[this.signal]!;
+                if (f.eating) {
+                    if (!this.knows('strike')) return { text: '沉下去停住了，往上滑！', hand: 'swipe' };
+                    return f.mated && !this.knows('mate') ? this.mateLesson() : null;
+                }
+                return this.knows('nibble') ? null : { text: '輕輕抖是牠在試，還不要拉。', hand: 'wait' };
+            case 'fight': {
+                const { drill } = this;
+                if (drill) this.drilled.add(drill);
+                const { frail, dir } = f.fight!;
+                if (drill === 'fight') return { text: '牠在彈，放手！', hand: 'release' };
+                if (drill === 'combo') return { text: '牠會連彈三下，停了再拉。', hand: 'release' };
+                if (drill === 'grip') return { text: '夾住池底了，拉著不要放！', hand: 'hold' };
+                if (drill === 'run') return dir > 0 ? { text: '往右邊跑了，手指往左帶！', hand: 'left' } : { text: '往左邊跑了，手指往右帶！', hand: 'right' };
+                if (frail > 1 && !this.knows('soft')) {
+                    this.drilled.add('soft');
+                    return { text: '殼很軟，一下一下輕輕拉。', hand: 'tap' };
+                }
+                return this.knows('fight') ? null : { text: '按住，把牠拉上來。', hand: 'hold' };
+            }
             default:
                 return null;
         }
+    }
+    private endSignal(): void {
+        if (this.signal) this.learn(this.signal);
+        this.signal = null;
+    }
+    private endBite(): void {
+        this.endSignal();
+        if (this.sawMate) this.learn('mate');
+        this.sawMate = false;
+    }
+
+    /** 第二隻靠過來：要等還是要拉，看兩隻誰比較急 */
+    private mateLesson(): Coach {
+        const { fishing: f } = this.game;
+        if (f.joined) return { text: '兩隻都咬上了，拉！', hand: 'swipe' };
+        if (!f.mate || f.mate.leaving) return { text: '牠不來了，先拉這隻！', hand: 'swipe' };
+        if (f.restless) return { text: '這隻待不住了，快拉！', hand: 'swipe' };
+        return { text: '又游來一隻！等牠也咬上。', hand: 'wait' };
     }
 
     // ------ 走動

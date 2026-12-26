@@ -23,7 +23,7 @@ const follow = () => {
 onFrame.add(follow);
 onUnmounted(() => onFrame.delete(follow));
 
-/** 這張椅子有什麼：角落、水泡、隔壁是誰。好不好讓玩家自己判斷 */
+/** 這張椅子有什麼：水泡、隔壁是誰。好不好讓玩家自己判斷 */
 const traits = computed(() => {
     const seat = SEATS[picked.value ?? -1];
     if (!seat) return [];
@@ -31,7 +31,6 @@ const traits = computed(() => {
     const x = seat.x - Math.sin(seat.yaw) * 1.7;
     const z = seat.z - Math.cos(seat.yaw) * 1.7;
     if (BUBBLES.some((b) => Math.hypot(b.x - x, b.z - z) < 1.15)) out.push('水泡旁');
-    if (seat.corner) out.push('角落');
     for (const n of g.value.npcs) if (Math.hypot(n.seat.x - seat.x, n.seat.z - seat.z) < 1.95) out.push(`${NPC_NAMES[n.id]}隔壁`);
     return out.slice(0, 3);
 });

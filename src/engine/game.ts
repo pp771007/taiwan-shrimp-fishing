@@ -165,7 +165,6 @@ const NPC_EVERY: Record<NpcId, readonly [number, number]> = {
     chef: [16_000, 30_000],
 };
 const NPC_PULL_MS = 3200;
-const NPC_CROWD: Record<NpcId, number> = { uncle: 0.85, pro: 0.6, rider: 0.9, him: 0.82, her: 0.82, kid: 0.8, teacher: 0.85, chef: 0.85 };
 /** 招牌正下方那張 */
 const UNCLE_SEAT = 9;
 /** 下竿離別人的浮標這麼近會炒米粉 */
@@ -173,6 +172,8 @@ const NOODLE_M = 0.42;
 /** 前幾隻最好釣，再釣這麼多隻之後全開 */
 const EASY_CAUGHT = 10;
 const SEASON_CAUGHT = 70;
+/** 會拉一隻了，才有第二隻來湊熱鬧 */
+const MATES_FROM = 3;
 /** 前幾竿還在學怎麼丟，不纏線 */
 const NOODLE_FREE_CASTS = 8;
 const NOODLE_CHANCE = 0.55;
@@ -721,7 +722,8 @@ export class Game {
             rank: save.rank,
             seasoned: this.seasoned,
             lure: this.lure(),
-            crowd: (x, z) => this.crowd(x, z),
+            mates: save.stats.caught >= MATES_FROM,
+            dark: this.blackoutMs > 0,
             noodle: (x, z) => (save.stats.casts > NOODLE_FREE_CASTS && this.npcs.some((n) => Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M) ? NOODLE_CHANCE : 0),
         };
     }
@@ -736,12 +738,6 @@ export class Game {
             return 'king';
         }
         return save.window.ribbons > 0 && this.rng.chance(RIBBON_PER_CAST) ? 'ribbon' : null;
-    }
-
-    private crowd(x: number, z: number): number {
-        let share = this.blackoutMs > 0 ? 1.5 : 1;
-        for (const n of this.npcs) if (Math.hypot(n.spot.x - x, n.spot.z - z) < 0.95) share *= NPC_CROWD[n.id];
-        return share;
     }
 
     /** 阿土伯永遠坐同一張，其他人每張單重新坐 */

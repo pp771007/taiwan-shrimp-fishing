@@ -6,7 +6,7 @@ import type { Game, GameEvent } from '../engine/game.ts';
 import { SKINS, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
-import { Drops, Foam, Neighbours, Smoke, Stocking, Swarm } from './fx.ts';
+import { Crumbs, Drops, Foam, Guests, Neighbours, Smoke, Stocking, Swarm } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
@@ -89,6 +89,8 @@ export class World {
     private readonly drops = new Drops();
     private readonly foam = new Foam();
     private readonly swarm = new Swarm();
+    private readonly guests = new Guests();
+    private readonly crumbs = new Crumbs();
     private readonly stocking = new Stocking();
     private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
     private readonly tackle = new Tackle();
@@ -135,6 +137,9 @@ export class World {
     private sink = 0;
     private load = 0;
     private whip = 0;
+    /** 蝦子把線往旁邊拖多遠、竿子跟著手指倒多少 */
+    private haul = 0;
+    private sway = 0;
     private lowered = 0;
     /** 手機把顯示卡收走了，畫面是空的 */
     lost = false;
@@ -204,7 +209,7 @@ export class World {
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
-            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.stocking.mesh, this.smoke.root,
+            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.crumbs.mesh, this.stocking.mesh, this.smoke.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker,
         );
         this.tackle.root.visible = false;
@@ -394,6 +399,7 @@ export class World {
             case 'jig':
                 this.water.ripple(x, z, 0.16);
                 this.whip = 0.22;
+                if (e.good) this.guests.peek();
                 break;
             case 'beat':
                 if (e.kind === 'take' || e.kind === 'dive' || e.kind === 'fake') this.water.ripple(x, z, 0.24);
@@ -424,6 +430,19 @@ export class World {
                     this.water.ripple(this.held.x, this.held.z, 0.5);
                     this.drops.burst(this.held.x, 0, this.held.z, 12, 1.2);
                 } else this.drops.burst(this.held.x, this.held.y - 0.12, this.held.z, 7, 0.9);
+                break;
+            case 'run':
+                this.water.ripple(this.held.x, this.held.z, 0.5);
+                this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 10, 1.1);
+                break;
+            case 'grip':
+                this.water.ripple(this.held.x, this.held.z, 0.35);
+                break;
+            case 'free':
+                this.whip = 0.5;
+                this.shake = 0.3;
+                this.water.ripple(this.held.x, this.held.z, 0.55);
+                this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 14, 1.2);
                 break;
             case 'stock':
                 this.stocking.start(this.game.pool);
@@ -505,7 +524,9 @@ export class World {
         this.foam.tick(dt);
         this.drops.tick(dt);
         this.smoke.tick(dt);
-        if (moving) this.swarm.tick(dt, t, game.pool, this.water, this.drops);
+        if (moving) this.swarm.tick(dt, t, game.pool, game.blackoutMs > 0, this.water, this.drops);
+        if (moving && game.seat) this.guests.tick(dt, t, game.fishing, axes(game.seat), this.water);
+        this.crumbs.tick(t, game.fishing.crumbling, game.fishing.spot.x, game.fishing.spot.z);
         this.stocking.tick(dt, this.water, this.drops, this.onSplash);
         this.neighbours.tick(dt, t, game.npcs, this.away);
         for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
@@ -708,7 +729,9 @@ export class World {
         if (inWater) {
             target.set(f.spot.x - fx * 0.2 + rx * 0.05, 0.56 - (f.holding ? -0.05 : 0), f.spot.z - fz * 0.2 + rz * 0.05);
         } else if (phase === 'fight') {
-            target.set(this.held.x - fx * 0.12, 0.98 + this.held.y * 0.42, this.held.z - fz * 0.12);
+            // 竿子跟著手指往旁邊倒
+            this.sway = chase(this.sway, f.lean * 0.42, 10, dt);
+            target.set(this.held.x - fx * 0.12 + rx * this.sway, 0.98 + this.held.y * 0.42, this.held.z - fz * 0.12 + rz * this.sway);
         } else {
             const ahead = SEAT_BACK + 0.62;
             const side = this.aiming ? 0.35 : 0.2;
@@ -722,7 +745,7 @@ export class World {
         this.tip.lerp(target, 1 - Math.exp(-dt * (this.whip > 0.1 ? 16 : 8)));
         this.load = chase(this.load, f.load, f.phase === 'fight' ? 14 : 7, dt);
         const bent = this.tip.clone();
-        const jitter = f.fight?.flicking ? Math.sin(t * 58) * 0.022 : f.fight?.warning ? Math.sin(t * 74) * 0.012 : 0;
+        const jitter = f.fight?.move === 'flick' ? Math.sin(t * 58) * 0.022 : f.fight?.move === 'grip' ? Math.sin(t * 90) * 0.006 : f.fight?.warning ? Math.sin(t * 74) * 0.012 : 0;
         bent.y -= this.load * 0.17 - jitter;
         bent.addScaledVector(right, jitter * 0.6);
         // 竿子出手的方向：往竿尾再抬高一點
@@ -756,20 +779,24 @@ export class World {
         }
         tackle.glow = this.game.blackoutMs > 0 ? 0.5 : 0;
         this.sink = 0;
+        if (f.phase !== 'fight') this.haul = this.sway = 0;
         if (f.phase === 'fight' && f.fight) {
             const seat = this.game.seat!;
             const lift = smooth01(f.fight.lift);
             const { fx, fz } = axes(seat);
-            const wild = f.fight.flicking ? 1 : 0.35;
+            const { move, dir } = f.fight;
+            const wild = move === 'flick' ? 1 : move === 'run' ? 0.7 : 0.35;
             const reach = SEAT_BACK + 0.95;
-            const runX = Math.sin(t * 2.6) * 0.2 + Math.sin(t * 7.1) * 0.06 * wild;
+            this.haul = chase(this.haul, move === 'run' ? dir * (f.led ? 0.22 : 0.62) : 0, move === 'run' ? 4 : 2.5, dt);
+            const still = move === 'grip' ? 0.1 : 1;
+            const runX = (Math.sin(t * 2.6) * 0.2 + Math.sin(t * 7.1) * 0.06 * wild) * still * (1 - Math.min(1, Math.abs(this.haul) * 1.5));
             const runZ = Math.cos(t * 2.1) * 0.12;
             const free = 1 - smooth01(f.fight.lift * 1.5);
-            const x = lerp(f.spot.x, seat.x + fx * reach, lift) + (rx * runX + runZ * fx) * free + Math.sin(t * 3.1) * 0.035;
-            const z = lerp(f.spot.z, seat.z + fz * reach, lift) + (rz * runX + runZ * fz) * free;
-            const y = -0.3 + f.fight.lift * 1.05 + (f.fight.flicking ? Math.sin(t * 31) * 0.022 : 0);
+            const x = lerp(f.spot.x, seat.x + fx * reach, lift) + (rx * runX + runZ * fx) * free + rx * this.haul + Math.sin(t * 3.1) * 0.035 * still;
+            const z = lerp(f.spot.z, seat.z + fz * reach, lift) + (rz * runX + runZ * fz) * free + rz * this.haul;
+            const y = -0.3 + f.fight.lift * 1.05 + (move === 'flick' ? Math.sin(t * 31) * 0.022 : 0);
             this.held.lerp(new THREE.Vector3(x, y, z), 1 - Math.exp(-dt * 12));
-            if (this.held.y < 0.06 && Math.random() < dt * (f.fight.flicking ? 16 : 6)) this.water.ripple(this.held.x, this.held.z, 0.16 + wild * 0.2);
+            if (this.held.y < 0.06 && Math.random() < dt * (move === 'flick' || move === 'run' ? 16 : 6)) this.water.ripple(this.held.x, this.held.z, 0.16 + wild * 0.2);
             const top = this.held.clone();
             top.y += 0.36;
             this.bob.lerp(top, 1 - Math.exp(-dt * 16));
@@ -819,7 +846,7 @@ export class World {
         }
         if (!list) return;
         const landed = f.phase === 'landed';
-        const wild = landed ? 0.16 * Math.max(0, Math.sin(t * 2.3)) + Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.flicking ? 1 : f.fight!.warning ? 0.5 : 0.12;
+        const wild = landed ? 0.16 * Math.max(0, Math.sin(t * 2.3)) + Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.move === 'flick' ? 1 : f.fight!.move === 'run' ? 0.7 : f.fight!.warning ? 0.5 : 0.12;
         const face = Math.atan2(-fwd.x, -fwd.z);
         this.hooked.forEach((s, i) => {
             const holder = s.root.parent!;

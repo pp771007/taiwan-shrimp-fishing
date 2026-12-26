@@ -15,7 +15,6 @@ export interface Seat {
     z: number;
     /** 面向池子的方向（繞 y 軸的角度，0 = 朝 -z） */
     yaw: number;
-    corner: boolean;
 }
 
 /** 椅子離池邊多遠 */
@@ -25,10 +24,10 @@ const SHORT_SEATS = [-0.95, 0.95];
 
 /** 一池十四個位子：長邊各五、短邊各二，跟真的比賽池一樣 */
 export const SEATS: readonly Seat[] = [
-    ...LONG_SEATS.map((x) => ({ x, z: POOL.z + SEAT_BACK, yaw: 0, corner: Math.abs(x) > 3 })),
-    ...SHORT_SEATS.map((z) => ({ x: POOL.x + SEAT_BACK, z: -z, yaw: Math.PI / 2, corner: true })),
-    ...LONG_SEATS.map((x) => ({ x: -x, z: -POOL.z - SEAT_BACK, yaw: Math.PI, corner: Math.abs(x) > 3 })),
-    ...SHORT_SEATS.map((z) => ({ x: -POOL.x - SEAT_BACK, z, yaw: -Math.PI / 2, corner: true })),
+    ...LONG_SEATS.map((x) => ({ x, z: POOL.z + SEAT_BACK, yaw: 0 })),
+    ...SHORT_SEATS.map((z) => ({ x: POOL.x + SEAT_BACK, z: -z, yaw: Math.PI / 2 })),
+    ...LONG_SEATS.map((x) => ({ x: -x, z: -POOL.z - SEAT_BACK, yaw: Math.PI })),
+    ...SHORT_SEATS.map((z) => ({ x: -POOL.x - SEAT_BACK, z, yaw: -Math.PI / 2 })),
 ].map((s, id) => ({ id, ...s }));
 
 export interface Shoal {
@@ -107,16 +106,10 @@ export class Pool {
     }
 
     /** 這一點有多少蝦：0.25 冷清 … 2 以上很熱 */
-    density(x: number, z: number, reach = 1): number {
+    density(x: number, z: number): number {
         let d = 0.25;
-        for (const s of this.shoals) {
-            const r = s.r * reach;
-            d += s.n * Math.exp(-((x - s.x) ** 2 + (z - s.z) ** 2) / (2 * r * r));
-        }
+        for (const s of this.shoals) d += s.n * Math.exp(-((x - s.x) ** 2 + (z - s.z) ** 2) / (2 * s.r * s.r));
         for (const b of BUBBLES) d += 0.45 * Math.exp(-((x - b.x) ** 2 + (z - b.z) ** 2) / 0.32);
-        const cornerX = POOL.x - Math.abs(x);
-        const cornerZ = POOL.z - Math.abs(z);
-        if (cornerX < 0.8 && cornerZ < 0.8) d += 0.18;
         return d * (1 + 0.6 * this.rush);
     }
 }

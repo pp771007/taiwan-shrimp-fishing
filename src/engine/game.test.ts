@@ -23,9 +23,22 @@ function run(game: Game, until: () => boolean, limitMs = 240_000): GameEvent[] {
     }
     throw new Error(`等不到（停在 ${game.fishing.phase}）`);
 }
-/** 用該有的手法把一隻拉上來 */
+/** 用該有的手法把一隻拉上來：彈就放、夾住就撐、往旁邊跑就往反方向帶 */
 function pull(f: Fishing): void {
-    if (f.phase === 'fight') f.setHold(!f.fight!.flicking && !f.fight!.warning && f.fight!.tension < 0.6);
+    if (f.phase !== 'fight') return;
+    const { move, next, warning, tension, breakAt, dir } = f.fight!;
+    const doing = move ?? (warning ? next : null);
+    f.lean = doing === 'run' ? -dir : 0;
+    f.setHold(doing !== 'flick' && tension < breakAt * (doing === 'grip' ? 0.9 : 0.6));
+}
+/** 正在吃、第二隻也靠過來了的那一刻 */
+function mated(seed: number): Game {
+    const game = seated({ rig: 'balance30', stats: { ...newSave().stats, caught: 90 } }, seed);
+    run(game, () => {
+        if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
+        return game.fishing.mate !== null;
+    });
+    return game;
 }
 function fight(game: Game): void {
     while (game.fishing.phase !== 'fight') {
@@ -209,6 +222,81 @@ describe('釣', () => {
         expect(game.drain().some((e) => e.type === 'gift' && e.why === 'double')).toBe(true);
     });
 
+    it('第二隻咬上之前拉只有一隻，等到牠咬上就是兩隻', () => {
+        const got = (wait: boolean) => {
+            for (let seed = 1; seed < 40; seed++) {
+                const game = mated(seed);
+                const f = game.fishing;
+                while (f.mate && !f.mate.leaving && !f.joined && wait) game.tick(20);
+                if (f.joined !== wait) continue;
+                f.strike();
+                if (f.fight) return f.fight.catches.length;
+            }
+            return 0;
+        };
+        expect([got(false), got(true)]).toEqual([1, 2]);
+    });
+
+    it('一直等第二隻，先吃的那隻會自己走掉', () => {
+        const ends = Array.from({ length: 30 }, (_, i) => {
+            const game = mated(i + 1);
+            return run(game, () => game.fishing.phase !== 'bite').some((e) => e.type === 'stolen' || e.type === 'cut' || e.type === 'left');
+        });
+        expect(ends.every(Boolean)).toBe(true);
+    });
+
+    it('夾住池底：撐著會拔開，放掉就沒進展', () => {
+        const after = (hold: boolean) => {
+            const game = seated();
+            fight(game);
+            const f = game.fishing.fight!;
+            Object.assign(f, { move: 'grip', moveLeft: 2600, gripMs: 0, lift: 0.3, tension: 0.2, strength: 0.8 });
+            for (let t = 0; t < 1000; t += 20) {
+                if (f.move === 'grip') game.fishing.setHold(hold);
+                game.tick(20);
+            }
+            return f.lift;
+        };
+        expect(after(true)).toBeGreaterThan(0.38);
+        expect(after(false)).toBeLessThan(0.3);
+    });
+
+    it('拖著線跑：手指往反方向帶才拉得動', () => {
+        const after = (lean: number) => {
+            const game = seated();
+            fight(game);
+            Object.assign(game.fishing.fight!, { move: 'run', dir: 1, moveLeft: 1200, lift: 0.3, tension: 0.2, strength: 1 });
+            game.fishing.setHold(true);
+            game.fishing.lean = lean;
+            for (let t = 0; t < 600 && game.fishing.phase === 'fight'; t += 20) game.tick(20);
+            return game.fishing.fight?.tension ?? 1;
+        };
+        expect(after(-1)).toBeLessThan(0.45);
+        expect(after(1)).toBeGreaterThan(0.75);
+    });
+
+    it('同一個點連續中，蝦子越聚越多；跑掉一隻就散光，換個地方也散光', () => {
+        const game = seated();
+        const f = game.fishing;
+        for (let i = 0; i < 3; i++) {
+            catchOne(game);
+            game.stow();
+        }
+        expect(f.gathered).toBeGreaterThan(1);
+        const near = f.gathered;
+        game.cast(...ahead(game), 1000);
+        expect(f.gathered).toBe(near);
+        f.reset();
+        expect(f.gathered).toBe(0);
+
+        fight(game);
+        f.gathered = 4;
+        f.fight!.tension = 9;
+        game.tick(20);
+        expect(f.gathered).toBe(0);
+        expect(game.drain().some((e) => e.type === 'scatter')).toBe(true);
+    });
+
     it('天秤下竿太快會打結，按夠久就不會', () => {
         const tangles = (heldMs: number) => {
             let n = 0;
@@ -316,8 +404,8 @@ describe('鄰座的戰帖', () => {
 
 it('變色的蝦照倍數回蝦，圖鑑記得是哪個顏色', () => {
     const game = seated();
-    const plain = game.quote([{ species: 'male', g: 100 }]).total;
-    expect(game.quote([{ species: 'male', g: 100, color: 'gold' }]).total).toBe(plain * 9);
+    const plain = game.quote([{ species: 'male', g: 300 }]).total;
+    expect(game.quote([{ species: 'male', g: 300, color: 'gold' }]).total).toBe(plain * 9);
     game.fishing.phase = 'landed';
     game.fishing.catches = [{ species: 'male', g: 100, color: 'gold' }];
     game.stow();

@@ -15,6 +15,7 @@ const teach = computed(() => s.game.save.stats.caught < 3);
     <!-- 手指穿過卡片點到場景，整個畫面都能收 -->
     <div class="card">
         <strong v-if="two" class="sign huge">雙弓！</strong>
+        <span v-if="card.streak > 1" class="tape streak">連中 {{ card.streak }}</span>
         <div class="pop" :class="{ two }">
             <section v-for="(c, i) in card.items" :key="i">
                 <h3 :class="c.color">{{ nameOf(c) }}</h3>
@@ -48,6 +49,7 @@ section { position: relative; }
 .size.s3 { font-size: 27px; border-width: 4px; }
 .two .size { position: static; margin-top: 4px; }
 @keyframes stamp { from { opacity: 0; transform: scale(2.6); } }
+.streak { position: relative; z-index: 1; margin-bottom: -26px; padding-inline: 16px; background: var(--red); color: #fff; font-size: 22px; rotate: -4deg; animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 .weight { color: var(--red); line-height: 1; white-space: nowrap; }
 .weight b { font-family: 'Shrimp Sign', sans-serif; font-size: 62px; font-weight: 400; letter-spacing: -0.02em; }
 .two .weight b { font-size: 48px; }

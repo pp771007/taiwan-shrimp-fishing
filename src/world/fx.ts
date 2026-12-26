@@ -1,5 +1,7 @@
 /** 會動的小東西：水花、氣泡、水底的蝦群、放蝦、煙、鄰座的浮標 */
 import * as THREE from 'three';
+import { speciesOf, type SpeciesId } from '../engine/balance.ts';
+import { GATHER_MAX, type Fishing } from '../engine/fishing.ts';
 import type { Npc } from '../engine/game.ts';
 import { BUBBLES, POOL, type Pool } from '../engine/pool.ts';
 import { canvasTexture, finish, lerp } from './kit.ts';
@@ -116,7 +118,8 @@ export class Swarm {
         }
     }
 
-    tick(dt: number, t: number, pool: Pool, water: Water, drops: Drops): void {
+    /** `bold`：停電，蝦子以為天黑了，到處在跳 */
+    tick(dt: number, t: number, pool: Pool, bold: boolean, water: Water, drops: Drops): void {
         this.list.forEach((w, i) => {
             const shoal = pool.shoals[w.home];
             const tx = shoal ? shoal.x + w.ox * shoal.r * 1.15 : w.ox * POOL.x * 0.92;
@@ -145,13 +148,144 @@ export class Swarm {
         });
         this.mesh.instanceMatrix.needsUpdate = true;
         // 有蝦的地方水面會動
-        this.hop -= dt * (1 + pool.rush * 2.5);
+        this.hop -= dt * (1 + pool.rush * 2.5 + (bold ? 3 : 0));
         if (this.hop < 0) {
             this.hop = 0.9 + Math.random() * 2.2;
             const w = this.list[Math.floor(Math.random() * 38)]!;
             water.ripple(w.x, w.z, 0.1 + Math.random() * 0.1);
-            if (Math.random() < 0.22 + pool.rush * 0.3) drops.burst(w.x, 0, w.z, 6, 0.75);
+            if (Math.random() < 0.22 + pool.rush * 0.3 + (bold ? 0.4 : 0)) drops.burst(w.x, 0, w.z, 6, 0.75);
         }
+    }
+}
+
+/** 聚過來的排前面，再來是正在吃的、靠過來的第二隻、被抖竿引來看一眼的 */
+const EATER = GATHER_MAX;
+const MATE = EATER + 1;
+const CURIOUS = MATE + 1;
+const GUESTS = CURIOUS + 1;
+const DART_S = 0.55;
+const CURIOUS_S = 2.6;
+interface Guest {
+    x: number;
+    z: number;
+    a: number;
+    /** 0 看不到 … 1 全身 */
+    show: number;
+    /** 被嚇到，正在往外衝，還剩幾秒 */
+    dart: number;
+    size: number;
+}
+/** 衝著這支鉤子來的蝦：比池子裡其他的靠近水面、顏色深，一眼數得出幾隻、多大隻、還有多遠 */
+export class Guests {
+    readonly mesh: THREE.InstancedMesh;
+    private readonly list: Guest[] = Array.from({ length: GUESTS }, () => ({ x: 0, z: 0, a: 0, show: 0, dart: 0, size: 1 }));
+    private curious = 0;
+    private curiousAngle = 0;
+    private hop = 0;
+
+    constructor() {
+        // 畫在水面上層的剪影：水再晃也數得出來
+        this.mesh = new THREE.InstancedMesh(shoalGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.66, depthWrite: false }), GUESTS);
+        this.mesh.frustumCulled = false;
+        this.mesh.renderOrder = 3;
+        for (let i = 0; i < GUESTS; i++) {
+            this.mesh.setMatrixAt(i, HIDDEN);
+            this.mesh.setColorAt(i, new THREE.Color(i === MATE ? '#7d2208' : '#0a2b27'));
+        }
+    }
+
+    /** 抖得剛好：附近一隻游過來看一眼 */
+    peek(): void {
+        this.curious = CURIOUS_S;
+        this.curiousAngle = -1.2 + Math.random() * 1.4;
+    }
+
+    /** `ahead` 座位面向哪裡 */
+    tick(dt: number, t: number, f: Fishing, ahead: { fx: number; fz: number; rx: number; rz: number }, water: Water): void {
+        this.curious = f.phase === 'soak' ? Math.max(0, this.curious - dt) : 0;
+        const { x, z } = f.spot;
+        const { mate } = f;
+        const near = mate ? Math.floor(mate.near * 3) : 0;
+        if (near > this.hop) water.ripple(this.list[MATE]!.x, this.list[MATE]!.z, 0.16);
+        this.hop = near;
+        this.list.forEach((g, i) => {
+            const want = this.place(i, t, f);
+            if (want) {
+                const dx = ahead.fx * Math.cos(want.angle) + ahead.rx * Math.sin(want.angle);
+                const dz = ahead.fz * Math.cos(want.angle) + ahead.rz * Math.sin(want.angle);
+                const at = { x: Math.max(-POOL.x + 0.1, Math.min(POOL.x - 0.1, x + dx * want.far)), z: Math.max(-POOL.z + 0.1, Math.min(POOL.z - 0.1, z + dz * want.far)) };
+                if (g.show <= 0) {
+                    // 從外面游進來，不是憑空冒出來
+                    g.x = x + dx * (want.far + 0.4);
+                    g.z = z + dz * (want.far + 0.4);
+                    g.a = Math.atan2(x - g.x, z - g.z);
+                }
+                g.dart = 0;
+                g.size = want.size;
+                g.show = Math.min(1, g.show + dt * 3);
+                const k = 1 - Math.exp(-dt * 4);
+                g.x += (at.x - g.x) * k;
+                g.z += (at.z - g.z) * k;
+                const face = Math.atan2(x - g.x, z - g.z) + want.turn;
+                g.a += Math.atan2(Math.sin(face - g.a), Math.cos(face - g.a)) * Math.min(1, dt * 6);
+            } else if (g.show > 0) {
+                if (f.phase === 'fight' && i >= EATER) g.show = 0;
+                else if (g.dart === 0) {
+                    g.dart = DART_S;
+                    g.a = Math.atan2(g.x - x, g.z - z) + (Math.random() - 0.5) * 0.7;
+                    water.ripple(g.x, g.z, 0.14);
+                } else {
+                    g.dart = Math.max(0.001, g.dart - dt);
+                    g.x += Math.sin(g.a) * 2.4 * dt;
+                    g.z += Math.cos(g.a) * 2.4 * dt;
+                    g.show = g.dart / DART_S;
+                    if (g.dart <= 0.001) g.show = g.dart = 0;
+                }
+            }
+            this.mesh.setMatrixAt(i, g.show > 0
+                ? m.compose(p.set(g.x, -0.045 + Math.sin(t * 2 + i) * 0.005, g.z), q.setFromEuler(e.set(0, g.a + Math.sin(t * 6 + i * 2) * 0.07, 0)), s.setScalar(g.size * g.show))
+                : HIDDEN);
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    /** 這一隻現在該在哪：離釣點多遠、哪個方向、頭轉多少（0 朝著餌） */
+    private place(i: number, t: number, f: Fishing): { angle: number; far: number; turn: number; size: number } | null {
+        const size = (id: SpeciesId) => {
+            const [min, max] = speciesOf(id).grams;
+            return 0.5 + (min + max) / 400;
+        };
+        if (i < EATER) return i < f.gathered ? { angle: (i / GATHER_MAX) * Math.PI * 2 + t * 0.3, far: 0.36 + (i % 2) * 0.09, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 } : null;
+        if (i === EATER) return f.phase === 'bite' && f.eating ? { angle: -2.3, far: 0.12, turn: 0, size: size(f.eater!) } : null;
+        if (i === MATE) return f.mate ? { angle: f.mate.angle, far: 0.12 + (1 - f.mate.near) * 0.85, turn: f.mate.leaving ? Math.PI : 0, size: size(f.mate.species.id) } : null;
+        return this.curious > 0 ? { angle: this.curiousAngle, far: 0.3, turn: 0, size: 0.8 } : null;
+    }
+}
+
+const CRUMBS = 16;
+/** 雞肝散掉之前，一屑一屑浮上來：越多越快散光 */
+export class Crumbs {
+    readonly mesh: THREE.InstancedMesh;
+    private readonly list = Array.from({ length: CRUMBS }, (_, i) => ({ a: i * 2.4, far: 0.05 + (i % 5) * 0.045, r: 0.008 + (i % 3) * 0.004 }));
+
+    constructor() {
+        this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshStandardMaterial({ color: '#b0452c', roughness: 0.8 }), CRUMBS);
+        this.mesh.frustumCulled = false;
+    }
+
+    /** `amount` 0 還好 … 1 散光 */
+    tick(t: number, amount: number, x: number, z: number): void {
+        this.mesh.visible = amount > 0;
+        if (!amount) return;
+        this.list.forEach((c, i) => {
+            const age = amount * CRUMBS - i;
+            const far = c.far + Math.max(0, age) * 0.012;
+            const a = c.a + t * 0.12;
+            this.mesh.setMatrixAt(i, age > 0
+                ? m.compose(p.set(x + Math.cos(a) * far, 0.003 + Math.sin(t * 3 + i) * 0.003, z + Math.sin(a) * far), q.setFromEuler(e.set(i, t * 0.4 + i, 0)), s.setScalar(c.r * Math.min(1, age)))
+                : HIDDEN);
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
     }
 }
 

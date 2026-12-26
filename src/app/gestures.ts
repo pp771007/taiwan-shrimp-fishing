@@ -1,6 +1,6 @@
 /**
  * 一根拇指玩到底：
- * 還沒下竿 → 拖著瞄準、放開下竿；等蝦 → 點一下抖竿、按住繃線、往上滑揚竿；拉扯 → 按住拉、放開鬆；上岸 → 點一下收。
+ * 還沒下竿 → 拖著瞄準、放開下竿；等蝦 → 點一下抖竿、按住繃線、往上滑揚竿；拉扯 → 按住拉、放開鬆、牠往旁邊跑就往反方向帶；上岸 → 點一下收。
  */
 import { rigOf } from '../engine/balance.ts';
 import type { Session } from './session.ts';
@@ -11,6 +11,8 @@ const TAP_MS = 180;
 const SWIPE_MS = 220;
 const SWIPE_PX = 34;
 const KEY_AIM_PX = 420;
+/** 往旁邊帶到底要移多少：拇指不用離開原本的位置，指節轉一下就到 */
+const LEAN_PX = 60;
 
 export function attachGestures(session: Session, stage: HTMLElement): void {
     const { world } = session;
@@ -20,6 +22,8 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     let downAt = 0;
     let trail: { t: number; x: number; y: number }[] = [];
     let holdTimer = 0;
+    /** 從哪裡開始算「往旁邊帶」 */
+    let leanFrom = 0;
     /** 這一次按下去已經揚過竿了 */
     let struck = false;
     let pressed = false;
@@ -32,6 +36,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         pressed = true;
         struck = false;
         downAt = performance.now();
+        leanFrom = x;
         const f = fishing();
         if (f.phase === 'ready') world.aiming = true;
         else if (f.phase === 'fight') f.setHold(true);
@@ -95,6 +100,10 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         }
         if (!playing()) return;
         const { phase } = fishing();
+        if (phase === 'fight') {
+            fishing().lean = Math.max(-1, Math.min(1, (x - leanFrom) / LEAN_PX));
+            return;
+        }
         if (phase === 'ready') {
             // 收線時手指就先放上來了，線一回來直接接著瞄準
             if (pressed && !world.aiming && !struck) press();
@@ -164,6 +173,15 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         const f = fishing();
         // 揚竿之後手指沒離開，就當作繼續拉
         if (pressed && f.phase === 'fight' && !f.holding && f.phaseT < 120) f.setHold(true);
+        if (f.fight) {
+            // 牠要往旁邊跑之前手指在哪，就從哪裡開始算
+            if (f.fight.move !== 'run' && !(f.fight.warning && f.fight.next === 'run')) {
+                leanFrom = x;
+                f.lean = 0;
+            }
+            const side = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
+            if (side) f.lean = side;
+        }
         if (keys.size && f.phase === 'ready') {
             const step = KEY_AIM_PX * dt;
             world.drag(((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * step, ((keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)) * step);
