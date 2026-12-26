@@ -1,20 +1,24 @@
-/** 手上的傢伙：竿子（會彎）、釣線、浮標、鉤子或天秤、握竿的手 */
+/** 手上的傢伙：竿子（會彎）、釣線、浮標、鉤子或天秤 */
 import * as THREE from 'three';
 import type { RigId, RodId } from '../engine/balance.ts';
-import { Batch, ball, cyl, finish, haloTexture, lathe, pill, ring, tube } from './kit.ts';
+import { GRIP_R, Hand } from './hand.ts';
+import { Batch, ball, cyl, finish, haloTexture, lathe, pill, tube } from './kit.ts';
 
 const ROD_SEGMENTS = 22;
 const ROD_SIDES = 8;
+/** 握把要跟膚色分得開，手和竿子才不會糊成一團 */
 const ROD_COLORS: Record<RodId, { body: string; wrap: string; grip: string }> = {
     public: { body: '#3f7f5c', wrap: '#e8e2c8', grip: '#6b4a33' },
-    soft: { body: '#c23b2e', wrap: '#ffd23f', grip: '#caa074' },
+    soft: { body: '#c23b2e', wrap: '#ffd23f', grip: '#5c2a22' },
     hard: { body: '#1f4fa8', wrap: '#dfe9ff', grip: '#22242b' },
-    carbon: { body: '#1c1d22', wrap: '#ff7a1a', grip: '#ddb27f' },
+    carbon: { body: '#1c1d22', wrap: '#ff7a1a', grip: '#3b3e48' },
 };
 
 export const FLOAT_TOP = 0.2;
 /** `sink` 1 個單位，浮標下去多少公尺 */
 const SINK_M = 0.088;
+
+const ALONG = new THREE.Vector3(0, 0, -1);
 
 /** 中心線會變形的管子：每一格重算頂點 */
 class BentTube {
@@ -120,34 +124,13 @@ function hookModel(rig: RigId): THREE.Group {
     return b.build(false);
 }
 
-/** 第一人稱看得到的那隻手 */
-function handModel(): THREE.Group {
-    const skin = '#eab58c';
-    const b = new Batch();
-    // 竿子沿 -z 穿過手心
-    b.add(ball(0.05, 18), skin, { x: 0.012, y: -0.03, z: 0.004, s: [0.92, 0.72, 1.12] }, 'skin');
-    for (let i = 0; i < 4; i++) {
-        const z = -0.034 + i * 0.0235;
-        b.add(tube([[0.044, -0.03, z], [0.034, 0.012, z - 0.003], [0.0, 0.0245, z - 0.005], [-0.026, 0.006, z - 0.004]], 0.0128 - i * 0.0005, 14, 9), skin, {}, 'skin', () => 0.97 + (i % 2) * 0.03);
-        b.add(ball(0.0125, 10), skin, { x: -0.0265, y: 0.004, z: z - 0.004 }, 'skin');
-    }
-    // 拇指壓在竿子上
-    b.add(tube([[-0.02, -0.03, 0.03], [-0.03, 0.0, 0.0], [-0.012, 0.024, -0.036], [-0.003, 0.027, -0.058]], 0.0142, 16, 9), skin, {}, 'skin');
-    b.add(ball(0.0142, 10), skin, { x: -0.003, y: 0.027, z: -0.058 }, 'skin');
-    b.add(ball(0.0095, 10), '#f7d3b8', { x: -0.003, y: 0.0365, z: -0.061, s: [0.85, 0.42, 1.05] }, 'skin');
-    b.add(tube([[0.012, -0.032, 0.03], [0.022, -0.05, 0.1], [0.045, -0.095, 0.22], [0.07, -0.15, 0.36]], 0.037, 16, 12), skin, {}, 'skin');
-    b.add(tube([[0.05, -0.105, 0.25], [0.072, -0.155, 0.36], [0.1, -0.21, 0.5]], 0.06, 10, 14), '#2f7fd0', {}, 'matte');
-    b.add(ring(0.059, 0.007, 20), '#ffffff', { x: 0.05, y: -0.105, z: 0.25, rx: 0.42, ry: -0.2 });
-    // 紅繩手鍊
-    b.add(ring(0.0385, 0.0048, 20), '#d6231c', { x: 0.0225, y: -0.052, z: 0.108, rx: 0.4, ry: -0.2 }, 'plastic');
-    b.add(ball(0.0085, 8), '#7fd6b0', { x: 0.013, y: -0.017, z: 0.119 }, 'plastic');
-    return b.build(false);
-}
 
 export class Tackle {
     readonly root = new THREE.Group();
     readonly float = floatModel();
-    readonly hand = handModel();
+    private readonly hand = new Hand();
+    /** 竿子尾巴的橡皮塞 */
+    private readonly plug = new Batch().add(ball(GRIP_R * 1.08, 20), '#1d1e22', { s: [1, 1, 0.42] }).build(false);
     /** 竿尾，蝦子與線從這裡掛下去 */
     readonly tip = new THREE.Vector3();
     private mirror: THREE.Group;
@@ -187,7 +170,7 @@ export class Tackle {
         this.bulb.position.y = FLOAT_TOP;
         this.bulb.renderOrder = 6;
         this.float.add(this.bulb);
-        this.root.add(this.rod.mesh, this.line.mesh, this.lower.mesh, this.float, this.mirror, this.hook, this.hand);
+        this.root.add(this.rod.mesh, this.line.mesh, this.lower.mesh, this.float, this.mirror, this.hook, this.hand.root, this.plug);
     }
 
     private makeRod(id: RodId): BentTube {
@@ -198,7 +181,7 @@ export class Tackle {
         const red = new THREE.Color('#ff3b1f');
         const radii = this.points.map((_, i) => {
             const s = i / (ROD_SEGMENTS - 1);
-            return i < 4 ? 0.0135 : 0.0092 * (1 - s) + 0.0018;
+            return i < 4 ? GRIP_R : 0.0092 * (1 - s) + 0.0018;
         });
         return new BentTube(radii, ROD_SIDES, finish('plastic'), (i) => (i < 4 ? grip : i === ROD_SEGMENTS - 1 || i === ROD_SEGMENTS - 2 ? red : i % 5 === 4 ? wrap : body));
     }
@@ -220,16 +203,16 @@ export class Tackle {
     }
 
     /**
-     * `grip` 握把在哪、`out` 竿子往哪個方向伸、`tip` 竿尾想在哪；`load` 0 直的 … 1 彎到底。
+     * `grip` 握把在哪、`out` 竿子往哪個方向伸、`tip` 竿尾想在哪、`elbow` 手肘在哪；`load` 0 直的 … 1 彎到底。
      * 竿尾被往下拉時，中段保持原本的方向，彎的是前半截
      */
-    bend(grip: THREE.Vector3, out: THREE.Vector3, tip: THREE.Vector3, load: number): void {
+    bend(grip: THREE.Vector3, out: THREE.Vector3, tip: THREE.Vector3, load: number, elbow: THREE.Vector3): void {
         const len = grip.distanceTo(tip) * (1 + load * 0.1);
         for (let i = 0; i < ROD_SEGMENTS; i++) {
             const s = i / (ROD_SEGMENTS - 1);
             const p = this.points[i]!;
-            // 最後一節握把露在手的後面
-            const straight = p.copy(grip).addScaledVector(out, i === 0 ? -0.1 : s * len);
+            // 握把的尾巴穿過手掌，從手腕底下露出一小截
+            const straight = p.copy(grip).addScaledVector(out, i === 0 ? len * 0.05 - 0.098 : s * len);
             if (i === 0) continue;
             // 越靠近竿尾，越往實際的竿尾靠過去
             const k = Math.pow(s, 2.1 - Math.min(0.5, load * 0.35));
@@ -238,11 +221,9 @@ export class Tackle {
         }
         this.rod.set(this.points);
         this.tip.copy(this.points[ROD_SEGMENTS - 1]!);
-        // 手照著握把的方向擺
-        this.hand.position.copy(grip).addScaledVector(out, len * 0.05);
-        const back = out.clone().negate();
-        const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
-        this.hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, back.clone().cross(right), back));
+        this.plug.position.copy(this.points[0]!);
+        this.plug.quaternion.setFromUnitVectors(ALONG, out);
+        this.hand.hold(grip.clone().addScaledVector(out, len * 0.05), out, elbow);
     }
 
     /** 竿尾到浮標那段線；`slack` 垂多少 */

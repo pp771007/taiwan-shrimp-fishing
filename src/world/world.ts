@@ -648,7 +648,9 @@ export class World {
         const out = bent.clone().sub(grip);
         out.y += out.length() * (0.12 + this.load * 0.24);
         out.normalize();
-        this.tackle.bend(grip, out, bent, this.load);
+        // 手肘在鏡頭外的右下角
+        const elbow = this.camera.position.clone().addScaledVector(fwd, 0.16).addScaledVector(right, 0.24).addScaledVector(up, -0.4);
+        this.tackle.bend(grip, out, bent, this.load, elbow);
 
         this.drawBob(dt, t, inWater, rx, rz);
         this.drawHooked(dt, t, right, up, fwd);
