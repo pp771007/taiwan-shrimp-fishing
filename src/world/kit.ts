@@ -1,0 +1,154 @@
+/** 用程式堆模型的工具：同一種材質的東西合成一個網格，整間店只要十幾次繪製 */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'glow';
+
+const FINISH: Record<Finish, () => THREE.Material> = {
+    matte: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
+    plastic: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.9 }),
+    metal: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 }),
+    skin: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
+    glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+};
+const made = new Map<Finish, THREE.Material>();
+export function finish(kind: Finish): THREE.Material {
+    let mat = made.get(kind);
+    if (!mat) made.set(kind, (mat = FINISH[kind]()));
+    return mat;
+}
+
+const tint = new THREE.Color();
+export function paint(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
+    const pos = geo.attributes.position!;
+    const colors = new Float32Array(pos.count * 3);
+    tint.set(color);
+    for (let i = 0; i < pos.count; i++) {
+        const k = shade ? shade(pos.getX(i), pos.getY(i), pos.getZ(i)) : 1;
+        colors[i * 3] = tint.r * k;
+        colors[i * 3 + 1] = tint.g * k;
+        colors[i * 3 + 2] = tint.b * k;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geo;
+}
+
+export interface Place {
+    x?: number;
+    y?: number;
+    z?: number;
+    rx?: number;
+    ry?: number;
+    rz?: number;
+    s?: number | readonly [number, number, number];
+}
+const euler = new THREE.Euler();
+const quat = new THREE.Quaternion();
+const at = new THREE.Vector3();
+const size = new THREE.Vector3();
+export function placed(p: Place): THREE.Matrix4 {
+    const s = p.s ?? 1;
+    return new THREE.Matrix4().compose(
+        at.set(p.x ?? 0, p.y ?? 0, p.z ?? 0),
+        quat.setFromEuler(euler.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0, 'YXZ')),
+        typeof s === 'number' ? size.set(s, s, s) : size.set(s[0], s[1], s[2]),
+    );
+}
+
+/** 一堆零件 → 每種材質一個網格 */
+export class Batch {
+    private parts = new Map<Finish, THREE.BufferGeometry[]>();
+    private base = new THREE.Matrix4();
+
+    /** 之後加的零件都以這裡為原點 */
+    origin(p: Place = {}): this {
+        this.base = placed(p);
+        return this;
+    }
+
+    add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: (x: number, y: number, z: number) => number): this {
+        const g = geo.index ? geo.toNonIndexed() : geo.clone();
+        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+        paint(g, color, shade);
+        g.applyMatrix4(placed(p)).applyMatrix4(this.base);
+        const list = this.parts.get(kind);
+        if (list) list.push(g);
+        else this.parts.set(kind, [g]);
+        return this;
+    }
+
+    build(shadow = true): THREE.Group {
+        const group = new THREE.Group();
+        for (const [kind, list] of this.parts) {
+            const mesh = new THREE.Mesh(mergeGeometries(list), finish(kind));
+            mesh.castShadow = shadow && kind !== 'glow';
+            mesh.receiveShadow = kind !== 'glow';
+            group.add(mesh);
+        }
+        return group;
+    }
+}
+
+export const box = (w: number, h: number, d: number, r = 0.02, seg = 2) =>
+    r > 0 ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d);
+export const cyl = (top: number, bottom: number, h: number, seg = 20, open = false) => new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
+export const ball = (r: number, seg = 20) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7)));
+export const pill = (r: number, len: number, seg = 14) => new THREE.CapsuleGeometry(r, len, 5, seg);
+export const ring = (r: number, tube: number, seg = 28, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, 8, seg, arc);
+export const lathe = (points: readonly (readonly [number, number])[], seg = 24) =>
+    new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+export const tube = (points: readonly (readonly [number, number, number])[], r: number, seg = 20, radial = 8) =>
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, radial);
+
+/** 畫布貼圖 */
+export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: readonly [number, number]): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    draw(canvas.getContext('2d')!);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    if (repeat) {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(...repeat);
+    }
+    return tex;
+}
+
+/** 腳底下那塊軟影子：比即時陰影便宜，也不會抖 */
+let blobTex: THREE.Texture | null = null;
+export function blob(rx: number, rz: number, alpha = 0.5): THREE.Mesh {
+    blobTex ??= canvasTexture(64, 64, (g) => {
+        const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(0.55, 'rgba(0,0,0,.45)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+    });
+    const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(rx * 2, rz * 2).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: alpha, depthWrite: false }),
+    );
+    mesh.renderOrder = 1;
+    return mesh;
+}
+
+/** 固定順序的假亂數：擺設每次開都一樣 */
+export function scatter(seed: number): () => number {
+    let s = seed;
+    return () => {
+        s = (s * 16807) % 2147483647;
+        return s / 2147483647;
+    };
+}
+
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const smooth01 = (t: number) => {
+    const c = Math.min(1, Math.max(0, t));
+    return c * c * (3 - 2 * c);
+};
+/** 跟影格率無關的追趕 */
+export const chase = (from: number, to: number, speed: number, dt: number) => to + (from - to) * Math.exp(-speed * dt);

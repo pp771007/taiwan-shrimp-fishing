@@ -1,0 +1,228 @@
+/**
+ * 會調的數字都在這裡。收支照 docs/design.md「錢」那一節的目標，用 `npm run sim` 量。
+ * 真實蝦場的依據（價格、行話、裝備取捨）見 docs/research.md。
+ */
+
+/** 遊戲裡一小時 = 真實五分鐘 */
+export const HOUR_MS = 300_000;
+export const JIN_G = 600;
+export const LIANG_PER_JIN = 16;
+
+// ------ 蝦子
+
+export type SpeciesId =
+    | 'female' | 'roe' | 'male' | 'blue' | 'soft' | 'kuruma' | 'ribbon' | 'remote' | 'bigbro' | 'king';
+
+export interface Species {
+    id: SpeciesId;
+    name: string;
+    /** 圖鑑上那一句 */
+    note: string;
+    grams: readonly [number, number];
+    /** 回蝦一斤多少 */
+    pricePerJin: number;
+    /** 平常被抽到的份量；0 = 只由事件放進來 */
+    weight: number;
+    /** 蝦王榜爬到第幾階才開始出現 */
+    fromRank: number;
+    /** 0 老實 … 1 狡猾：試探次數、會不會搬餌、停留多短 */
+    cunning: number;
+    /** 拉扯的力氣 */
+    strength: number;
+    /** 彈尾巴的節奏：間隔、每次多久（毫秒） */
+    flickEvery: readonly [number, number];
+    flickFor: readonly [number, number];
+    male: boolean;
+    big: boolean;
+}
+
+export const SPECIES: readonly Species[] = [
+    { id: 'female', name: '母蝦', note: '蝦場的基本盤，肉甜。', grams: [40, 66], pricePerJin: 300, weight: 40, fromRank: 0, cunning: 0.15, strength: 0.75, flickEvery: [1300, 2000], flickFor: [320, 480], male: false, big: false },
+    { id: 'male', name: '公蝦', note: '螯長力氣大，喜歡把餌拖走再吃。', grams: [68, 118], pricePerJin: 330, weight: 30, fromRank: 0, cunning: 0.35, strength: 1, flickEvery: [1100, 1800], flickFor: [380, 560], male: true, big: false },
+    { id: 'roe', name: '紅頭母蝦', note: '頭裡滿滿的膏，內行人專挑這種。', grams: [50, 82], pricePerJin: 420, weight: 12, fromRank: 1, cunning: 0.3, strength: 0.85, flickEvery: [1200, 1900], flickFor: [320, 500], male: false, big: false },
+    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。拉太兇會斷。', grams: [45, 78], pricePerJin: 560, weight: 7, fromRank: 2, cunning: 0.25, strength: 1.35, flickEvery: [1500, 2300], flickFor: [260, 380], male: false, big: false },
+    { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一下餌就搶，彈個不停。', grams: [34, 60], pricePerJin: 620, weight: 7, fromRank: 3, cunning: 0.1, strength: 0.9, flickEvery: [620, 980], flickFor: [240, 360], male: false, big: false },
+    { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，被夾到會記一輩子。', grams: [130, 215], pricePerJin: 400, weight: 8, fromRank: 2, cunning: 0.6, strength: 1.3, flickEvery: [950, 1500], flickFor: [450, 720], male: true, big: true },
+    { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，拿去櫃台有好康。', grams: [70, 120], pricePerJin: 330, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, flickEvery: [1000, 1700], flickFor: [380, 560], male: true, big: false },
+    { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 700, weight: 3, fromRank: 3, cunning: 0.55, strength: 1.2, flickEvery: [900, 1600], flickFor: [420, 640], male: true, big: true },
+    { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 760, weight: 2.5, fromRank: 5, cunning: 0.8, strength: 1.55, flickEvery: [820, 1350], flickFor: [520, 820], male: true, big: true },
+    { id: 'king', name: '蝦王', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1400, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, flickEvery: [720, 1250], flickFor: [600, 1000], male: true, big: true },
+];
+
+export const speciesOf = (id: SpeciesId): Species => SPECIES.find((s) => s.id === id)!;
+
+// ------ 釣餌
+
+export type BaitId = 'dry' | 'liver' | 'greenTail' | 'pork' | 'gut' | 'shrimpMeat';
+
+export interface Bait {
+    id: BaitId;
+    name: string;
+    note: string;
+    /** 一盒多少錢、幾份；店家附的是 0 元、用不完 */
+    price: number;
+    uses: number;
+    /** 越香蝦子越快來 */
+    aroma: number;
+    /** 被偷吃或釣到之後，這份餌還在的機率 */
+    tough: number;
+    /** 泡多久會散（毫秒） */
+    dissolveMs?: number;
+    /** 在同一個點待越久越香，每秒加多少、最多加多少 */
+    gather?: { perSec: number; max: number };
+    /** 大隻的特別愛、小隻的不理 */
+    bigOnly?: boolean;
+    fromRank: number;
+}
+
+export const BAITS: readonly Bait[] = [
+    { id: 'dry', name: '乾蝦米', note: '店家附的，用不完', price: 0, uses: Infinity, aroma: 1, tough: 0, fromRank: 0 },
+    { id: 'liver', name: '雞肝', note: '最香，泡久會散', price: 45, uses: 20, aroma: 1.8, tough: 0, dissolveMs: 13_000, fromRank: 0 },
+    { id: 'pork', name: '豬肉條', note: '耐咬，一份釣好幾隻', price: 60, uses: 15, aroma: 1.3, tough: 0.7, fromRank: 1 },
+    { id: 'greenTail', name: '赤尾青', note: '白亮顯眼，稀有的也愛', price: 80, uses: 20, aroma: 1.55, tough: 0.1, fromRank: 2 },
+    { id: 'gut', name: '虱目魚腸', note: '守同一點越釣越多', price: 90, uses: 15, aroma: 1.35, tough: 0.45, gather: { perSec: 0.014, max: 1.1 }, fromRank: 3 },
+    { id: 'shrimpMeat', name: '泰國蝦肉', note: '大隻的才來', price: 120, uses: 15, aroma: 1.3, tough: 0.25, bigOnly: true, fromRank: 4 },
+];
+export const baitOf = (id: BaitId): Bait => BAITS.find((b) => b.id === id)!;
+
+// ------ 釣竿、釣鉤、釣組
+
+export type RodId = 'public' | 'soft' | 'hard' | 'carbon';
+export interface Rod {
+    id: RodId;
+    name: string;
+    note: string;
+    price: number;
+    fromRank: number;
+    feet: number;
+    /** 上岸速度 */
+    lift: number;
+    /** 拉扯時線有多容易緊 */
+    stress: number;
+}
+export const RODS: readonly Rod[] = [
+    { id: 'public', name: '公用竿', note: '尾巴有點歪', price: 0, fromRank: 0, feet: 5, lift: 0.88, stress: 1 },
+    { id: 'soft', name: '軟調竿', note: '彎得下去，不容易噴蝦', price: 600, fromRank: 0, feet: 6, lift: 0.96, stress: 0.8 },
+    { id: 'hard', name: '硬調竿', note: '上岸快，手要輕', price: 2000, fromRank: 3, feet: 6, lift: 1.32, stress: 1.02 },
+    { id: 'carbon', name: '高碳長竿', note: '又遠又穩', price: 5000, fromRank: 5, feet: 7, lift: 1.35, stress: 0.78 },
+];
+export const rodOf = (id: RodId): Rod => RODS.find((r) => r.id === id)!;
+
+export type HookId = 'public' | 'sharp' | 'master';
+export interface Hook {
+    id: HookId;
+    name: string;
+    note: string;
+    price: number;
+    fromRank: number;
+    /** 線可以多緊才會脫鉤 */
+    hold: number;
+}
+export const HOOKS: readonly Hook[] = [
+    { id: 'public', name: '公用鉤', note: '勾得到，也掉得掉', price: 0, fromRank: 0, hold: 1 },
+    { id: 'sharp', name: '細尖鉤', note: '比較不會掉', price: 500, fromRank: 1, hold: 1.16 },
+    { id: 'master', name: '名匠鉤', note: '咬住就跑不掉', price: 3000, fromRank: 4, hold: 1.32 },
+];
+export const hookOf = (id: HookId): Hook => HOOKS.find((h) => h.id === id)!;
+
+export type RigId = 'pair' | 'balance15' | 'balance22' | 'balance30';
+export interface Rig {
+    id: RigId;
+    name: string;
+    note: string;
+    price: number;
+    fromRank: number;
+    /** 第一隻吃餌時，第二隻也來咬的機率 */
+    double: number;
+    /** 找蝦的範圍 */
+    reach: number;
+    /** 浮標訊號清不清楚 */
+    clarity: number;
+    balance: boolean;
+}
+export const RIGS: readonly Rig[] = [
+    { id: 'pair', name: '長短鉤', note: '訊號清楚', price: 0, fromRank: 0, double: 0.12, reach: 1, clarity: 1, balance: false },
+    { id: 'balance15', name: '天秤 15 公分', note: '兩支鉤子分開，容易雙弓', price: 1200, fromRank: 2, double: 0.3, reach: 1.1, clarity: 0.86, balance: true },
+    { id: 'balance22', name: '天秤 22 公分', note: '更開，更容易雙弓', price: 2800, fromRank: 4, double: 0.42, reach: 1.18, clarity: 0.8, balance: true },
+    { id: 'balance30', name: '天秤 30 公分', note: '比賽上限', price: 6000, fromRank: 6, double: 0.54, reach: 1.26, clarity: 0.76, balance: true },
+];
+export const rigOf = (id: RigId): Rig => RIGS.find((r) => r.id === id)!;
+
+/** 天秤下竿要按住這麼久才穩，太早放手的打結機率照差多少算 */
+export const BALANCE_SETTLE_MS = 750;
+export const BALANCE_TANGLE_MAX = 0.6;
+
+export type Depth = 'shallow' | 'normal' | 'deep';
+export const DEPTHS: readonly { id: Depth; name: string; note: string; signal: number; wait: number; noise: number; cut: number }[] = [
+    { id: 'shallow', name: '淺', note: '訊號大，假動作也多', signal: 1.4, wait: 1.08, noise: 1, cut: 0.8 },
+    { id: 'normal', name: '標準', note: '老闆幫你量的', signal: 1, wait: 1, noise: 0, cut: 1 },
+    { id: 'deep', name: '深', note: '蝦來得快，訊號小、容易被剪線', signal: 0.62, wait: 0.8, noise: 0, cut: 1.7 },
+];
+export const depthOf = (id: Depth) => DEPTHS.find((d) => d.id === id)!;
+
+// ------ 飲料：雙弓或彩帶蝦換來的，買不到
+
+export type DrinkId = 'tea' | 'sarsaparilla' | 'sport' | 'energy' | 'ramune';
+export interface Drink {
+    id: DrinkId;
+    name: string;
+    effect: string;
+    weight: number;
+}
+export const DRINK_MS = 90_000;
+export const DRINKS: readonly Drink[] = [
+    { id: 'tea', name: '冰紅茶', effect: '蝦子咬著不放比較久', weight: 30 },
+    { id: 'sarsaparilla', name: '沙士', effect: '蝦子來得更快', weight: 26 },
+    { id: 'sport', name: '運動飲料', effect: '蝦子比較沒力', weight: 20 },
+    { id: 'energy', name: '提神飲料', effect: '真的吃餌時浮標會發亮', weight: 14 },
+    { id: 'ramune', name: '彈珠汽水', effect: '雙弓機率加倍', weight: 10 },
+];
+export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
+
+// ------ 錢
+
+export const START_COINS = 1800;
+export const TICKETS: readonly { hours: number; price: number }[] = [
+    { hours: 1, price: 400 },
+    { hours: 2, price: 750 },
+    { hours: 3, price: 1000 },
+];
+export const RENEW_PRICE = 400;
+/** 老闆的肚量：最近回蝦超過這麼重就開始降價，最多降到這個比例 */
+export const BUYBACK = { fullG: 4 * JIN_G, perJin: 0.07, floor: 0.6, recoverGPerHour: 1.7 * JIN_G };
+
+// ------ 蝦王榜：一小時釣幾公克
+
+export interface Rival {
+    id: string;
+    name: string;
+    title: string;
+    hourG: number;
+    /** 贏過他之後他說的話 */
+    line: string;
+    reward: { coins?: number; drinks?: readonly DrinkId[] };
+}
+export const RIVALS: readonly Rival[] = [
+    { id: 'kid', name: '小寶', title: '國小三年級', hourG: 240, line: '你作弊啦！我要跟我阿公講！', reward: { coins: 200 } },
+    { id: 'couple', name: '阿哲與小雯', title: '第三次約會', hourG: 480, line: '我們是來約會的，又不是來釣蝦的。', reward: { drinks: ['tea'] } },
+    { id: 'rider', name: '阿凱', title: '外送中', hourG: 780, line: '單子要超時了，先這樣！', reward: { coins: 400 } },
+    { id: 'accountant', name: '陳會計', title: '報稅季剛結束', hourG: 1080, line: '你這個投資報酬率，不合理。', reward: { drinks: ['sarsaparilla', 'sport'] } },
+    { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1320, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
+    { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1580, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
+    { id: 'pro', name: '小高', title: '隊服上有五個贊助商', hourG: 1850, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
+    { id: 'uncle', name: '阿土伯', title: '這張椅子坐了三十年', hourG: 2200, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
+];
+
+// ------ 蝦王賽
+
+export const MATCH_MS = 250_000;
+/** 對手在整場裡大約會釣到幾隻 */
+export const MATCH_RIVALS: readonly { id: string; name: string; count: number }[] = [
+    { id: 'uncle', name: '阿土伯', count: 16 },
+    { id: 'pro', name: '小高', count: 15 },
+    { id: 'teacher', name: '林老師', count: 12 },
+    { id: 'chef', name: '鴻哥', count: 10 },
+];
+export const MATCH_PRIZE = 5000;
+/** 蝦王：拿到冠軍之後才會出來，隔這麼多小時一次，時候到了每次下竿的機率 */
+export const KING = { everyHours: 4, chance: 0.06 };
