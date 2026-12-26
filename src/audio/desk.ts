@@ -29,6 +29,8 @@ export interface Hiss {
 }
 
 const ROOM_S = 1.1;
+/** 量出來的：預設音量時音樂約 −21 LUFS，跟一般手機遊戲差不多 */
+const LOUD = 2.3;
 
 export class Desk {
     readonly ctx: AudioContext;
@@ -41,10 +43,19 @@ export class Desk {
 
     constructor() {
         const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
-        const out = ctx.createDynamicsCompressor();
-        out.threshold.value = -14;
-        out.ratio.value = 5;
-        out.connect(ctx.destination);
+        // 手機喇叭小：先整體推大，再用限幅器擋住，疊再多聲音也不會破
+        const out = ctx.createGain();
+        out.gain.value = LOUD;
+        const glue = ctx.createDynamicsCompressor();
+        glue.threshold.value = -14;
+        glue.ratio.value = 3;
+        const limit = ctx.createDynamicsCompressor();
+        limit.threshold.value = -4;
+        limit.knee.value = 0;
+        limit.ratio.value = 20;
+        limit.attack.value = 0.001;
+        limit.release.value = 0.09;
+        out.connect(glue).connect(limit).connect(ctx.destination);
 
         this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const n = this.noise.getChannelData(0);

@@ -47,15 +47,15 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.tone({ f: 150, to: 82, dur: 0.12, gain: 0.3 });
         d.hiss({ f: 700, to: 1500, q: 2.2, at: 0.05, dur: 0.12, gain: 0.08 });
     },
-    cast: (d) => d.hiss({ f: 500, to: 2600, q: 1.6, dur: 0.24, gain: 0.2, attack: 0.09 }),
+    cast: (d) => d.hiss({ f: 500, to: 2600, q: 1.2, dur: 0.26, gain: 0.5, attack: 0.09 }),
     splash: (d) => water(d, 1, 0.42),
     plop: (d) => water(d, 0.8 + Math.random() * 0.5, 0.13),
     jig: (d) => d.tone({ f: 880, to: 420, dur: 0.07, gain: 0.14, room: 0.2 }),
     nibble: (d) => {
-        for (const at of [0, 0.09, 0.2]) d.tone({ f: 1050 + Math.random() * 160, to: 760, at, dur: 0.035, gain: 0.1, type: 'triangle' });
+        for (const at of [0, 0.09, 0.2]) d.tone({ f: 1050 + Math.random() * 160, to: 760, at, dur: 0.05, gain: 0.2, type: 'triangle', room: 0.12 });
     },
     fake: (d) => d.tone({ f: 620, to: 340, dur: 0.12, gain: 0.17, room: 0.15 }),
-    carry: (d) => d.hiss({ f: 480, to: 900, q: 3, dur: 0.5, gain: 0.09, attack: 0.2 }),
+    carry: (d) => d.hiss({ f: 480, to: 900, q: 2, dur: 0.5, gain: 0.4, attack: 0.2 }),
     take: (d) => {
         d.tone({ f: 360, to: 130, dur: 0.42, gain: 0.34, attack: 0.02, room: 0.25 });
         d.tone({ f: 180, to: 70, dur: 0.5, gain: 0.26, attack: 0.03 });
@@ -68,7 +68,10 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.tone({ f: 420, to: 60, dur: 0.6, gain: 0.34, room: 0.25 });
         d.hiss({ f: 900, to: 260, q: 1.2, dur: 0.5, gain: 0.16 });
     },
-    spook: (d) => d.hiss({ f: 900, to: 2600, q: 1.2, dur: 0.18, gain: 0.13 }),
+    spook: (d) => {
+        d.hiss({ f: 900, to: 2600, q: 1, dur: 0.22, gain: 0.42 });
+        d.tone({ f: 420, to: 760, dur: 0.1, gain: 0.1, type: 'triangle' });
+    },
     hook: (d) => {
         d.tone({ f: 260, to: 1250, dur: 0.12, gain: 0.2, type: 'sawtooth' });
         water(d, 1.15, 0.4);
@@ -85,7 +88,7 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.tone({ f: 640, to: 210, dur: 0.34, gain: 0.2, type: 'triangle' });
         water(d, 1, 0.24);
     },
-    reel: (d) => d.hiss({ f: 1900, to: 900, q: 1.4, dur: 0.17, gain: 0.12, attack: 0.03 }),
+    reel: (d) => d.hiss({ f: 1900, to: 900, q: 1.2, dur: 0.18, gain: 0.34, attack: 0.03 }),
     tangle: (d) => {
         for (let i = 0; i < 5; i++) d.tone({ f: 330 + (i % 2) * 90, at: i * 0.07, dur: 0.07, gain: 0.12, type: 'square' });
     },
@@ -110,9 +113,11 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         for (const [n, at, dur] of [['C4', 0, 0.3], ['G4', 0.3, 0.3], ['C5', 0.6, 0.45], ['E5', 1.05, 0.2], ['D5', 1.25, 0.2], ['C5', 1.45, 0.2], ['G5', 1.65, 1.4], ['E5', 1.65, 1.4], ['C5', 1.65, 1.4], ['C4', 1.65, 1.4]] as const) d.tone({ f: pitch(n), at, dur, gain: 0.13, type: 'sawtooth', attack: 0.02, room: 0.55 });
     },
     omen: (d) => {
-        d.tone({ f: 46, to: 34, dur: 3.2, gain: 0.5, attack: 0.7 });
-        d.hiss({ f: 130, to: 70, q: 0.8, type: 'lowpass', dur: 3, gain: 0.5, attack: 0.8, room: 0.5 });
-        d.tone({ f: 311, to: 293, at: 0.8, dur: 2.2, gain: 0.05, attack: 0.8, type: 'triangle', room: 0.8 });
+        // 手機喇叭放不出五十赫茲以下，靠上面那兩個音撐氣氛
+        d.tone({ f: 46, to: 34, dur: 3.2, gain: 0.22, attack: 0.7 });
+        d.tone({ f: 138, to: 104, dur: 3, gain: 0.16, attack: 0.7, type: 'sawtooth', room: 0.4 });
+        d.hiss({ f: 130, to: 70, q: 0.8, type: 'lowpass', dur: 3, gain: 0.25, attack: 0.8, room: 0.5 });
+        d.tone({ f: 311, to: 293, at: 0.8, dur: 2.2, gain: 0.1, attack: 0.8, type: 'triangle', room: 0.8 });
     },
     gift: (d) => {
         d.hiss({ f: 2600, to: 5600, q: 0.8, dur: 0.22, gain: 0.16 });
@@ -132,7 +137,7 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.hiss({ f: 900, to: 300, q: 0.7, dur: 0.6, gain: 0.2 });
         d.tone({ f: 233, to: 140, dur: 0.4, gain: 0.14, type: 'triangle' });
     },
-    scrub: (d) => d.hiss({ f: 1500 + Math.random() * 900, q: 1.1, dur: 0.09, gain: 0.12, attack: 0.02 }),
+    scrub: (d) => d.hiss({ f: 1500 + Math.random() * 900, q: 0.9, dur: 0.11, gain: 0.34, attack: 0.02 }),
     scale: (d) => {
         d.tone({ f: 1960, dur: 0.07, gain: 0.09, type: 'square' });
         d.tone({ f: 1960, at: 0.12, dur: 0.1, gain: 0.09, type: 'square' });
@@ -175,6 +180,7 @@ export class Audio {
     private creakGain: GainNode | null = null;
     private sizzleLoop: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private bubbles: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+    private mute = false;
     private mood: Mood = 'off';
     private levels = { music: 0, sound: 0 };
     private blip = 0;
@@ -186,8 +192,15 @@ export class Audio {
             if (this.desk.ctx.state !== 'running') void this.desk.ctx.resume();
             return;
         }
-        if (!('AudioContext' in window)) return;
-        const d = (this.desk = new Desk());
+        if (this.mute || !('AudioContext' in window)) return;
+        let d: Desk;
+        try {
+            d = this.desk = new Desk();
+        } catch {
+            // 喇叭被別的程式佔住、系統不給：沒聲音也要能玩
+            this.mute = true;
+            return;
+        }
         this.band = new Band(d);
         this.strain = d.loop('bandpass', 700, 4);
         this.sizzleLoop = d.loop('highpass', 3200, 0.6);
@@ -213,7 +226,7 @@ export class Audio {
         if (!this.desk) return;
         const t = this.desk.now;
         // 聽起來的大小跟數值不是直線關係
-        this.desk.music.gain.setTargetAtTime(music * music * 1.5, t, 0.05);
+        this.desk.music.gain.setTargetAtTime(music * music * 1.05, t, 0.05);
         this.desk.sfx.gain.setTargetAtTime(sound * sound * 1.1, t, 0.05);
     }
 

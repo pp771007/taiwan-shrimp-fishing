@@ -141,6 +141,7 @@ export class Band {
         const chorus = Math.floor(step / (STEPS * 8));
         if (note) this.lead(note.f * (chorus === 1 ? 2 : 1), at, note.len * beat, chorus === 1 ? 0.055 : 0.085);
         const root = pitch(chord[0]!);
+        if (s === 0) this.strings(chord.slice(1), at, beat * STEPS);
         if (s === 0) this.bass(root, at, beat * 2.6);
         if (s === 3) this.bass(root * 1.5, at, beat * 0.9);
         if (s === 4) this.bass(root * 2, at, beat * 1.8);
@@ -175,6 +176,29 @@ export class Band {
         for (const n of [o, vib]) {
             n.start(at);
             n.stop(end + 0.03);
+        }
+    }
+
+    /** 電子琴的弦樂鍵：整小節墊著，旋律換氣的時候才不會整個空掉 */
+    private strings(names: readonly string[], at: number, dur: number): void {
+        const { ctx, speaker } = this.d;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.02, at + 0.18);
+        g.gain.setValueAtTime(0.02, at + dur - 0.05);
+        g.gain.linearRampToValueAtTime(0, at + dur + 0.22);
+        const soft = ctx.createBiquadFilter();
+        soft.type = 'lowpass';
+        soft.frequency.value = 1500;
+        soft.connect(g).connect(speaker);
+        for (const n of names) for (const off of [-6, 7]) {
+            const o = ctx.createOscillator();
+            o.type = 'sawtooth';
+            o.frequency.value = pitch(n);
+            o.detune.value = off;
+            o.connect(soft);
+            o.start(at);
+            o.stop(at + dur + 0.25);
         }
     }
 
