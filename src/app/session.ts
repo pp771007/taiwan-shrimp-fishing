@@ -56,6 +56,8 @@ const SHOUT_MS = 1700;
 const NOTE_MS = 3200;
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
 const bubbleMs = (text: string) => 1400 + text.length * 190;
+/** 面對著池子、客人可以隨口搭話的畫面 */
+const CHATTY: readonly Screen[] = ['title', 'fish'];
 const CARD_MIN_MS = 450;
 /** 畫面剛換掉時的點擊不算。Android 把 300 毫秒內的第二下當連點 */
 const DOUBLE_TAP_MS = 350;
@@ -424,9 +426,9 @@ export class Session {
         window.setTimeout(() => (this.notes.value = this.notes.value.filter((x) => x !== n)), NOTE_MS);
     }
 
-    /** 挑一個看得到的人開口 */
+    /** 挑一個看得到的人開口。`sees` 只算鏡頭方向，不知道中間隔著布簾或號碼牌，所以先看人在哪個畫面 */
     private talk(cue: Cue, chance: number, only?: NpcId): void {
-        if (this.bubble.value || this.coach.value || Math.random() > chance) return;
+        if (!CHATTY.includes(this.screen.value) || this.bubble.value || this.coach.value || Math.random() > chance) return;
         const able = this.game.npcs.filter((n) => (!only || n.id === only) && LINES[n.id][cue] && this.world.sees(n.id));
         const who = able[Math.floor(Math.random() * able.length)];
         if (!who) return;
