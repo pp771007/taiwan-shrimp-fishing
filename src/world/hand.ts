@@ -5,7 +5,8 @@
  * 手是一張連續的皮：先用「離骨頭多遠」描述形狀，再把表面切成網格。用球和管子接的話，每個關節都看得到接縫。
  */
 import * as THREE from 'three';
-import { Batch, ball, cyl, finish, ring } from './kit.ts';
+import { Batch, ball, box, canvasTexture, cyl, finish, ring } from './kit.ts';
+import { FONT } from './signs.ts';
 
 type P = readonly [number, number, number];
 /** 一節骨頭：兩端的位置與粗細 */
@@ -173,15 +174,48 @@ function skinMesh(): THREE.Mesh {
     return new THREE.Mesh(geo, finish('skin'));
 }
 
+/** 錶戴在手背那一側，離手腕這麼遠 */
+const WATCH_Z = 0.012;
+const WATCH_Y = WRIST_R + 0.0045;
+
+/** 錶面：玩家往下看，字的上緣朝手指 */
+function watchTexture(): THREE.CanvasTexture {
+    return canvasTexture(168, 152, (g) => {
+        g.fillStyle = '#14181a';
+        g.fillRect(0, 0, 168, 152);
+        g.fillStyle = '#b9c7a2';
+        g.beginPath();
+        g.roundRect(12, 34, 144, 84, 8);
+        g.fill();
+        g.fillStyle = '#1d261b';
+        g.font = `58px ${FONT.led}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('8:08', 84, 78);
+        g.fillStyle = '#e9c46a';
+        g.fillRect(12, 18, 144, 4);
+        g.fillRect(12, 130, 144, 4);
+    });
+}
+
 /** 前臂沿著 +z 往手肘長，原點在手腕 */
 function forearm(): THREE.Group {
     const b = new Batch();
     b.add(ball(WRIST_R, 24), SKIN, {}, 'skin');
     b.add(cyl(0.041, WRIST_R, 0.24, 28, true), SKIN, { z: 0.12, rx: Math.PI / 2, s: [1.06, 1, 0.94] }, 'skin');
-    // 紅繩手鍊，剛好蓋住手掌和前臂的交界
-    b.add(ring(WRIST_R + 0.0025, 0.0046, 36), '#d6231c', { z: 0.007, rx: 0.1 }, 'plastic');
-    b.add(ball(0.0078, 14), '#7fd6b0', { y: WRIST_R + 0.0065, z: 0.005, x: -0.008 }, 'plastic');
-    return b.build(false);
+    // 老派的電子錶：錶帶剛好蓋住手掌和前臂的交界
+    const strap = '#23282b';
+    b.add(cyl(WRIST_R + 0.003, WRIST_R + 0.0022, 0.0165, 36, true), strap, { z: WATCH_Z, rx: Math.PI / 2 }, 'plastic');
+    for (const side of [-1, 1]) b.add(ring(WRIST_R + 0.0024, 0.0013, 36), strap, { z: WATCH_Z + side * 0.0082 }, 'plastic');
+    b.add(box(0.0285, 0.0085, 0.0265, 0.0035), strap, { y: WATCH_Y, z: WATCH_Z }, 'plastic');
+    b.add(box(0.0245, 0.002, 0.0225, 0.0009), '#c9a24a', { y: WATCH_Y + 0.0042, z: WATCH_Z }, 'metal');
+    for (const side of [-1, 1]) for (const end of [-1, 1]) b.add(box(0.003, 0.003, 0.0045, 0.001), '#b9c2c6', { x: side * 0.0148, y: WATCH_Y, z: WATCH_Z + end * 0.0065 }, 'metal');
+    const g = b.build(false);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.021, 0.019), new THREE.MeshBasicMaterial({ map: watchTexture() }));
+    face.position.set(0, WATCH_Y + 0.00535, WATCH_Z);
+    face.rotation.x = -Math.PI / 2;
+    g.add(face);
+    return g;
 }
 
 export class Hand {
