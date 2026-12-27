@@ -8,19 +8,24 @@ import DuelCard from './DuelCard.vue';
 import Coins from './Coins.vue';
 import GuideHand from './GuideHand.vue';
 import Icon from './Icon.vue';
+import Words from './Words.vue';
 import { clock, jin, rivalFaces } from './text.ts';
 
 const s = useSession();
 const { g, card } = s;
 const LOW_MS = 50_000;
 const FLY_MS = 480;
+/** 兩行字，第一次看到的人讀得完：中文字幕一秒最多九個字，再加上眼睛轉過去的時間 */
+const TELL_S = 3.6;
 const left = computed(() => (g.value.match ? g.value.match.leftMs : g.value.save.ticketMs));
 const rival = computed(() => RIVALS[g.value.save.rank]);
-const hour = computed(() => Math.max(0, 1 - g.value.save.window.ms / HOUR_MS));
 /** 收進網子的重量飛上去，總重跟著往上跳 */
 const total = computed(() => g.value.save.window.g);
 const shown = ref(total.value);
-const progress = computed(() => Math.min(1, total.value / (rival.value?.hourG ?? 1)));
+const progress = computed(() => Math.min(1, shown.value / (rival.value?.hourG ?? 1)));
+/** 離下一個對手還差多少。坐下來、收進一隻的時候講一次就收起來，不掛在那裡擋畫面 */
+const telling = ref(!g.value.match && g.value.save.stats.caught > 0);
+let tellS = TELL_S;
 const num = useTemplateRef<HTMLElement>('num');
 const gain = shallowRef<{ g: number; key: number; from: string; to: string } | null>(null);
 let wait = 0;
@@ -33,9 +38,12 @@ watch(total, (now, was) => {
         return;
     }
     wait = FLY_MS / 1000;
+    telling.value = true;
+    tellS = TELL_S + wait;
     gain.value = { g: now - was, key: (gain.value?.key ?? 0) + 1, from: `${from.x + from.width / 2}px ${from.y + from.height / 2}px`, to: `${to.x + to.width / 2}px ${to.y + to.height / 2}px` };
 });
 const roll = (dt: number) => {
+    if (telling.value && (tellS -= dt) <= 0) telling.value = false;
     if (shown.value === total.value || (wait -= dt) > 0) return;
     gain.value = null;
     const step = Math.max(1, Math.round(Math.abs(total.value - shown.value) * Math.min(1, dt * 10)));
@@ -73,12 +81,13 @@ const watching = computed(() => g.value && s.watching);
                 <b>{{ clock(g.duel.leftMs) }}</b>
                 <span class="pips"><i v-for="i in DUEL_GOAL" :key="i" :class="{ got: g.duel.theirs > DUEL_GOAL - i }" /></span><img :src="s.face(g.duel.id)" alt="" />
             </div>
-            <div v-else-if="rival" class="goal" role="img" :aria-label="`這小時 ${g.save.window.g} 克，贏過${rival.name}要 ${rival.hourG} 克`">
+            <div v-else-if="rival" class="goal next" :class="{ telling }">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
-                <span class="bar"><i :style="{ width: `${progress * 100}%` }" /></span>
-                <span ref="num" class="num">{{ shown }}<small>/{{ rival.hourG }}g</small></span>
-                <!-- 這一小時還剩多少：轉完就重新秤 -->
-                <svg class="dial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.4" /><circle cx="12" cy="12" r="4.2" pathLength="100" :stroke-dasharray="`${hour * 100} 100`" transform="rotate(-90 12 12)" class="rest" /></svg>
+                <div>
+                    <p class="now">這小時 <b ref="num">{{ shown }}</b> 克</p>
+                    <span class="bar"><i :style="{ width: `${progress * 100}%` }" /></span>
+                    <p><Words :text="[`再 ${Math.max(0, rival.hourG - shown)} 克`, `贏過${rival.name}`]" /></p>
+                </div>
             </div>
         </div>
 
@@ -119,11 +128,15 @@ const watching = computed(() => g.value && s.watching);
 .led.low { animation: blink 1s steps(2, jump-none) infinite; }
 @keyframes blink { 50% { --lit: #ffd23f; --haze: rgb(255 60 20 / 0.8); } }
 
+.goal { display: flex; align-items: center; clip-path: var(--torn); font-size: 17px; }
 /* 要贏的那個人：貼在紙膠帶上，釣多重畫在尺上 */
-.goal { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 15px 5px 5px; background: var(--grain), #f8efd6; clip-path: var(--torn); font-size: 17px; }
-.faces { display: flex; }
-.faces img { width: 36px; height: 36px; border: 2.5px solid #fff; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
-.faces img + img { margin-left: -9px; rotate: 4deg; }
+.next { gap: 11px; padding: 7px 17px 8px 7px; background: var(--grain), #f8efd6; line-height: 1.25; }
+.next:not(.telling) { opacity: 0; visibility: hidden; }
+.next p { font-variant-numeric: tabular-nums; }
+.now b { color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 25px; font-weight: 400; line-height: 1; }
+.faces { flex: none; display: flex; }
+.faces img { width: 52px; height: 52px; border: 2.5px solid #fff; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
+.faces img + img { margin-left: -14px; rotate: 4deg; }
 .duel { gap: 9px; padding: 5px 12px 6px; background: var(--grain), var(--neon); }
 .duel img { width: 42px; height: 42px; border-radius: 3px; background: #a9cfe8; box-shadow: 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; }
 .duel b { min-width: 2.4em; color: var(--red); font-size: 20px; font-weight: 400; font-variant-numeric: tabular-nums; text-align: center; }
@@ -131,13 +144,8 @@ const watching = computed(() => g.value && s.watching);
 .pips i { width: 19px; height: 19px; border: 2.4px solid var(--ink); border-radius: 50%; background: #fffdf0; }
 .pips .got { background: var(--red); animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes pip { from { scale: 2.2; } }
-.bar { width: 64px; height: 15px; background: var(--ruler) 0 100% / 8px 15px repeat-x; }
-.bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); transition: width 0.5s; }
-.num { font-variant-numeric: tabular-nums; }
-.num small { margin-left: 1px; color: var(--dim); font-size: 15px; }
-.dial { flex: none; width: 25px; height: 25px; fill: #fffdf0; stroke: var(--ink); stroke-width: 2.4; }
-.dial .rest { fill: none; stroke: var(--red); stroke-width: 8.4; }
-@media (max-width: 350px) { .bar { width: 44px; } }
+.bar { display: block; height: 15px; margin-block: 2px 3px; background: var(--ruler) 0 100% / 8px 15px repeat-x; }
+.bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); }
 
 /* 自己留一層：動畫一結束就併回去的話，瀏覽器要重畫整頁，會頓一下 */
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 0.45s ease-out; pointer-events: none; will-change: opacity; }
@@ -145,9 +153,6 @@ const watching = computed(() => g.value && s.watching);
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 .gain { position: fixed; top: 0; left: 0; z-index: 2; color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 44px; font-weight: 400; line-height: 1; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; animation: fly cubic-bezier(0.5, 0, 0.7, 1) both; pointer-events: none; }
 @keyframes fly { from { translate: var(--from); transform: translate(-50%, -50%); } 25% { translate: var(--from); transform: translate(-50%, -80%) scale(1.15); } to { translate: var(--to); transform: translate(-50%, -50%) scale(0.45); } }
-
-/* 矮的手機：蝦子提上來會跟進度條疊在一起，讓給蝦子 */
-@media (max-height: 660px) { .landed .goal:not(.duel) { opacity: 0; } }
 
 /* 比賽的計分看板 */
 .score { display: grid; gap: 1px; min-width: 138px; margin: 0; padding: 7px 8px; border: 4px solid; border-color: #b9bcbd #8d9193 #6f7375 #a3a7a9; border-radius: 4px; background: radial-gradient(circle, transparent 0.9px, rgb(0 0 0 / 0.5) 1.4px) 0 0 / 3px 3px, #160705; box-shadow: 0 4px 8px rgb(0 0 0 / 0.42); color: #ffb13b; font-family: 'Shrimp LED', 'Shrimp UI', monospace; font-size: 17px; text-shadow: 0 0 7px currentcolor; list-style: none; }

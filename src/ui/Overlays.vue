@@ -45,7 +45,7 @@ const follow = () => {
     const hit = heads.filter((r) => r.right > left && r.left < left + w && r.bottom > top && r.top < top + el.offsetHeight);
     if (hit.length && !under) top = Math.max(HUD_PX, Math.min(...hit.map((r) => r.top)) - el.offsetHeight - 4);
     // 矮螢幕的櫃台會頂到老闆頭上，橫著拿的大字會跟人頭同高；沒地方放就先不放，不要互相蓋住
-    const taken = [...document.querySelectorAll('.desk, .shout > *, .gift, .card .sign, .card .streak')].map((other) => other.getBoundingClientRect());
+    const taken = [...document.querySelectorAll('.desk, .shout > *, .gift, .card .sign, .card .streak, .telling')].map((other) => other.getBoundingClientRect());
     taken.push(...heads);
     const crowded = taken.some((r) => r.left < left + w && r.right > left && r.top < top + el.offsetHeight && r.bottom > top);
     el.style.visibility = crowded ? 'hidden' : '';
