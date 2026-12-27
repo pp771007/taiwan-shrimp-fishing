@@ -664,6 +664,8 @@ export class World {
             this.booth.render(this.renderer, dt, t, this.width, this.height);
             return;
         }
+        // 改解析度會把畫布清掉，要在畫之前改，不然那一格是黑的
+        this.adapt(dt);
         this.lighting(dt);
         this.water.tick(dt);
         this.foam.tick(dt);
@@ -689,7 +691,6 @@ export class World {
         this.frame(dt);
         this.hands(dt, t);
         this.renderer.render(this.scene, this.camera);
-        this.adapt(dt);
     }
 
     private lighting(dt: number): void {
