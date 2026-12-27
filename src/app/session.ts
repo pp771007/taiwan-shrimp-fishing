@@ -584,10 +584,10 @@ export class Session {
         switch (f.phase) {
             case 'ready':
                 if (rigOf(save.rig).balance && !this.knows('balance')) return { text: '天秤要按住，圈圈滿了再放開。', hand: 'hold' };
-                if (!this.knows('cast')) return { text: '手指拖著找位置，放開就下竿。', hand: 'drag' };
+                if (!this.knows('cast')) return { text: this.byKey.value ? '方向鍵找位置，空白鍵下竿。' : '拖著找位置，放開就下竿。', hand: 'drag' };
                 return f.gathered > 1 && !this.knows('gather') ? { text: '蝦子聚過來了，再下同一個點。', hand: 'drag' } : null;
             case 'soak':
-                if (!this.knows('jig')) return { text: '點一下抖抖餌，蝦子會注意到。', hand: 'tap' };
+                if (!this.knows('jig')) return { text: '按一下抖抖餌，蝦子會注意到。', hand: 'tap' };
                 return this.knows('nibble') ? null : { text: '等。眼睛看著浮標。', hand: 'wait' };
             case 'bite':
                 if (this.signal) return SIGNAL_LESSONS[this.signal]!(f.beat!.dir);

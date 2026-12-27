@@ -27,7 +27,7 @@ const teach = computed(() => s.game.save.stats.caught < 3);
                 <p v-if="c.fresh && !two" class="note"><Words :text="speciesOf(c.species).note" /></p>
             </section>
         </div>
-        <p v-if="teach" class="tape tip"><kbd v-if="s.byKey.value" class="icon">空白鍵</kbd><template v-else><Icon name="hand" />點一下，</template>收進網子</p>
+        <p v-if="teach" class="tape tip"><kbd v-if="s.byKey.value">空白鍵</kbd><template v-else><Icon name="hand" />點一下，</template>收進網子</p>
     </div>
 </template>
 
@@ -61,7 +61,7 @@ section .tape { margin-top: 5px; background: var(--red); color: #fff; font-size:
 strong { --o: #a3150f; color: #ffe95a; font-size: 62px; line-height: 1; animation: slam 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes slam { from { opacity: 0; transform: scale(2.4) rotate(-9deg); } }
 .tip { display: flex; align-items: center; gap: 4px; font-size: 18px; }
-.tip .icon { animation: poke 1.2s ease-in-out infinite; }
+.tip :is(.icon, kbd) { animation: poke 1.2s ease-in-out infinite; }
 @keyframes poke { 50% { transform: translateY(5px) scale(0.9); } }
 @media (max-height: 700px) {
     strong { font-size: 44px; }

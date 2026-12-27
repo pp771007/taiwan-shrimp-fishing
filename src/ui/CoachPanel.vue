@@ -32,7 +32,7 @@ const KEYS: Record<Hand, string> = { drag: '方向鍵', tap: '空白鍵', hold: 
 .hand.left { top: 47%; left: 17%; }
 /* 往右帶會帶到畫面中間，從最左邊開始才不會蓋住蝦 */
 .hand.right { top: 47%; left: 4%; }
-.hand kbd.icon { display: grid; place-items: center; width: auto; min-width: 58px; height: 52px; padding: 0 14px; border: 3px solid var(--ink); border-bottom-width: 7px; border-radius: 9px; background: #fff; color: var(--ink); font-family: inherit; font-size: 22px; white-space: nowrap; }
+.hand kbd.icon { display: grid; width: auto; min-width: 58px; height: 52px; padding: 0 14px; font-size: 22px; }
 .swipe-left .icon { animation: swipe-left 1.05s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
 .swipe-right .icon { animation: swipe-right 1.05s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
 .left .icon { animation: left 1.1s ease-in-out infinite; }
