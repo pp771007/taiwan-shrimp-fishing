@@ -16,4 +16,6 @@ export const LED = { y: 1.42, w: 4.5, h: 0.316 };
 export const COUNTER = { x: -3.9, z: -4.0, w: 2.3, d: 0.62, h: 0.98 };
 export const FRIDGE = { x: -5.75, z: -4.65 };
 export const GRILL = { x: 4.5, z: -3.95, top: FLOOR_Y + 0.86 };
+/** 牆上的全身鏡，在電視底下 */
+export const MIRROR = { x: 2.95, y: FLOOR_Y + 0.98, z: -ROOM.z + 0.115, w: 0.78, h: 1.72 };
 export const DOOR = { x: 0, w: 3.2, h: 2.35 };

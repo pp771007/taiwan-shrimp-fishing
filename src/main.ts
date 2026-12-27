@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import { SESSION, Session } from './app/session.ts';
 import { attachBack } from './app/back.ts';
 import { attachGestures } from './app/gestures.ts';
+import { attachStroll } from './app/strolling.ts';
 import { watchForUpdate } from './pwa.ts';
 import App from './ui/App.vue';
 // 要在 skin.css 前面：同名的字型後宣告的先查，常用字那包沒有的才輪到這些
@@ -17,6 +18,7 @@ async function open(): Promise<void> {
     await loadFonts();
     const session = new Session(stage);
     attachGestures(session, stage);
+    attachStroll(session, stage);
     attachBack(session);
     watchForUpdate();
     createApp(App).provide(SESSION, session).mount('#app');

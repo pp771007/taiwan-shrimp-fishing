@@ -5,7 +5,7 @@ import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
-    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
+    | 'step' | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
@@ -42,6 +42,11 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     sit: (d) => {
         d.tone({ f: 150, to: 82, dur: 0.12, gain: 0.3 });
         d.clip({ name: 'cloth', gain: 0.35 });
+    },
+    // 藍白拖打在水泥地上
+    step: (d) => {
+        d.hiss({ f: vary(620, 0.15), q: 1.1, dur: 0.035, gain: 0.13 });
+        d.tone({ f: vary(150, 0.12), to: 90, dur: 0.05, gain: 0.07 });
     },
     cast: (d) => d.hiss({ f: 500, to: 2600, q: 1.2, dur: 0.26, gain: 0.5, attack: 0.09 }),
     splash: (d) => water(d, 1, 0.42),

@@ -1,0 +1,126 @@
+/** 店裡的地板：哪裡走得過去、怎麼繞過去 */
+import { POOL, SEATS, type Seat } from '../engine/pool.ts';
+import { COUNTER, FRIDGE, GRILL, RIM_W, ROOM } from './layout.ts';
+
+export interface Spot {
+    x: number;
+    z: number;
+}
+interface Solid extends Spot {
+    /** 一半的長寬 */
+    hx: number;
+    hz: number;
+    /** 比人高，鏡頭也過不去 */
+    tall?: boolean;
+}
+
+/** 人有多胖。店裡最窄的地方是池子兩邊的椅子跟烤蝦台中間，要過得去 */
+const BODY_M = 0.17;
+const EPS = 1e-4;
+
+const SOLIDS: readonly Solid[] = [
+    { x: 0, z: 0, hx: POOL.x + RIM_W + 0.03, hz: POOL.z + RIM_W + 0.03 },
+    ...SEATS.map((s) => ({ x: s.x, z: s.z, hx: 0.2, hz: 0.2 })),
+    // 櫃台後面是老闆站的，整塊不能進去
+    { x: COUNTER.x, z: (COUNTER.z + COUNTER.d / 2 - ROOM.z) / 2 + 0.02, hx: COUNTER.w / 2 + 0.12, hz: (COUNTER.z + COUNTER.d / 2 + ROOM.z) / 2 + 0.04 },
+    { x: FRIDGE.x, z: FRIDGE.z, hx: 0.45, hz: 0.4, tall: true },
+    { x: GRILL.x, z: GRILL.z, hx: 0.87, hz: 0.45 },
+    // 兩台電動、夾娃娃機
+    { x: -4.43, z: ROOM.z - 0.46, hx: 0.85, hz: 0.5, tall: true },
+    { x: 3.6, z: ROOM.z - 0.52, hx: 0.45, hz: 0.44, tall: true },
+    // 睡在門邊的狗
+    { x: 2.5, z: ROOM.z - 1.0, hx: 0.3, hz: 0.28 },
+    // 洗手台、疊著的椅子、飲料籃、保麗龍箱
+    { x: ROOM.x - 0.28, z: 1.9, hx: 0.27, hz: 0.65 },
+    { x: 5.95, z: 3.1, hx: 0.22, hz: 0.22 },
+    { x: 5.7, z: -1.1, hx: 0.33, hz: 0.24 },
+    { x: -5.6, z: 1.6, hx: 0.34, hz: 0.24 },
+];
+/** 門口走到門檻為止 */
+const EDGE = { x: ROOM.x - 0.08 - BODY_M, z: ROOM.z - 0.1 - BODY_M };
+/** 剛離開櫃台站的地方：走道是空的，往前看得到整排椅子 */
+export const START: Spot = { x: -1.9, z: -3.6 };
+const BEHIND_M = 0.4;
+export const standBehind = (s: Seat): Spot => ({ x: s.x + Math.sin(s.yaw) * BEHIND_M, z: s.z + Math.cos(s.yaw) * BEHIND_M });
+
+const within = (s: Solid, x: number, z: number, room: number) => Math.abs(x - s.x) < s.hx + room - EPS && Math.abs(z - s.z) < s.hz + room - EPS;
+const clampX = (v: number) => Math.max(-EDGE.x, Math.min(EDGE.x, v));
+const clampZ = (v: number) => Math.max(-EDGE.z, Math.min(EDGE.z, v));
+
+export const blocked = (x: number, z: number): boolean => Math.abs(x) > EDGE.x + EPS || Math.abs(z) > EDGE.z + EPS || SOLIDS.some((s) => within(s, x, z, BODY_M));
+
+/** 走進東西裡面的，推到最近的邊上：貼著牆走就會順著滑過去 */
+export function clear(x: number, z: number): Spot {
+    let [px, pz] = [clampX(x), clampZ(z)];
+    for (let i = 0; i < 6 && blocked(px, pz); i++) {
+        for (const s of SOLIDS) {
+            if (!within(s, px, pz, BODY_M)) continue;
+            const [hx, hz] = [s.hx + BODY_M, s.hz + BODY_M];
+            const outs = [{ x: s.x - hx, z: pz }, { x: s.x + hx, z: pz }, { x: px, z: s.z - hz }, { x: px, z: s.z + hz }];
+            const far = (p: Spot) => Math.hypot(p.x - px, p.z - pz) + (Math.abs(p.x) > EDGE.x || Math.abs(p.z) > EDGE.z ? 99 : 0);
+            ({ x: px, z: pz } = outs.reduce((a, b) => (far(b) < far(a) ? b : a)));
+        }
+        [px, pz] = [clampX(px), clampZ(pz)];
+    }
+    return { x: px, z: pz };
+}
+
+/** 線段從 `a` 往 `b` 走，走到幾成會撞進這塊；撞不到是 1 */
+function hit(s: Solid, room: number, ax: number, az: number, dx: number, dz: number): number {
+    let from = 0;
+    let to = 1;
+    for (const [at, d, mid, half] of [[ax, dx, s.x, s.hx + room - EPS], [az, dz, s.z, s.hz + room - EPS]] as const) {
+        if (Math.abs(d) < 1e-9) {
+            if (Math.abs(at - mid) >= half) return 1;
+            continue;
+        }
+        const [t1, t2] = [(mid - half - at) / d, (mid + half - at) / d];
+        from = Math.max(from, Math.min(t1, t2));
+        to = Math.min(to, Math.max(t1, t2));
+    }
+    return from < to ? from : 1;
+}
+const open = (a: Spot, b: Spot) => SOLIDS.every((s) => hit(s, BODY_M, a.x, a.z, b.x - a.x, b.z - a.z) === 1);
+
+/** 東西擺好就不會動：轉角先挑出來，走路就是在轉角之間接線 */
+const CORNERS: readonly Spot[] = SOLIDS.flatMap((s) => [-1, 1].flatMap((i) => [-1, 1].map((k) => ({ x: s.x + i * (s.hx + BODY_M), z: s.z + k * (s.hz + BODY_M) })))).filter((p) => !blocked(p.x, p.z));
+let links: number[][] | null = null;
+
+/** 從 `a` 走到 `b` 要經過哪些轉角（含 `b`）；走不到就是空的 */
+export function route(a: Spot, b: Spot): Spot[] {
+    if (open(a, b)) return [b];
+    links ??= CORNERS.map((p, i) => CORNERS.flatMap((q, k) => (k !== i && open(p, q) ? [k] : [])));
+    const cost = CORNERS.map((p) => (open(a, p) ? Math.hypot(p.x - a.x, p.z - a.z) : Infinity));
+    const from = CORNERS.map(() => -1);
+    const last = CORNERS.map((p) => (open(p, b) ? Math.hypot(p.x - b.x, p.z - b.z) : Infinity));
+    const todo = new Set(CORNERS.keys());
+    let best = { cost: Infinity, at: -1 };
+    while (todo.size) {
+        let near = -1;
+        for (const i of todo) if (near < 0 || cost[i]! < cost[near]!) near = i;
+        const c = cost[near]!;
+        if (c >= best.cost) break;
+        todo.delete(near);
+        if (c + last[near]! < best.cost) best = { cost: c + last[near]!, at: near };
+        const p = CORNERS[near]!;
+        for (const k of links[near]!) {
+            const via = c + Math.hypot(CORNERS[k]!.x - p.x, CORNERS[k]!.z - p.z);
+            if (via >= cost[k]!) continue;
+            cost[k] = via;
+            from[k] = near;
+        }
+    }
+    const out: Spot[] = [];
+    for (let i = best.at; i >= 0; i = from[i]!) out.unshift(CORNERS[i]!);
+    return out.length ? [...out, b] : [];
+}
+
+/** 鏡頭從人身上往後退（dx, dz），退到幾成就會穿牆或卡進高的東西裡 */
+export function backoff(x: number, z: number, dx: number, dz: number): number {
+    const gap = 0.2;
+    let t = 1;
+    if (dx) t = Math.min(t, (Math.sign(dx) * (ROOM.x - gap) - x) / dx);
+    if (dz) t = Math.min(t, (Math.sign(dz) * (ROOM.z - gap) - z) / dz);
+    for (const s of SOLIDS) if (s.tall) t = Math.min(t, hit(s, 0.12, x, z, dx, dz));
+    return Math.max(0, t);
+}

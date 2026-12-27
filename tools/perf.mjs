@@ -1,4 +1,4 @@
-// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 坐下 → 下竿 → 上岸。有一段不夠順就以 1 結束。
+// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 走路 → 照鏡子 → 坐下 → 下竿 → 上岸。有一段不夠順就以 1 結束。
 // 用法：npm run perf。playwright 不在這個專案裡，裝在上一層資料夾；沒有的話 npm i --no-save playwright
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -15,10 +15,15 @@ const SCREENS = [
 ];
 const STEPS = [
     ['首頁', () => {}],
+    ['走路', () => {
+        window.session.toSeats();
+        window.session.world.stroll.go({ x: 2.9, z: -4 });
+    }],
+    ['照鏡子', () => {
+        Object.assign(window.session.world.stroll, { yaw: 0.1, wantDist: 1.6 });
+    }],
     ['坐下', () => {
         const { game } = window.session;
-        Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'strike', 'fight'] });
-        game.save.me.name = '阿蝦';
         window.session.sit([1, 2, 3, 7, 10].find((i) => !game.npcs.some((n) => n.seat.id === i)));
     }],
     ['下竿', () => {
@@ -44,6 +49,13 @@ for (const { name, slow, look } of SCREENS) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
     await page.goto('http://localhost:5231/');
     await page.waitForFunction('window.session && !document.getElementById("shutter")', null, { timeout: 60_000 });
+    // 有名字、有買時間的老客人
+    await page.evaluate(() => {
+        const { game, world } = window.session;
+        Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'strike', 'fight'] });
+        game.save.me.name = '阿蝦';
+        world.setMe(game.save.me.look);
+    });
     for (const [step, act] of STEPS) {
         const watching = page.evaluate(async (ms) => {
             const sharpness = () => window.session.world.renderer.getPixelRatio();
@@ -79,6 +91,7 @@ for (const { name, slow, look } of SCREENS) {
         const { fps, worst, sharp, tuning } = await watching;
         const ok = fps >= LEAST_FPS && worst < STALL_MS;
         if (!ok) bad++;
+        if (step === '照鏡子' && !(await page.evaluate(() => window.session.world.mirror.live))) console.log('  這台太吃力，鏡子自己換成不會動的玻璃了');
         console.log(ok ? '✓' : '✗', `${name}・${step}`.padEnd(12), `每秒 ${fps.toFixed(1)} 格，最久一格 ${worst.toFixed(0)} 毫秒，解析度 ${sharp.toFixed(2)} 倍${tuning ? `（調整時頓了 ${tuning.toFixed(0)} 毫秒）` : ''}`);
     }
     await page.close();

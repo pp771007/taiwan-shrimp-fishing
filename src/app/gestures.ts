@@ -77,7 +77,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         const dy = e.clientY - y;
         x = e.clientX;
         y = e.clientY;
-        if (session.screen.value === 'seats' || session.screen.value === 'look') {
+        if (session.screen.value === 'look') {
             world.drag(dx, dy);
             return;
         }

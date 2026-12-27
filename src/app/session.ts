@@ -8,6 +8,7 @@ import type { Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
+import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
 import { rivalFaces } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
@@ -710,18 +711,29 @@ export class Session {
         else this.toLook();
     }
 
+    /** 在店裡走到鏡子、烤蝦台前面 */
+    visit(place: Place): void {
+        if (place === 'mirror') this.toLook();
+        else if (this.game.save.net.length) this.sheet.value = 'cook';
+    }
+
+    /** 走到店裡的鏡子前面來的，換好還站在鏡子前面 */
+    byMirror = false;
     toLook(): void {
+        this.byMirror = this.screen.value === 'seats';
         this.go('look');
     }
     /** 沒報過名的人還不能到櫃台 */
     leaveLook(): void {
-        if (this.game.save.me.name) this.toCounter();
+        if (this.byMirror) this.go('seats');
+        else if (this.game.save.me.name) this.toCounter();
         else this.toTitle();
     }
     finishLook(me: Me): void {
         this.game.save.me = me;
         this.syncMe();
-        this.toCounter();
+        this.persist();
+        this.leaveLook();
     }
     buyWear(kind: WearKind, item: Wear): void {
         this.paid(this.game.buyWear(kind, item));
@@ -886,7 +898,8 @@ export class Session {
         this.audio.sizzle(0);
         this.audio.play('done');
         this.world.clearGrill();
-        this.toCounter();
+        this.persist();
+        this.go('seats');
         this.push({ kind: 'cooked', stars, why });
     }
     toChore(): void {

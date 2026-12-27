@@ -141,6 +141,14 @@ const drop = (group: THREE.Object3D) => {
     group.removeFromParent();
 };
 
+/** 坐著釣蝦、站著（手在胸前）、走路（手腳會擺） */
+export type Stance = 'sit' | 'stand' | 'walk';
+/** 走路：胯下多高、手腳擺多開（弧度）、走一公尺跨幾步的一半 */
+const HIP_Y = -0.07;
+const SWING = { leg: 0.62, arm: 0.5, perM: 1.15 };
+/** 走多快的時候擺到最開（公尺／秒） */
+const FULL_PACE = 1.8;
+
 export class Person {
     readonly root = new THREE.Group();
     readonly id: PersonId | 'me';
@@ -161,7 +169,15 @@ export class Person {
     private glee = 0;
     /** 坐著（站著）的時候身體多高 */
     private readonly waist: number;
-    private readonly standing: boolean;
+    private readonly stance: Stance;
+    /** 走路時會擺的手腳，左右各一 */
+    private readonly limbs: { legs: THREE.Group[]; arms: THREE.Group[] } = { legs: [], arms: [] };
+    /** 現在走多快（公尺／秒） */
+    pace = 0;
+    private stride = 0;
+    private step = 0;
+    /** 腳踩到地上的那一刻 */
+    onStep: () => void = () => {};
     private look = 0;
     private nod = 0;
     private wantLook = 0;
@@ -173,7 +189,7 @@ export class Person {
     gaze = 1;
 
     /** 店裡的人給代號，玩家自己給長相。`photo`：只拍一張照的話，臉畫多細 */
-    constructor(who: PersonId | Look, standing = false, photo?: number) {
+    constructor(who: PersonId | Look, stance: Stance = 'sit', photo?: number) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
         const o = typeof who === 'string' ? OUTFITS[who] : outfitOf(who);
         this.phase = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -191,7 +207,14 @@ export class Person {
         body.add(cyl(0.052, 0.058, 0.09, 14), o.skin, { y: 0.4 }, 'skin', () => 0.86);
         body.add(lathe([[0, 0], [0.14, 0], [0.168, 0.05], [0.16, 0.1], [0, 0.1]], 22), o.trousers, { y: -0.045, s: [1, 1, 0.88] });
         for (const s of [-1, 1]) {
-            if (standing) {
+            if (stance === 'walk') {
+                const leg = new Batch();
+                leg.add(pill(0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
+                leg.add(box(0.095, 0.06, 0.19, 0.028, 3), o.shoes, { y: -0.49 - HIP_Y, z: 0.03 }, 'plastic');
+                const pivot = leg.build();
+                pivot.position.set(s * 0.079, HIP_Y, 0);
+                this.limbs.legs.push(pivot);
+            } else if (stance === 'stand') {
                 body.add(pill(0.066, 0.36, 12), o.trousers, { x: s * 0.078, y: -0.25 });
                 body.add(box(0.095, 0.06, 0.19, 0.028, 3), o.shoes, { x: s * 0.08, y: -0.49, z: 0.03 }, 'plastic');
             } else {
@@ -201,11 +224,12 @@ export class Person {
             }
         }
         // 手：袖子到哪裡、皮膚到哪裡
-        const arms = new Batch();
+        const both = new Batch();
         for (const s of [-1, 1]) {
+            const arms = stance === 'walk' ? new Batch() : both;
             const shoulder: [number, number, number] = [s * 0.142, 0.315, 0];
-            const elbow: [number, number, number] = standing ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
-            const hand: [number, number, number] = standing ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
+            const elbow: [number, number, number] = stance === 'walk' ? [s * 0.212, 0.185, 0] : stance === 'stand' ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
+            const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
             // 沒有袖子的，上臂跟前臂要同一種材質、一樣粗，手肘才不會斷成兩截
             const bare = o.sleeve === 'none';
             const cloth = bare ? o.skin : o.top;
@@ -215,21 +239,28 @@ export class Person {
             if (bare) arms.add(ball(0.036, 14), cloth, { x: elbow[0], y: elbow[1], z: elbow[2] }, kind);
             arms.add(tube([elbow, [(elbow[0] + hand[0]) / 2 + s * 0.012, (elbow[1] + hand[1]) / 2 - 0.012, (elbow[2] + hand[2]) / 2 + 0.01], hand], 0.034, 12, 10), o.sleeve === 'long' ? o.top : o.skin, {}, o.sleeve === 'long' ? 'matte' : 'skin');
             arms.add(ball(0.04, 14), o.skin, { x: hand[0], y: hand[1], z: hand[2] }, 'skin');
+            if (stance !== 'walk') continue;
+            const pivot = new THREE.Group();
+            pivot.position.set(...shoulder);
+            const arm = arms.build();
+            arm.position.set(-shoulder[0], -shoulder[1], -shoulder[2]);
+            pivot.add(arm);
+            this.limbs.arms.push(pivot);
         }
 
         o.dress(parts);
         this.head = head.build();
         this.torso = new THREE.Group();
         this.torso.add(body.build());
-        this.arms = arms.build();
+        this.arms = both.build();
         this.head.position.y = 0.55;
-        this.torso.add(this.head, this.arms);
+        this.torso.add(this.head, this.arms, ...this.limbs.legs, ...this.limbs.arms);
         this.face = new Face(skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined);
         this.head.add(this.face.mesh);
 
         // 竿子與釣上來的那隻
         this.catch = new THREE.Group();
-        if (!standing) {
+        if (stance === 'sit') {
             const rod = new Batch();
             rod.add(cyl(0.004, 0.0115, 1.42, 8), '#2d2d33', { y: 0.36, z: 0.92, rx: Math.PI / 2 - 0.36 }, 'plastic');
             rod.add(cyl(0.0155, 0.0155, 0.2, 10), '#b98a5a', { y: 0.16, z: 0.27, rx: Math.PI / 2 - 0.36 });
@@ -246,8 +277,8 @@ export class Person {
             this.arms.add(this.catch);
         }
 
-        this.standing = standing;
-        this.waist = this.torso.position.y = standing ? FLOOR_Y + 0.52 * o.tall : STOOL_Y + 0.045;
+        this.stance = stance;
+        this.waist = this.torso.position.y = stance === 'sit' ? STOOL_Y + 0.045 : FLOOR_Y + 0.52 * o.tall;
         this.torso.scale.set(o.tall * o.wide, o.tall, o.tall * (0.5 + o.wide / 2));
         // 胖瘦只影響身體，頭不要跟著變形
         this.headScale = new THREE.Vector3(1 / o.wide, 1, 1 / (0.5 + o.wide / 2)).multiplyScalar(id === 'kid' ? 1.16 : 1);
@@ -300,12 +331,29 @@ export class Person {
         this.arms.position.y = Math.sin(p * 1.6) * 0.0035;
         this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008;
         // 手上沒竿子的才舉得起來
-        if (this.standing) this.arms.rotation.x -= this.glee * (1.5 + Math.sin(t * 13) * 0.25);
+        if (this.stance === 'stand') this.arms.rotation.x -= this.glee * (1.5 + Math.sin(t * 13) * 0.25);
+        if (this.stance === 'walk') this.walk(dt);
         this.catch.visible = this.pull > 0.4;
         if (this.catch.visible) this.catch.rotation.set(this.arms.rotation.x * -1 + Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
         this.blink -= dt;
         if (this.blink < 0) this.blink = 2.2 + ((Math.sin(p * 11) + 1) * 2);
         this.face.show(this.blink < 0.11, (this.talk > 0 && Math.sin(t * 17) > -0.15) || this.joy > 0);
+    }
+
+    private walk(dt: number): void {
+        this.stride = chase(this.stride, Math.min(1, this.pace / FULL_PACE), 12, dt);
+        const before = Math.floor(this.step);
+        this.step += this.pace * SWING.perM * 2 * dt;
+        if (Math.floor(this.step) !== before) this.onStep();
+        // 每走一步（`step` 加一）換一隻腳；腳踩到地的時候兩腳張最開
+        const swing = Math.cos(this.step * Math.PI) * this.stride;
+        const { torso, limbs } = this;
+        limbs.legs.forEach((leg, i) => (leg.rotation.x = swing * SWING.leg * (i ? -1 : 1)));
+        limbs.arms.forEach((arm, i) => (arm.rotation.x = swing * SWING.arm * (i ? 1 : -1)));
+        // 兩腳併攏的時候最高，張開的時候身體低一點，腳底才踩得到地
+        torso.position.y = this.waist - (1 - Math.cos(swing * SWING.leg)) * 0.42;
+        torso.rotation.set(0.05 * this.stride, 0, swing * 0.035);
+        this.head.rotation.x -= 0.12;
     }
 
     dispose(): void {
@@ -348,7 +396,7 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
         before.look = look;
     } else {
         before?.person.root.removeFromParent();
-        sitter = { person: new Person(who, true, px), look, px };
+        sitter = { person: new Person(who, 'stand', px), look, px };
         sitter.person.tick(0.016, 0.2, false);
     }
     const { person } = sitter!;

@@ -44,7 +44,7 @@ const back = () => (s.sheet.value = null);
             <button class="btn wide" :disabled="g.save.coins < RENEW_PRICE" @click="renew">續一小時<Price :n="-RENEW_PRICE" /></button>
             <p v-if="g.save.coins < RENEW_PRICE" class="short">差 {{ money(RENEW_PRICE - g.save.coins) }}</p>
             <div class="two">
-                <button class="btn" :disabled="g.save.ticketMs <= 0" @click="s.toSeats()">換位子</button>
+                <button class="btn" :disabled="g.save.ticketMs <= 0" @click="s.toSeats()">起來走走</button>
                 <button class="btn" @click="s.toCounter()"><Icon name="door" />回櫃台</button>
             </div>
             <p v-if="g.save.ticketMs > 0" :class="g.fishing.phase === 'fight' ? 'short' : 'dim'"><Words :text="cost" /></p>

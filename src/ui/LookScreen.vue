@@ -136,7 +136,7 @@ const tidy = () => (name.value = cleanName(name.value));
 
 <template>
     <div class="look">
-        <button class="btn small green back" @click="s.leaveLook()"><Icon name="door" />{{ first ? '門口' : '櫃台' }}</button>
+        <button class="btn small green back" @click="s.leaveLook()"><Icon name="door" />{{ first ? '門口' : s.byMirror ? '店裡' : '櫃台' }}</button>
         <Coins v-if="!first" class="purse" />
 
         <div class="side">

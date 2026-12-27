@@ -10,28 +10,45 @@ import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Stockin
 import { buildHall, halo, type Hall } from './hall.ts';
 import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
+import { backoff } from './floor.ts';
 import { Dog, Person } from './people.ts';
 import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, kingPhoto } from './signs.ts';
+import { Mirror } from './mirror.ts';
+import { Stroll, type Place } from './stroll.ts';
 import { FLOAT_ABOVE_HOOK, FLOAT_TOP, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
 export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
 const TITLE_EYE = { x: 0.35, z: 4.75 };
-const UNDER_ROOF_Y = 2.3;
-/** 選位子那張紙大約多高 */
-const SEATS_PANEL_PX = 120;
-/** 橫著拿的手機高度到這裡為止，紙放旁邊（SeatsScreen.vue 的 @media），池子往左讓這麼多 */
+/** 橫著拿的手機高度到這裡為止，成績單放右邊（CatchCard.vue 的 @media） */
 const SIDEWAYS_PX = 440;
-const SEATS_ASIDE_PX = 126;
-/** 十四張椅子的牌子攤開來，寬是畫面高的幾倍；剩下的地方放不下就縮小 */
-const SEATS_WIDE = 1.32;
-const PLATE_PX = 48;
+/** 椅子周圍點得到的範圍 */
+const TAP_PX = 44;
+/** 往遠處的牆上點，最遠看到哪 */
+const TAP_REACH_M = 30;
+/** 坐下去的時候，鏡頭離眼睛這麼近就不畫自己 */
+const INSIDE_M = 0.9;
+/** 走路時鏡頭擦過坐著的人，這麼近就先不畫，不然整個畫面都是他的後腦勺 */
+const BRUSH_M = 0.95;
+/** 坐著的人頭多高 */
+const HEAD_Y = FLOOR_Y + 1.05;
 /** 櫃台的紙蓋到畫面的幾成以內，老闆的臉都還看得到 */
 const DESK_SHARE = 0.56;
 /** 再往上推，頭就出畫面了 */
 const RAISE_MAX = 0.15;
 export type Quality = 'auto' | 'low';
+
+/** 換畫面時鏡頭走過去：位置走直線，頭往近的那一邊轉。只把看的點搬過去的話，站在對面會從頭頂翻過去 */
+interface Hop {
+    pos: THREE.Vector3;
+    yaw: number;
+    pitch: number;
+    fov: number;
+    /** 走到幾成、總共幾秒（0 是還沒算） */
+    done: number;
+    secs: number;
+}
 
 interface Pose {
     pos: THREE.Vector3;
@@ -145,7 +162,7 @@ export class World {
     private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
     private readonly tackle = new Tackle();
     private readonly neighbours: Neighbours;
-    private readonly boss = new Person('boss', true);
+    private readonly boss = new Person('boss', 'stand');
     private readonly bucket: THREE.Group;
     private readonly dog = new Dog();
     /** 挑造型的地方 */
@@ -153,7 +170,18 @@ export class World {
     /** 蝦王的照片，掛在價目表跟招牌中間 */
     private readonly kingFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.62, (0.62 * KING_PHOTO.h) / KING_PHOTO.w), new THREE.MeshStandardMaterial({ roughness: 0.45 }));
     private kingFace: Promise<string> | null = null;
-    /** 玩家自己：選位子時坐給你看，標題時坐在店裡 */
+    /** 選位子時在店裡走 */
+    readonly stroll = new Stroll();
+    private readonly mirror = new Mirror();
+    /** 這台照鏡子太吃力，整場都用不會動的玻璃 */
+    private dull = false;
+    /** 離鏡頭太近、這一格不畫的人 */
+    private readonly close: THREE.Object3D[] = [];
+    /** 牆上的鐘和手錶上一次走到哪一秒 */
+    private second = -1;
+    /** 上一次坐的椅子，站起來就在它後面 */
+    private sat: Seat | null = null;
+    /** 玩家自己坐著的樣子：標題時坐在店裡，坐下的時候鏡頭還沒到也看得到 */
     private me: Person | null = null;
     private people: { person: Person; seat: Seat }[] = [];
     private readonly marker: THREE.Group;
@@ -171,7 +199,7 @@ export class World {
     private flicker = 0;
     private omen = 0;
     private shake = 0;
-    private orbit = 0;
+    private hop: Hop | null = null;
     private quality: Quality = 'auto';
     /** 這一輪畫了幾格、花了幾秒 */
     private readonly lap = { frames: 0, secs: 0 };
@@ -202,9 +230,6 @@ export class World {
     private lowered = 0;
     /** 手機把顯示卡收走了，畫面是空的 */
     lost = false;
-    private lifted = 0;
-    private aside = 0;
-    private shrunk = 1;
     /** 櫃台上的紙有多高（直拿的時候），太高就把老闆往上推 */
     deskPx = 0;
     private raised = 0;
@@ -278,7 +303,7 @@ export class World {
         this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
             this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.stocking.mesh, this.smoke.root,
-            this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker,
+            this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
         );
         this.tackle.root.visible = false;
         this.resize();
@@ -294,7 +319,7 @@ export class World {
             spare.root.visible = false;
             this.scene.add(spare.root);
         }
-        const model = new Person('uncle', true);
+        const model = new Person('uncle', 'stand');
         model.root.visible = false;
         this.booth.scene.add(model.root);
         await Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.booth.scene, this.booth.camera)]);
@@ -329,6 +354,7 @@ export class World {
     setMe(look: Look | null): void {
         this.me?.dispose();
         this.me = look && new Person(look);
+        this.stroll.setMe(look);
         if (!look || !this.me) return;
         this.tackle.hand.tint(SKINS[look.skin]!);
         this.scene.add(this.me.root);
@@ -353,8 +379,7 @@ export class World {
         this.kingFrame.visible = map !== null;
     }
 
-    /** 選位子時坐上去看看；`null` 是站起來 */
-    seatMe(id: number | null): void {
+    private seatMe(id: number | null): void {
         if (!this.me) return;
         this.me.root.visible = id !== null;
         if (id !== null) this.place(this.me, SEATS[id]!);
@@ -369,13 +394,16 @@ export class World {
 
     setView(view: View): void {
         if (view === this.view) return;
+        const { pos, look, fov } = this.pose;
+        this.hop = { pos: pos.clone(), ...facing(pos, look), fov, done: 0, secs: 0 };
+        if (view === 'seats') this.stroll.enter(this.view === 'look' || this.view === 'grill' ? 'here' : (this.view === 'fish' && this.sat) || 'counter');
+        else this.stroll.leave();
         this.view = view;
         this.remeasure();
-        this.orbit = 0;
         if (view === 'fish') this.takeSeat();
         // 自己那塊號碼牌就在下面那排鈕的後面，疊在一起兩邊都看不清楚
         this.hall.plates.forEach((p, i) => (p.visible = view !== 'fish' || i !== this.game.seat?.id));
-        this.seatMe(view === 'title' ? this.farSeat : null);
+        this.seatMe(view === 'title' ? this.farSeat : view === 'fish' ? (this.sat?.id ?? null) : null);
         this.clearView();
         this.renderer.shadowMap.needsUpdate = true;
     }
@@ -418,10 +446,6 @@ export class World {
             this.booth.drag(dx);
             return;
         }
-        if (this.view === 'seats') {
-            this.orbit = Math.max(-0.7, Math.min(0.7, this.orbit - dx * 0.004));
-            return;
-        }
         if (!seat) return;
         const k = 4.6 / Math.min(this.height, 900);
         const { fx, fz, rx, rz } = axes(seat);
@@ -430,9 +454,32 @@ export class World {
         Object.assign(this.aim, clampCast(seat, rodOf(this.game.save.rod).feet, x, z));
     }
 
-    /** 空椅子在螢幕的哪裡，號碼牌貼在上面 */
-    freeSeats(): { id: number; x: number; y: number }[] {
-        return SEATS.filter((s) => !this.taken(s.id)).map((s) => ({ id: s.id, ...this.toScreen(new THREE.Vector3(s.x, STOOL_Y + 0.12, s.z)) }));
+    /** 選位子時點了畫面：點椅子或它的牌子就走到後面，點地上就走過去，點牆就走到牆邊 */
+    tap(x: number, y: number): void {
+        const { camera, stroll } = this;
+        const eye = camera.position;
+        const way = new THREE.Vector3((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(camera).sub(eye).normalize();
+        let best: { id: number | Place | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : null, far: TAP_PX };
+        // 牌子跟東西本身都點得到
+        const things = stroll.spots.flatMap(({ id, at }): { id: number | Place; spot: THREE.Vector3 }[] => {
+            if (typeof id === 'number' && this.taken(id)) return [];
+            const bodies = typeof id === 'number' ? [[SEATS[id]!.x, STOOL_Y, SEATS[id]!.z] as const] : id === 'grill' ? [-0.5, 0, 0.5].map((dx) => [GRILL.x + dx, GRILL.top, GRILL.z] as const) : [];
+            return [at.clone(), ...bodies.map((p) => new THREE.Vector3(...p))].map((spot) => ({ id, spot }));
+        });
+        for (const { id, spot } of things) {
+            const p = this.toScreen(spot);
+            const far = Math.hypot(p.x - x, p.y - y);
+            // 投影過的 z 超過 1 是在鏡頭背後
+            if (spot.z < 1 && far < best.far) best = { id, far };
+        }
+        if (best.id !== null) {
+            stroll.goTo(best.id);
+            return;
+        }
+        const far = way.y < 0 ? Math.min(TAP_REACH_M, (FLOOR_Y - eye.y) / way.y) : TAP_REACH_M;
+        way.multiplyScalar(far);
+        way.multiplyScalar(backoff(eye.x, eye.z, way.x, way.z));
+        stroll.go({ x: eye.x + way.x, z: eye.z + way.z });
     }
 
     /** 眼睛現在該看的地方在螢幕的哪裡：瞄準的圈，或是浮標 */
@@ -682,6 +729,7 @@ export class World {
         this.neighbours.tick(dt, t, game.npcs, this.away);
         for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
         if (this.me?.root.visible) this.me.tick(dt, t, false);
+        if (this.view === 'seats') this.stroll.tick(dt, t, (id) => this.taken(id), this.camera);
         this.boss.tick(dt, t, false);
         this.moveBoss();
         this.dog.tick(t);
@@ -690,7 +738,28 @@ export class World {
         this.marks(dt, t);
         this.frame(dt);
         this.hands(dt, t);
-        this.renderer.render(this.scene, this.camera);
+        const now = new Date();
+        if (now.getSeconds() !== this.second) {
+            this.second = now.getSeconds();
+            this.hall.tell(now);
+            this.tackle.hand.tell(now);
+        }
+        this.mirror.on = this.view === 'seats' && this.quality !== 'low' && !this.dull;
+        this.mirror.tick(dt);
+        this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs);
+    }
+
+    private brushPast(): readonly THREE.Object3D[] {
+        this.close.length = 0;
+        if (this.view !== 'seats') return this.close;
+        const { x, y, z } = this.camera.position;
+        for (const { person, seat } of this.people) {
+            person.root.visible = Math.hypot(seat.x - x, HEAD_Y - y, seat.z - z) > BRUSH_M;
+            if (!person.root.visible) this.close.push(person.root);
+        }
+        const { body } = this.stroll;
+        if (body && !body.visible) this.close.push(body);
+        return this.close;
     }
 
     private lighting(dt: number): void {
@@ -754,7 +823,7 @@ export class World {
     }
 
     /** 這個畫面的鏡頭該在哪 */
-    private aimCamera(): void {
+    private aimCamera(dt: number): void {
         const { pos, look } = this.want;
         const tall = this.width / this.height < 0.8;
         const t = this.time;
@@ -766,19 +835,8 @@ export class World {
             pos.set(COUNTER.x + 0.2, 1.34, COUNTER.z + (tall ? 1.72 : 1.75));
             look.set(COUNTER.x + (tall ? 0.14 : 0.62), tall ? 0.42 : 0.72, COUNTER.z - 0.5);
             this.want.fov = tall ? 66 : 50;
-        } else if (this.view === 'seats') {
-            const a = this.orbit + Math.sin(t * 0.1) * 0.03;
-            if (tall) {
-                pos.set(Math.cos(a) * 7.3, 9.3, Math.sin(a) * 7.3);
-                look.set(0.95, 0, 0);
-                this.want.fov = 60;
-            } else {
-                // 站在門裡面看，門楣才不會橫在前面
-                pos.set(Math.sin(a) * 5, 7.4, Math.cos(a) * 5);
-                look.set(0, 0, -0.1);
-                this.want.fov = 48;
-            }
-        } else if (this.view === 'grill') {
+        } else if (this.view === 'seats') this.stroll.lens(dt, tall, this.want);
+        else if (this.view === 'grill') {
             pos.set(GRILL.x, GRILL.top + 0.98, GRILL.z + 0.52);
             look.set(GRILL.x, GRILL.top, GRILL.z + (tall ? 0 : 0.02));
             this.want.fov = tall ? 58 : 44;
@@ -834,41 +892,54 @@ export class World {
     }
 
     private frame(dt: number): void {
-        this.aimCamera();
-        const k = this.snap ? 1 : 1 - Math.exp(-dt * (this.view === 'fish' ? 5 : 3.4));
-        this.pose.pos.lerp(this.want.pos, k);
-        this.pose.look.lerp(this.want.look, k);
-        this.pose.fov = lerp(this.pose.fov, this.want.fov, k);
-        this.snap = false;
+        this.aimCamera(dt);
+        this.follow(dt);
         this.shake = Math.max(0, this.shake - dt * 1.6);
         this.awe -= dt;
         const j = this.shake * this.shake * 0.02;
         this.camera.position.copy(this.pose.pos);
         this.camera.position.x += Math.sin(this.time * 61) * j;
         this.camera.position.y += Math.sin(this.time * 73) * j;
-        // 選位子是從屋頂上往下看。坐下時鏡頭還在半空中，等它降到鋼架底下才把屋頂蓋回去
-        this.hall.ceiling.visible = this.view !== 'seats' && this.pose.pos.y < UNDER_ROOF_Y;
         this.camera.fov = this.pose.fov;
-        this.liftView(dt);
+        this.raiseView(dt);
         this.camera.lookAt(this.pose.look);
         this.camera.updateProjectionMatrix();
         this.camera.updateMatrixWorld();
     }
 
-    /** 底下有紙蓋著的時候讓開：選位子整個往上縮，前排的號碼才看得到；櫃台整個往上推，老闆的臉才看得到 */
-    private liftView(dt: number): void {
-        const { camera, width: w, height: h } = this;
-        const beside = this.view === 'seats' && w > h && h <= SIDEWAYS_PX;
-        this.lifted = chase(this.lifted, this.view === 'seats' && !beside ? Math.min(SEATS_PANEL_PX, h * 0.17) : 0, 6, dt);
-        this.aside = chase(this.aside, beside ? SEATS_ASIDE_PX : 0, 6, dt);
-        this.shrunk = chase(this.shrunk, beside ? Math.max(1, (h * SEATS_WIDE) / (w - SEATS_ASIDE_PX * 2 - PLATE_PX)) : 1, 6, dt);
-        this.raised = chase(this.raised, this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
-        if (this.lifted < 0.5 && this.raised < 0.5 && this.aside < 0.5) {
-            if (camera.view) camera.clearViewOffset();
-            return;
+    private follow(dt: number): void {
+        const { pose, want, hop } = this;
+        // 走路的時候鏡頭緊跟著手指，緩衝在 `Stroll.lens` 裡
+        const k = this.snap || (!hop && this.view === 'seats') ? 1 : 1 - Math.exp(-dt * (this.view === 'fish' ? 5 : 3.4));
+        if (hop && !this.snap) {
+            const to = facing(want.pos, want.look);
+            const turn = Math.atan2(Math.sin(to.yaw - hop.yaw), Math.cos(to.yaw - hop.yaw));
+            hop.secs ||= Math.min(1.25, 0.5 + hop.pos.distanceTo(want.pos) * 0.07 + (Math.abs(turn) / Math.PI) * 0.4);
+            hop.done = Math.min(1, hop.done + dt / hop.secs);
+            const e = smooth01(hop.done);
+            const [yaw, pitch] = [hop.yaw + turn * e, lerp(hop.pitch, to.pitch, e)];
+            pose.pos.lerpVectors(hop.pos, want.pos, e);
+            pose.look.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(want.pos.distanceTo(want.look)).add(pose.pos);
+            pose.fov = lerp(hop.fov, want.fov, e);
+        } else {
+            pose.pos.lerp(want.pos, k);
+            pose.look.lerp(want.look, k);
+            pose.fov = lerp(pose.fov, want.fov, k);
         }
-        const grow = (h / (h - this.lifted)) * this.shrunk;
-        camera.setViewOffset(w, h, (w - w * grow) / 2 + this.aside * grow, this.raised + (h - h * this.shrunk) / 2, w * grow, h * grow);
+        if (this.snap || hop?.done === 1) this.hop = null;
+        this.snap = false;
+        if (this.view === 'fish' && this.me?.root.visible && pose.pos.distanceTo(want.pos) < INSIDE_M) {
+            this.seatMe(null);
+            this.renderer.shadowMap.needsUpdate = true;
+        }
+    }
+
+    /** 櫃台的紙太高就整個往上推，老闆的臉才看得到 */
+    private raiseView(dt: number): void {
+        const { camera, width: w, height: h } = this;
+        this.raised = chase(this.raised, this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
+        if (this.raised >= 0.5) camera.setViewOffset(w, h, 0, this.raised, w, h);
+        else if (camera.view) camera.clearViewOffset();
     }
 
     /** 竿子、線、浮標、鉤子上的蝦 */
@@ -1162,6 +1233,12 @@ export class World {
         const pace = lap.secs / lap.frames;
         lap.frames = lap.secs = 0;
         if (pace < SLOW_S) return;
+        // 先不照鏡子，還是慢才降解析度
+        if (this.mirror.live && !this.dull) {
+            this.dull = true;
+            lap.secs = -RETUNE_S;
+            return;
+        }
         const least = Math.min(1, window.devicePixelRatio * LEAST_SHARP);
         if (this.ratio > least) {
             this.before ??= { ratio: this.ratio, pace };
@@ -1182,6 +1259,7 @@ export class World {
     private takeSeat(): void {
         const seat = this.game.seat;
         if (!seat) return;
+        this.sat = seat;
         const { fx, fz, rx, rz } = axes(seat);
         // 一坐下瞄的地方，不要剛好在別人的浮標旁邊
         const spots = [0, 0.45, -0.45, 0.9, -0.9].map((side) => clampCast(seat, 5, seat.x + fx * 1.95 + rx * side, seat.z + fz * 1.95 + rz * side));
@@ -1229,6 +1307,12 @@ function makeBucket(): THREE.Group {
     g.position.set(0, 0.2, 0.36);
     g.visible = false;
     return g;
+}
+
+/** 從 `pos` 看 `look` 是朝哪個方向 */
+function facing(pos: THREE.Vector3, look: THREE.Vector3): { yaw: number; pitch: number } {
+    const d = look.clone().sub(pos);
+    return { yaw: Math.atan2(d.x, d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) };
 }
 
 /** 從座位看出去的前方與右方 */

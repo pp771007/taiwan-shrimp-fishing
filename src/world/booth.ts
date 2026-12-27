@@ -67,7 +67,7 @@ export class Booth {
             return;
         }
         this.person?.dispose();
-        this.person = new Person(look, true);
+        this.person = new Person(look, 'stand');
         this.person.gaze = 0.2;
         this.scene.add(this.person.root);
     }

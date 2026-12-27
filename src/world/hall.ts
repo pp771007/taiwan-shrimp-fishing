@@ -11,13 +11,14 @@ const STEEL = '#9fb0b3';
 export interface Hall {
     group: THREE.Group;
     /** 屋頂、鋼架、燈、吊扇：從上面往下看時整組收起來 */
-    ceiling: THREE.Group;
     ticker: Ticker;
     tv: Television;
     /** 池邊的號碼牌，照座位排 */
     plates: THREE.Mesh[];
     /** 1 = 正常、0 = 停電 */
     setPower: (k: number) => void;
+    /** 牆上的鐘走的是真的時間 */
+    tell: (now: Date) => void;
     tick: (dt: number, t: number) => void;
 }
 
@@ -57,7 +58,7 @@ function corrugated(w: number, h: number, color: string): THREE.BufferGeometry {
     return geo;
 }
 
-function shell(group: THREE.Group, ceiling: THREE.Group): void {
+function shell(group: THREE.Group): void {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.38, metalness: 0.05, envMapIntensity: 0.8 }));
     floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
@@ -111,14 +112,14 @@ function shell(group: THREE.Group, ceiling: THREE.Group): void {
         steel.add(box(0.07, 0.07, ROOM.z * 2, 0), '#5d6f6c', { x, y: CEILING_Y - 0.42 });
         for (let i = -6; i <= 6; i++) steel.add(box(0.035, 0.42, 0.035, 0), '#5d6f6c', { x, y: CEILING_Y - 0.27, z: i * 0.8, rx: i % 2 ? 0.85 : -0.85 });
     }
-    ceiling.add(steel.build(false));
+    group.add(steel.build(false));
     for (const x of [-1, 1]) for (const z of [-1, 1]) b.add(box(0.16, height, 0.16, 0.01), '#5d6f6c', { x: x * (ROOM.x - 0.1), y: (CEILING_Y + FLOOR_Y) / 2, z: z * (ROOM.z - 0.1) });
     group.add(b.build(false));
 
     const roof = new THREE.Mesh(corrugated(ROOM.x * 2, ROOM.z * 2, '#8e9b94'), wallMat);
     roof.rotation.x = Math.PI / 2;
     roof.position.y = CEILING_Y;
-    ceiling.add(roof);
+    group.add(roof);
 }
 
 function pool(group: THREE.Group): THREE.Mesh[] {
@@ -254,7 +255,7 @@ function lights(group: THREE.Group): THREE.Mesh[] {
 }
 
 /** 招牌、跑馬燈、價目表、海報、電視、時鐘 */
-function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): THREE.Mesh[] {
+function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): { glow: THREE.Mesh[]; hands: THREE.Mesh[] } {
     const glow: THREE.Mesh[] = [];
     const back = -ROOM.z + 0.06;
     const b = new Batch();
@@ -310,6 +311,12 @@ function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): THREE.M
     const clock = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshStandardMaterial({ map: clockFace(), roughness: 0.4 }));
     clock.position.set(-2.5, 2.3, back + 0.05);
     group.add(clock);
+    const hands = ([[0.095, 0.016, '#222'], [0.145, 0.011, '#222'], [0.155, 0.005, '#d6231c']] as const).map(([len, wide, color], i) => {
+        const hand = new THREE.Mesh(new THREE.PlaneGeometry(wide, len + 0.025).translate(0, len / 2 - 0.012, 0), matte({ color }));
+        hand.position.set(-2.5, 2.3, back + 0.054 + i * 0.002);
+        group.add(hand);
+        return hand;
+    });
     b.add(ring(0.205, 0.018, 32), '#c0392b', { x: -2.5, y: 2.3, z: back + 0.05 }, 'plastic');
 
     // 側牆：抽風機、窗、洗手台
@@ -326,11 +333,11 @@ function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): THREE.M
     b.add(box(1.25, 0.1, 0.5, 0.03), '#dfe5e2', { y: 0.82 }, 'metal');
     b.add(box(1.15, 0.03, 0.4, 0.01), '#5d6b6a', { y: 0.862 }, 'metal');
     for (const x of [-0.55, 0.55]) b.add(cyl(0.025, 0.025, 0.8, 8), '#aab5b3', { x, y: 0.4, z: 0.15 }, 'metal');
-    for (const x of [-0.3, 0.3]) b.add(tube([[x, 0.9, -0.22], [x, 1.08, -0.2], [x, 1.1, -0.06], [x, 1.03, 0]], 0.014, 12, 8), '#d6dedd', {}, 'metal');
+    for (const x of [-0.3, 0.3]) b.add(tube([[x, 0.85, -0.21], [x, 1.08, -0.2], [x, 1.1, -0.06], [x, 1.03, 0]], 0.014, 12, 8), '#d6dedd', {}, 'metal');
     b.add(pill(0.045, 0.09, 12), '#ffb02e', { x: 0, y: 0.95, z: -0.12 }, 'plastic');
     b.origin();
     group.add(b.build());
-    return glow;
+    return { glow, hands };
 }
 
 /** 櫃台：玻璃檯面、電子秤、收銀機、招財貓、釣具、蝦網 */
@@ -525,15 +532,19 @@ function machines(group: THREE.Group): THREE.Mesh[] {
     b.add(box(0.76, 0.85, 0.02, 0), '#fff3fa', { y: 1.17, z: -0.36 }, 'glow');
     b.add(box(0.3, 0.2, 0.04, 0.01), '#8a2250', { x: -0.2, y: 0.3, z: 0.4 }, 'plastic');
     const rnd = scatter(41);
-    for (let i = 0; i < 26; i++) {
-        const c = ['#ffcf4d', '#7ed0ff', '#ff8f6b', '#9be37a', '#fff', '#c49bff'][i % 6]!;
-        const px = (rnd() - 0.5) * 0.62;
-        const py = 0.8 + rnd() * 0.16;
-        const pz = (rnd() - 0.5) * 0.55;
-        b.add(ball(0.075, 12), c, { x: px, y: py, z: pz });
-        for (const s of [-1, 1]) b.add(ball(0.028, 8), c, { x: px + s * 0.05, y: py + 0.06, z: pz });
-        for (const s of [-1, 1]) b.add(ball(0.009, 6), '#222', { x: px + s * 0.026, y: py + 0.012, z: pz + 0.07 });
-    }
+    // 底下一層四乘四，上面三乘三坐在縫裡：隨便丟的會互相穿過去，走近看臉都黏在一起
+    const dolls = [4, 3].flatMap((n, layer) => Array.from({ length: n * n }, (_, i) => ({ x: ((i % n) - (n - 1) / 2) * 0.168, y: 0.812 + layer * 0.112, z: (Math.floor(i / n) - (n - 1) / 2) * 0.158 })));
+    dolls.forEach((at, i) => {
+        const c = ['#ffcf4d', '#7ed0ff', '#ff8f6b', '#9be37a', '#fff', '#c49bff'][(i * 5 + Math.floor(rnd() * 3)) % 6]!;
+        const turn = (rnd() - 0.5) * 1.1;
+        const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+        const [px, pz] = [at.x + (rnd() - 0.5) * 0.014, at.z];
+        const part = (x: number, y: number, z: number) => ({ x: px + x * cos + z * sin, y: at.y + y, z: pz - x * sin + z * cos });
+        b.add(ball(0.075, 14), c, part(0, 0, 0));
+        for (const s of [-1, 1]) b.add(ball(0.026, 8), c, part(s * 0.048, 0.058, 0));
+        for (const s of [-1, 1]) b.add(ball(0.009, 6), '#222', part(s * 0.026, 0.012, 0.07));
+        b.add(ball(0.007, 6), '#d6604d', { ...part(0, -0.008, 0.074), s: [1.5, 0.8, 0.6] });
+    });
     b.add(cyl(0.008, 0.008, 0.35, 6), '#ccc', { x: 0.1, y: 1.42 }, 'metal');
     for (let i = 0; i < 3; i++) b.add(tube([[0.1, 1.25, 0], [0.1 + Math.cos(i * 2.1) * 0.07, 1.2, Math.sin(i * 2.1) * 0.07], [0.1 + Math.cos(i * 2.1) * 0.03, 1.12, Math.sin(i * 2.1) * 0.03]], 0.008, 8, 6), '#ddd', {}, 'metal');
     const pink = halo('#ff8fcb', 1.7, 1.9, 0.26);
@@ -636,7 +647,7 @@ function street(group: THREE.Group): void {
 }
 
 /** 天花板的吊扇與牆上的抽風機 */
-function fans(group: THREE.Group, ceiling: THREE.Group): THREE.Object3D[] {
+function fans(group: THREE.Group): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
     for (const x of [-2.1, 2.1]) {
         const b = new Batch();
@@ -645,7 +656,7 @@ function fans(group: THREE.Group, ceiling: THREE.Group): THREE.Object3D[] {
         for (let i = 0; i < 4; i++) b.add(box(0.72, 0.012, 0.13, 0.005), '#d9ddd6', { x: Math.cos((i * Math.PI) / 2) * 0.46, z: Math.sin((i * Math.PI) / 2) * 0.46, ry: (-i * Math.PI) / 2, rx: 0.16, y: -0.02 }, 'plastic');
         const fan = b.build(false);
         fan.position.set(x, 2.42, 1.25 * Math.sign(x));
-        ceiling.add(fan);
+        group.add(fan);
         out.push(fan);
     }
     const ex = new Batch();
@@ -662,20 +673,19 @@ function fans(group: THREE.Group, ceiling: THREE.Group): THREE.Object3D[] {
 
 export function buildHall(): Hall {
     const group = new THREE.Group();
-    const ceiling = new THREE.Group();
-    group.add(ceiling);
     const ticker = new Ticker();
     const tv = new Television();
-    shell(group, ceiling);
+    shell(group);
     const plates = pool(group);
     seats(group);
-    const halos = [...lights(ceiling), ...wallThings(group, ticker, tv)];
+    const { glow, hands } = wallThings(group, ticker, tv);
+    const halos = [...lights(group), ...glow];
     const paw = counter(group);
     halos.push(fridge(group));
     const embers = grillTable(group);
     halos.push(...machines(group));
     street(group);
-    const spinning = fans(group, ceiling);
+    const spinning = fans(group);
 
     const full = halos.map((h) => (h.material as THREE.MeshBasicMaterial).opacity);
     const glowMat = finish('glow') as THREE.MeshBasicMaterial;
@@ -686,12 +696,16 @@ export function buildHall(): Hall {
 
     let power = 1;
     return {
-        group, ceiling, ticker, tv, plates,
+        group, ticker, tv, plates,
         setPower(k) {
             power = k;
             halos.forEach((h, i) => ((h.material as THREE.MeshBasicMaterial).opacity = full[i]! * k));
             glowMat.color.setScalar(0.04 + 0.96 * k);
             for (const m of unlit) m.color.setScalar(0.05 + 0.95 * k);
+        },
+        tell(now) {
+            const [s, m] = [now.getSeconds(), now.getMinutes()];
+            [(now.getHours() + m / 60) / 12, m / 60, s / 60].forEach((k, i) => (hands[i]!.rotation.z = -k * Math.PI * 2));
         },
         tick(dt, t) {
             if (power > 0.5) {

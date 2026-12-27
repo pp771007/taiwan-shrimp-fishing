@@ -3,27 +3,46 @@ import { computed, onUnmounted, ref } from 'vue';
 import { useSession } from '../app/session.ts';
 import { NPC_NAMES } from '../app/lines.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
+import type { Place } from '../world/stroll.ts';
 import Icon from './Icon.vue';
+import WalkPad from './WalkPad.vue';
 import Words from './Words.vue';
 
+/** 自己在店裡走，走到空椅子旁邊就坐得下去 */
 const s = useSession();
 const { g, world, onFrame } = s;
+/** 走這麼遠就是會走了，不用再講 */
+const LEARNED_M = 1.5;
 const picked = ref<number | null>(null);
-const free = computed(() => SEATS.filter((x) => g.value && s.seatFree(x.id)));
-const plates = new Map<number, HTMLElement>();
-const keep = (id: number) => (el: unknown) => {
-    if (el instanceof HTMLElement) plates.set(id, el);
-    else plates.delete(id);
+const place = ref<Place | null>(null);
+const walking = ref(false);
+const look = () => {
+    const { near } = world.stroll;
+    place.value = typeof near === 'string' ? near : null;
+    picked.value = typeof near === 'number' ? near : null;
+    walking.value = world.stroll.walked > LEARNED_M;
 };
-const follow = () => {
-    for (const p of world.freeSeats()) {
-        const el = plates.get(p.id);
-        if (el) el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
-    }
+onFrame.add(look);
+const act = () => {
+    if (picked.value !== null) s.sit(picked.value);
+    else if (place.value) s.visit(place.value);
 };
-onFrame.add(follow);
-onUnmounted(() => onFrame.delete(follow));
+/** 左手還推著搖桿的時候，瀏覽器不替第二根手指產生「點一下」 */
+const second = (e: PointerEvent, press: () => void) => {
+    if (!e.isPrimary && e.pointerType === 'touch') press();
+};
+const key = (e: KeyboardEvent) => {
+    if (s.sheet.value || e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target instanceof HTMLButtonElement) return;
+    e.preventDefault();
+    act();
+};
+window.addEventListener('keydown', key);
+onUnmounted(() => {
+    onFrame.delete(look);
+    window.removeEventListener('keydown', key);
+});
 
+const free = computed(() => SEATS.filter((x) => g.value && s.seatFree(x.id)));
 /** 這張椅子有什麼：水泡、隔壁是誰。好不好讓玩家自己判斷 */
 const traits = computed(() => {
     const seat = SEATS[picked.value ?? -1];
@@ -35,54 +54,33 @@ const traits = computed(() => {
     for (const n of g.value.npcs) if (Math.hypot(n.seat.x - seat.x, n.seat.z - seat.z) < 1.95) out.push(`${NPC_NAMES[n.id]}隔壁`);
     return out.slice(0, 3);
 });
-const pick = (id: number) => {
-    picked.value = id;
-    world.seatMe(id);
-    s.audio.play('tap');
-};
 </script>
 
 <template>
     <div class="seats">
-        <button
-            v-for="x in free" :key="x.id" :ref="keep(x.id)" class="plate" :class="{ on: picked === x.id }" :aria-label="`${x.id + 1} 號座位`"
-            @click="pick(x.id)"
-        ><span>{{ x.id + 1 }}</span></button>
-
-        <button class="btn small green back" @click="s.toCounter()"><Icon name="door" />櫃台</button>
-
-        <div class="paper foot" :class="{ hint: picked === null }">
-            <template v-if="picked === null"><p><Words text="挑一張空椅子。看誰一直中，就坐他旁邊。" /></p></template>
-            <template v-else>
+        <button class="btn small green back" @click="s.toCounter()" @pointerup="second($event, () => s.toCounter())"><Icon name="door" />櫃台</button>
+        <WalkPad v-if="!s.sheet.value" class="walk" />
+        <Transition name="rise">
+            <div v-if="picked !== null" class="paper foot">
                 <div class="which"><b class="sign">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tape">{{ t }}</span></div>
-                <button class="btn red big wide" @click="s.sit(picked)">坐這裡</button>
-            </template>
-        </div>
+                <button class="btn red big wide" @click="act" @pointerup="second($event, act)">坐這裡</button>
+            </div>
+            <div v-else-if="place === 'grill' && !g.save.net.length" class="paper foot"><p><Words text="釣到蝦，再來烤。" /></p></div>
+            <div v-else-if="place" class="paper foot"><button class="btn red big wide" @click="act" @pointerup="second($event, act)">{{ place === 'mirror' ? '改名、換造型' : '烤蝦' }}</button></div>
+            <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子。看誰一直中，就坐他旁邊。" /></p></div>
+        </Transition>
+        <!-- 看不到畫面的人不用走過去 -->
+        <div class="sr"><button v-for="x in free" :key="x.id" @click="s.sit(x.id)">坐 {{ x.id + 1 }} 號</button></div>
     </div>
 </template>
 
 <style scoped>
 .seats { position: absolute; inset: 0; }
-.plate { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 48px; height: 48px; }
-.plate span {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 36px;
-    border-radius: 3px;
-    background: var(--grain), #f7c93a;
-    box-shadow: inset 0 0 0 3px #f7c93a, inset 0 0 0 4.6px var(--navy), 0 3px 5px rgb(0 0 0 / 0.5);
-    color: var(--navy);
-    font-family: 'Shrimp Sign', sans-serif;
-    font-size: 19px;
-    line-height: 1;
-    transition: scale 0.16s cubic-bezier(0.2, 1.6, 0.4, 1);
-}
-.plate.on { z-index: 1; }
-.plate.on span { scale: 1.46; background: var(--red); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 3.2px #ffd23f, 0 0 0 2px var(--cream), 0 5px 9px rgb(0 0 0 / 0.55); color: #fffdf0; }
 .back { position: absolute; top: var(--edge-t); left: var(--edge-l); }
-/* 牆上那種黃底紅框的告示 */
-.foot { z-index: 2; position: absolute; inset: auto 10px max(12px, env(safe-area-inset-bottom)); padding: 20px 20px 18px; background: var(--grain), var(--yellow); box-shadow: 0 5px 12px rgb(0 0 0 / 0.45); clip-path: var(--cut); }
+.walk { position: absolute; bottom: calc(var(--edge-b) + 6px); left: calc(var(--edge-l) + 4px); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 牆上那種黃底紅框的告示，貼在搖桿右邊 */
+.foot { z-index: 2; position: absolute; inset: auto var(--edge-r) var(--edge-b) calc(var(--edge-l) + 132px); padding: 20px 20px 18px; background: var(--grain), var(--yellow); box-shadow: 0 5px 12px rgb(0 0 0 / 0.45); clip-path: var(--cut); }
 .foot::before { content: ''; position: absolute; inset: 7px; border: 2.4px solid var(--red); border-radius: 180px 8px 220px 9px / 9px 160px 8px 180px; pointer-events: none; }
 .foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
 .which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
@@ -90,7 +88,7 @@ const pick = (id: number) => {
 @media (min-aspect-ratio: 1/1) {
     .foot { inset: auto auto 14px 50%; width: min(420px, 60%); translate: -50% 0; }
 }
-/* 橫著拿的手機：紙放右邊，池子往左讓（world.ts 的 liftView），前排的椅子才看得到 */
+/* 橫著拿的手機：紙放右下角，中間的路才看得到 */
 @media (min-aspect-ratio: 1/1) and (max-height: 440px) {
     .foot { inset: auto var(--edge-r) 14px auto; width: 230px; translate: none; }
 }
