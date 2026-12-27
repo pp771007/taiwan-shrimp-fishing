@@ -54,7 +54,7 @@ const look = computed(() => {
             <template v-else-if="m.kind === 'hour'">
                 <h2 class="title">這一小時</h2>
                 <HourSlip :hour="m.hour" />
-                <button class="btn red big wide" @click="s.closeModal()">繼續釣</button>
+                <button class="btn red big wide" @click="s.closeModal()">{{ s.screen.value === 'fish' ? '繼續釣' : '好' }}</button>
             </template>
 
             <template v-else-if="m.kind === 'rankUp'">
@@ -166,6 +166,8 @@ const look = computed(() => {
 @media (max-height: 440px) and (min-aspect-ratio: 1/1) {
     .slip { display: grid; grid-template-columns: 1fr 1fr; place-items: center; gap: 4px 12px; width: min(100%, 580px); padding-top: 24px; padding-bottom: 10px; }
     .slip > :not(.btn), .slip > .btn:only-of-type { grid-column: 1 / -1; }
+    /* 兩顆鈕才會在同一排 */
+    .slip > .btn { order: 1; }
     .award { display: grid; grid-template-columns: auto minmax(0, 1fr); place-items: center; gap: 5px 14px; width: min(100%, 580px); padding-block: 0 4px; }
     .award > * { grid-column: 2; }
     .award > .title, .award > .btn.red { grid-column: 1 / -1; }

@@ -81,8 +81,9 @@ const rest = computed(() => {
 .tabs button { flex: 1; min-height: 44px; background: var(--grain), #fff3c0; color: #8d150e; font-family: 'Shrimp Hand', serif; font-size: 22px; }
 .tabs .on { background: var(--grain), var(--red); color: #ffe27a; }
 /* 四張紅紙：最值得講的 */
-.tops { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; margin: 6px 0 12px; font-family: 'Shrimp Hand', serif; }
-.tops > div { position: relative; padding: 9px 8px 10px 9px; background: var(--grain), var(--red); box-shadow: 0 2px 5px rgb(90 20 0 / 0.5); color: #ffe27a; rotate: -0.8deg; }
+/* 系統字放得很大、兩張並排放不下的時候，自己換成一排一張 */
+.tops { display: flex; flex-wrap: wrap; gap: 10px 8px; margin: 6px 0 12px; font-family: 'Shrimp Hand', serif; }
+.tops > div { position: relative; flex: 1 1 calc(50% - 4px); padding: 9px 8px 10px 9px; background: var(--grain), var(--red); box-shadow: 0 2px 5px rgb(90 20 0 / 0.5); color: #ffe27a; rotate: -0.8deg; }
 .tops > div:nth-child(2n) { rotate: 0.7deg; }
 .tops dt { font-size: 18px; line-height: 1.2; white-space: nowrap; }
 .tops dd { margin: 0; font-size: 18px; line-height: 1.15; white-space: nowrap; }

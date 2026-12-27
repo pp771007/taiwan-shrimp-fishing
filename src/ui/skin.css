@@ -323,8 +323,9 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
     text-align: center;
     pointer-events: auto;
 }
-/* 矮螢幕要捲，主按鈕一直看得到 */
-.board > .btn.red { position: sticky; bottom: -4px; z-index: 2; flex: none; }
+/* 矮螢幕要捲，現在按得下去的那顆一直看得到：錢不夠的時候是金色的那顆 */
+.board > .btn { flex: none; }
+.board > .btn.red:enabled, .board > .btn.gold { position: sticky; bottom: -4px; z-index: 2; }
 
 /* ------ 進場 */
 .rise-enter-active, .rise-leave-active { transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); }
