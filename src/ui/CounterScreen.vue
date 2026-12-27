@@ -2,6 +2,7 @@
 import { computed, onUnmounted, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { TICKETS, nameBits } from '../engine/balance.ts';
+import { edition } from '../pwa.ts';
 import Words from './Words.vue';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
@@ -31,7 +32,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
 <template>
     <div class="counter">
         <div class="top">
-            <button class="bare" aria-label="設定" @click="s.sheet.value = 'settings'"><Icon name="gear" /></button>
+            <button class="bare" :aria-label="edition === 'ready' ? '設定，有新版' : '設定'" @click="s.sheet.value = 'settings'"><span :class="{ news: edition === 'ready' }"><Icon name="gear" /></span></button>
             <Coins v-show="s.sheet.value !== 'gear'" />
         </div>
 

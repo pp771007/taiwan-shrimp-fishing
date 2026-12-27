@@ -58,7 +58,7 @@ export default defineConfig({
         buildInfo(),
         postNotice(),
         VitePWA({
-            // 新版先下載好等著，回到標題畫面才換（src/pwa.ts）
+            // 新版先下載好等著，玩家按了才換（src/pwa.ts）
             registerType: 'prompt',
             injectRegister: false,
             manifest: false,

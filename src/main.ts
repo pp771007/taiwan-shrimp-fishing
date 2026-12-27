@@ -18,7 +18,7 @@ async function open(): Promise<void> {
     const session = new Session(stage);
     attachGestures(session, stage);
     attachBack(session);
-    watchForUpdate(session);
+    watchForUpdate();
     createApp(App).provide(SESSION, session).mount('#app');
     await session.prepare();
     session.start();

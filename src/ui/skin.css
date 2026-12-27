@@ -190,6 +190,9 @@ kbd { display: inline-grid; place-items: center; padding: 2px 10px; border: 3px 
 .bare { display: grid; place-items: center; flex: none; width: 46px; height: 46px; }
 .bare .icon { width: 36px; height: 36px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45)); }
 .bare:active { rotate: 40deg; }
+/* 圖示右上角的紅點：裡面有新東西 */
+.news { position: relative; display: grid; flex: none; }
+.news::after { content: ''; position: absolute; top: -4px; right: -4px; width: 15px; height: 15px; border: 2.5px solid #fff; border-radius: 50%; background: var(--red); box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
 
 /* 擴大機的推桿：旁邊印著刻度 */
 input[type='range'] { flex: 1; min-width: 0; height: 48px; margin: 0; appearance: none; background: repeating-linear-gradient(90deg, #5d5644 0 1.5px, transparent 1.5px calc((100% - 1.5px) / 10)) 50% 50% / calc(100% - 24px) 34px no-repeat; }

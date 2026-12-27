@@ -6,6 +6,7 @@ import { fromCode, toCode } from '../app/save.ts';
 import { useSession } from '../app/session.ts';
 import { canVibrate, settings } from '../app/settings.ts';
 import { newSave } from '../engine/game.ts';
+import { checkForUpdate, edition, swapEdition } from '../pwa.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
 import Words from './Words.vue';
@@ -19,6 +20,8 @@ const typed = ref('');
 const WIPE_WORD = '重來';
 const mine = computed(() => toCode(s.game.snapshot()));
 const version = new Date(BUILD_TIME).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+const EDITION_SAY = { unknown: '檢查更新', asking: '檢查中', latest: '已是最新', offline: '連不上', ready: '更新', swapping: '更新中' } as const;
 
 const copy = async (e: Event) => {
     const box = (e.currentTarget as HTMLElement).closest('.page')!.querySelector('textarea')!;
@@ -58,12 +61,15 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
             <button v-if="!inApp()" class="line go" :disabled="installed" @click="install">
                 <Icon name="install" /><span class="grow"><span class="label">裝成 App</span></span><span class="tape">{{ installed ? '裝好了' : '安裝' }}</span>
             </button>
+            <button v-if="!inMatch" class="line go" :disabled="edition === 'asking' || edition === 'swapping'" @click="edition === 'ready' ? swapEdition() : checkForUpdate()">
+                <span :class="{ news: edition === 'ready' }"><Icon name="renew" /></span><span class="grow"><span class="label">版本</span><span class="dim when">{{ version }}</span></span><span class="tape" :class="{ hot: edition === 'ready' }" aria-live="polite">{{ EDITION_SAY[edition] }}</span>
+            </button>
             <div v-if="!inMatch" class="saves">
                 <button class="btn small" @click="page = 'out'">帶走存檔</button>
                 <button class="btn small" @click="page = 'in'">放入存檔</button>
                 <button class="btn small" @click="page = 'wipe'">從頭開始</button>
             </div>
-            <p class="dim ver"><span>版本 {{ version }}</span><a href="fonts/LICENSE.txt" target="_blank" rel="noopener">字型授權</a></p>
+            <p class="dim ver"><a href="fonts/LICENSE.txt" target="_blank" rel="noopener">字型授權</a></p>
         </template>
 
         <div v-else class="page">
@@ -117,6 +123,9 @@ input[role='switch']:checked::before { background: #fff; box-shadow: 0 0 8px #ff
 input[role='switch']:checked::after { border-color: #d9705f; }
 .line:is(.me, .go) { width: 100%; text-align: left; }
 .go .tape { font-size: 18px; }
+.go .hot { background: var(--grain), #ffd23f; }
+.go .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.when { font-size: 14px; white-space: nowrap; }
 /* 一步一格，要去找的那顆畫成鈕的樣子 */
 .steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 58px; padding: 9px 2px 9px 44px; border-bottom: 1px solid rgb(0 0 0 / 0.16); box-shadow: 0 1px rgb(255 255 255 / 0.45); counter-increment: step; }

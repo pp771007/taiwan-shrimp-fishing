@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSession } from '../app/session.ts';
+import { edition, swapEdition } from '../pwa.ts';
 import Icon from './Icon.vue';
 
 const s = useSession();
@@ -12,6 +13,11 @@ const settings = () => {
 <template>
     <div class="title">
         <button class="bare corner" aria-label="設定" @click="settings"><Icon name="gear" /></button>
+        <Transition name="stick">
+            <button v-if="edition === 'ready' || edition === 'swapping'" class="notice" :disabled="edition === 'swapping'" @click="swapEdition">
+                有新版<span class="btn small">{{ edition === 'swapping' ? '更新中' : '更新' }}</span>
+            </button>
+        </Transition>
         <button class="btn red enter" @click="s.enter()"><i class="bulbs" />進場</button>
     </div>
 </template>
@@ -19,6 +25,25 @@ const settings = () => {
 <style scoped>
 .title { position: absolute; inset: 0; }
 .corner { position: absolute; top: var(--edge-t); right: var(--edge-r); }
+/* 店門口貼的一張公告，上面一條膠帶 */
+.notice {
+    position: absolute;
+    top: calc(var(--edge-t) + 6px);
+    left: calc(var(--edge-l) + 4px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 12px 10px 16px;
+    background: var(--grain), #fffdf2;
+    box-shadow: 0 3px 8px rgb(0 0 0 / 0.45);
+    color: var(--ink);
+    font-size: 22px;
+    white-space: nowrap;
+    rotate: -2deg;
+}
+.notice::before { content: ''; position: absolute; top: -9px; left: 50%; width: 64px; height: 19px; background: rgb(255 214 74 / 0.85); translate: -50% 0; rotate: 1.5deg; }
+.stick-enter-active { transition: scale 0.22s cubic-bezier(0.3, 1.5, 0.6, 1), opacity 0.12s; }
+.stick-enter-from { scale: 1.35; opacity: 0; }
 .enter {
     position: absolute;
     left: 50%;
