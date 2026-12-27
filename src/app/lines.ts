@@ -2,7 +2,7 @@
 import type { NpcId } from '../engine/game.ts';
 
 /** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、蝦王、下戰帖、比輸你、比贏你 */
-export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
+export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
@@ -13,6 +13,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['有啦，是蝦不想理你。'],
         own: ['來了來了。', '又一隻，歹勢喔。', '這就叫手感。'],
         win: ['不錯喔，有在看浮標。', '你是坐到蝦窟喔？'],
+        flock: ['蝦影越聚越多，會越來越快中，別換點。'],
         double: ['雙弓！少年仔有你的。', '雙弓喔，飲料記得拿。'],
         big: ['這隻可以拍照了。'],
         lose: ['線不要繃那麼緊。', '牠彈你就放，放完再收。'],
@@ -30,6 +31,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['有，我剛剛看到一隻！'],
         own: ['有了有了有了！', '阿公你看！'],
         win: ['哇，借我看！'],
+        flock: ['蝦都游去你那邊了！越多越快中！'],
         double: ['一次兩隻！怎麼弄的！'],
         big: ['牠比我的手還長！'],
         lose: ['跑掉了，好可惜喔。'],
@@ -47,6 +49,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['是你不會釣啦。'],
         own: ['看到沒！看到沒！', '回本一半了。'],
         win: ['運氣啦，運氣。', '你那個位子先讓我坐。'],
+        flock: ['蝦影都聚在你那點，難怪你越中越快。'],
         double: ['……兩隻喔。'],
         lose: ['這個我也常常這樣。'],
         dark: ['別怕，有我在。'],
@@ -60,6 +63,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['有啊，我剛剛才中。', '人家就一直中。'],
         own: ['欸，我又中了。', '好簡單喔。'],
         win: ['你看人家！'],
+        flock: ['你那邊蝦影越多，就越快中耶。'],
         double: ['人家一次兩隻耶。'],
         big: ['好大隻，我會怕。'],
         dark: ['你放開我的手，那是我的竿子。'],
@@ -73,6 +77,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['不能怪老闆，要怪手。', '有蝦，是你沒找到蝦窟。'],
         own: ['正常發揮。', '下一隻。'],
         win: ['時機抓得可以。'],
+        flock: ['聚到蝦了。守同一點，影子越多越快中。'],
         double: ['這個練不來的。'],
         big: ['這隻有比賽水準。'],
         lose: ['拉太硬，竿子會告訴你。'],
@@ -90,6 +95,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['有啊，我才剛收一單。'],
         own: ['這隻算我的小費。'],
         win: ['讚喔，五顆星。'],
+        flock: ['你那點蝦影越聚越多，訂單會越來越快喔。'],
         double: ['一趟兩單，會跑喔！'],
         lose: ['棄單了。'],
         early: ['還沒到就按已送達喔？'],
@@ -105,6 +111,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['不要怪池子，先檢討自己。'],
         own: ['示範動作，看清楚。'],
         win: ['很好，再來一次。'],
+        flock: ['蝦影越多，中得越快。不要換點，這題會考。'],
         double: ['加分。'],
         lose: ['沒關係，再練。'],
         early: ['還沒吹哨就跑，犯規。'],
@@ -117,6 +124,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         jeer: ['有啦，下面一整池。'],
         own: ['今天加菜。'],
         win: ['這隻鹽烤剛好。'],
+        flock: ['蝦影越多越快中，守好那一點。'],
         double: ['一盤的量有了。'],
         big: ['這隻要剖開來烤。'],
         lose: ['到嘴的又飛了。'],

@@ -128,13 +128,13 @@ const REEL_MS = 450;
 const MISS_MS = 850;
 const CUT_MS = 2200;
 const STOLEN_MS = 1000;
-/** 普通的餌、普通的點，平均等這麼久 */
 /** 蝦子拖著浮標走多快 */
 const DRAG_MPS = { carry: 0.16, brush: 0.42 } as const;
 /** 線吊在竿尾上，越遠越拖不動。直拿的手機上再遠就跑出畫面：等魚的時候鏡頭不能跟，跟了就看不出浮標在動 */
 const DRAG_MOST_M = 0.22;
 /** 蝦子放開以後，浮標盪回竿尾底下的快慢 */
 const DRAG_BACK_RATE = 0.9;
+/** 普通的餌、丟在蝦影濃的地方，平均等這麼久。隨便丟、什麼都沒有的話，連飛出去的時間大約十秒 */
 const WAIT_MS = 6200;
 const WAIT_SPREAD = [0.5, 1.5] as const;
 /** 蝦影多一倍，等的時間就少將近一半；完全沒有蝦影的地方也有這個底，不會等到天荒地老 */

@@ -903,9 +903,20 @@ export class Session {
         }
         this.game.stow();
         this.card.value = null;
+        if (this.game.fishing.gathered > 1) this.tellFlock();
         this.audio.play('stow');
         this.persist();
         this.touch();
+    }
+
+    /** 第一次聚到蝦，要有人講影子是做什麼的；旁邊剛好沒人，就用紙條講 */
+    private tellFlock(): void {
+        const known = this.knows('flock');
+        if (this.talk('flock', known ? 0.12 : 1)) this.learn('flock');
+        else if (!known && this.quiet) {
+            this.note('蝦影越多，中得越快', 'net');
+            this.learn('flock');
+        }
     }
 
     acceptDuel(): void {
