@@ -129,6 +129,12 @@ const MISS_MS = 850;
 const CUT_MS = 2200;
 const STOLEN_MS = 1000;
 /** 普通的餌、普通的點，平均等這麼久 */
+/** 蝦子拖著浮標走多快 */
+const DRAG_MPS = { carry: 0.16, brush: 0.42 } as const;
+/** 線吊在竿尾上，越遠越拖不動。直拿的手機上再遠就跑出畫面：等魚的時候鏡頭不能跟，跟了就看不出浮標在動 */
+const DRAG_MOST_M = 0.22;
+/** 蝦子放開以後，浮標盪回竿尾底下的快慢 */
+const DRAG_BACK_RATE = 0.9;
 const WAIT_MS = 6200;
 const WAIT_SPREAD = [0.5, 1.5] as const;
 /** 蝦影多一倍，等的時間就少將近一半；完全沒有蝦影的地方也有這個底，不會等到天荒地老 */
@@ -437,6 +443,7 @@ export class Fishing {
         const env = this.env!;
         const was = this.soakMs;
         this.soakMs += ms;
+        this.slide *= Math.exp((-ms / 1000) * DRAG_BACK_RATE);
         if (env.bait.dissolveMs && this.soakMs > env.bait.dissolveMs) {
             this.events.push({ type: 'dissolved' });
             this.enter('busy', STOLEN_MS);
@@ -511,8 +518,7 @@ export class Fishing {
         const beat = this.beat!;
         const took = this.eating;
         this.beatT += ms;
-        if (beat.kind === 'carry') this.slide += ((beat.dir * ms) / 1000) * 0.16;
-        if (beat.kind === 'brush') this.slide += ((beat.dir * ms) / 1000) * 0.42;
+        if (beat.kind === 'carry' || beat.kind === 'brush') this.slide += (beat.dir * DRAG_MOST_M - this.slide) * (1 - Math.exp((-ms / 1000) * (DRAG_MPS[beat.kind] / DRAG_MOST_M)));
         if (this.beatT < beat.ms) return;
         if (this.nextBeat()) return;
         if (beat.kind === 'dive' && this.rng.chance(0.75 * depthOf(this.env!.depth).cut)) {

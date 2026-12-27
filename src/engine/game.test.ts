@@ -214,6 +214,22 @@ describe('釣', () => {
         expect(game.eat([0, 1], [0, 0])).toBe(0);
     });
 
+    it('一直不拉，蝦子一隻接一隻來拖，浮標也不會越跑越遠', () => {
+        let far = 0;
+        // 落空幾次蝦子就變老實、不拖了，所以換很多場
+        for (let seed = 1; seed <= 120; seed++) {
+            const game = seated({ rank: 6, stats: { ...newSave().stats, caught: 90 } }, seed);
+            for (let t = 0; t < 60_000; t += 50) {
+                if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
+                game.tick(50);
+                far = Math.max(far, Math.abs(game.fishing.float.slide));
+            }
+        }
+        // 太近就看不出牠在搬餌，太遠會跑出直拿的手機
+        expect(far).toBeGreaterThan(0.12);
+        expect(far).toBeLessThan(0.3);
+    });
+
     it('紀錄記得拉最久的一次、斷線幾次、烤來吃了幾隻', () => {
         const game = seated();
         fight(game);

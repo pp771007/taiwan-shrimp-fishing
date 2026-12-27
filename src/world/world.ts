@@ -59,6 +59,10 @@ interface Pose {
 
 const EYE_Y = 1.02;
 const EYE_BACK_M = 0.24;
+/** 蝦子拖著線往旁邊衝多遠。再遠，直拿的手機要整個轉頭才看得到線，一來一回看了會暈 */
+const RUN_M = 0.4;
+/** 牠往旁邊跑，鏡頭跟幾成：不跟到底，看得出牠在跑，畫面也不會甩。竿子在右手邊，往右跑要跟多一點，線才不會躲到竿子後面 */
+const CHASE = { left: 0.5, right: 0.8 } as const;
 /** 盯著浮標看的時候拉多近：直的、橫的螢幕 */
 const GAZE_FOV = { tall: 47, wide: 34 } as const;
 /** 聚過來的蝦只站在畫面這個高度以下（-1 … 1），再上去會被左上角的時間和對面的人擋到。矮的螢幕佔得比較多 */
@@ -909,8 +913,7 @@ export class World {
             this.want.fov = tall ? GAZE_FOV.tall : GAZE_FOV.wide;
         } else if (f.phase === 'fight') {
             // 橫的畫面矮，抬頭一點、拉遠一點，竿尾才不會跑出去
-            // 竿子在右手邊：往右跑的時候鏡頭跟到底再多一點，浮標才不會躲到竿子後面
-            const follow = 0.6 + Math.max(0, this.haul) * 1.1;
+            const follow = this.haul > 0 ? CHASE.right : CHASE.left;
             look.set(lerp(px, this.held.x, follow), (tall ? 0.05 : 0.22) + this.held.y * 0.7, lerp(pz, this.held.z, follow));
             this.want.fov = tall ? 58 : 48;
             if (this.awe > 0) {
@@ -1062,10 +1065,12 @@ export class World {
     /** 蝦被拉到哪了，不算牠自己亂跑的。鏡頭要跟著這裡：一直看著下竿的地方，拉到面前時線就跑出畫面 */
     private reeledTo(seat: Seat): { x: number; z: number } {
         const { spot, fight } = this.game.fishing;
-        const { fx, fz } = axes(seat);
+        const { fx, fz, rx, rz } = axes(seat);
         const reach = SEAT_BACK + 0.95;
         const lift = smooth01(fight!.lift);
-        return { x: lerp(spot.x, seat.x + fx * reach, lift), z: lerp(spot.z, seat.z + fz * reach, lift) };
+        // 咬著餌被拖到旁邊的，從那裡開始拉
+        const { slide } = this.game.fishing.float;
+        return { x: lerp(spot.x + rx * slide, seat.x + fx * reach, lift), z: lerp(spot.z + rz * slide, seat.z + fz * reach, lift) };
     }
 
     /** 鉤子現在在哪：蝦子彈的時候會被往下扯 */
@@ -1107,7 +1112,7 @@ export class World {
         const { move, dir } = fight;
         const { fx, fz, rx, rz } = axes(seat);
         const at = this.reeledTo(seat);
-        this.haul = chase(this.haul, move === 'run' ? dir * 0.62 : 0, move === 'run' ? 4 : 2.5, dt);
+        this.haul = chase(this.haul, move === 'run' ? dir * RUN_M : 0, move === 'run' ? 4 : 2.5, dt);
         // 一彈就往下扯一把，放開才慢慢回來；夾住池底是一直往下墜
         const yank = move === 'flick' ? 0.075 + Math.sin(t * 38) * 0.025 : move === 'grip' ? 0.045 : fight.warning ? 0.012 + Math.sin(t * 44) * 0.01 : 0;
         this.tug = chase(this.tug, yank, yank > this.tug ? 30 : 11, dt);
@@ -1116,7 +1121,7 @@ export class World {
         this.loose = chase(this.loose, f.holding || fight.red ? 0 : Math.max(0, 1 - strain * 4), 10, dt);
         const still = move === 'grip' ? 0.1 : 1;
         const free = 1 - smooth01(fight.lift * 1.5);
-        const runX = Math.sin(t * 2.6) * 0.16 * still * (1 - Math.min(1, Math.abs(this.haul) * 1.5));
+        const runX = Math.sin(t * 2.6) * 0.16 * still * (1 - Math.abs(this.haul) / RUN_M);
         const runZ = Math.cos(t * 2.1) * 0.1;
         const x = at.x + (rx * runX + runZ * fx) * free + rx * this.haul;
         const z = at.z + (rz * runX + runZ * fz) * free + rz * this.haul;
