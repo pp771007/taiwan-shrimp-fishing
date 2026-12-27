@@ -7,7 +7,7 @@ export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
     | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
-    | 'land' | 'double' | 'fresh' | 'rank' | 'king' | 'omen'
+    | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle';
 
@@ -17,6 +17,11 @@ const arp = (d: Desk, notes: string, gap: number, gain: number, dur: number, typ
 /** 每次快慢差一點點，連著聽才不像同一個檔 */
 const vary = (rate: number, by = 0.08) => rate * (1 - by + Math.random() * by * 2);
 const water = (d: Desk, size: number, gain: number) => d.clip({ name: 'splash', rate: vary(1 / size), gain, room: 0.25 });
+
+/** 旁邊的人拍手 */
+const clap = (d: Desk, n: number, secs: number) => {
+    for (let i = 0; i < n; i++) d.hiss({ f: 1100 + Math.random() * 1300, q: 1.6, at: 0.1 + Math.random() * secs, dur: 0.03, gain: 0.16 + Math.random() * 0.14, room: 0.3, pan: Math.random() * 1.6 - 0.8 });
+};
 
 const PLAY: Record<Sound, (d: Desk) => void> = {
     tap: (d) => d.clip({ name: 'tap', rate: vary(1), gain: 0.24 }),
@@ -104,6 +109,20 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     double: (d) => {
         arp(d, 'G4 C5 E5 G5 C6 E6', 0.075, 0.2, 0.55);
         arp(d, 'C5 E5 G5', 0.0, 0.07, 1.1, 'sawtooth');
+    },
+    // 破紀錄：拉炮一聲，往上衝四個音
+    record: (d) => {
+        d.hiss({ f: 1800, to: 500, q: 0.6, dur: 0.12, gain: 0.55 });
+        arp(d, 'C5 G5 C6 E6', 0.075, 0.2, 0.6);
+        arp(d, 'E7 G7', 0.09, 0.05, 0.6, 'sine');
+        clap(d, 14, 0.7);
+    },
+    // 第一次釣到、個人最重：拉炮、喇叭、全場拍手
+    hurrah: (d) => {
+        d.hiss({ f: 1800, to: 400, q: 0.6, dur: 0.16, gain: 0.7 });
+        for (const [n, at, dur] of [['G4', 0, 0.12], ['C5', 0.13, 0.12], ['E5', 0.26, 0.12], ['G5', 0.4, 0.75], ['E5', 0.4, 0.75], ['C6', 0.4, 0.75]] as const) d.tone({ f: pitch(n), at, dur, gain: 0.13, type: 'sawtooth', room: 0.35 });
+        arp(d, 'C6 E6 G6 C7', 0.07, 0.07, 0.7, 'sine');
+        clap(d, 44, 1.5);
     },
     fresh: (d) => arp(d, 'E6 G6 B6 E7', 0.07, 0.08, 0.5, 'sine'),
     rank: (d) => {
@@ -242,6 +261,11 @@ export class Audio {
 
     play(name: Sound): void {
         if (this.desk?.ctx.state === 'running') PLAY[name](this.desk);
+    }
+
+    /** 磅秤的數字在跳：`v` 0 剛開始 → 1 到了，越來越高 */
+    count(v: number): void {
+        if (this.desk?.ctx.state === 'running') this.desk.tone({ f: 520 + v * 760, dur: 0.035, gain: 0.12, type: 'triangle' });
     }
 
     /** 線多緊：0 沒聲音 → 1 快斷了 */

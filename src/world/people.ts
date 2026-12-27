@@ -156,6 +156,12 @@ export class Person {
     private readonly catch: THREE.Group;
     private readonly phase: number;
     private pull = 0;
+    /** 在替人高興，還剩幾秒 */
+    private joy = 0;
+    private glee = 0;
+    /** 坐著（站著）的時候身體多高 */
+    private readonly waist: number;
+    private readonly standing: boolean;
     private look = 0;
     private nod = 0;
     private wantLook = 0;
@@ -240,7 +246,8 @@ export class Person {
             this.arms.add(this.catch);
         }
 
-        this.torso.position.y = standing ? FLOOR_Y + 0.52 * o.tall : STOOL_Y + 0.045;
+        this.standing = standing;
+        this.waist = this.torso.position.y = standing ? FLOOR_Y + 0.52 * o.tall : STOOL_Y + 0.045;
         this.torso.scale.set(o.tall * o.wide, o.tall, o.tall * (0.5 + o.wide / 2));
         // 胖瘦只影響身體，頭不要跟著變形
         this.headScale = new THREE.Vector3(1 / o.wide, 1, 1 / (0.5 + o.wide / 2)).multiplyScalar(id === 'kid' ? 1.16 : 1);
@@ -265,8 +272,20 @@ export class Person {
         return this.head.getWorldPosition(out).add(new THREE.Vector3(0, 0.26, 0));
     }
 
+    /** 往 `at`（世界座標）那邊看，跟著歡呼 */
+    cheer(at: THREE.Vector3, secs: number): void {
+        const { position, rotation } = this.root;
+        const turn = Math.atan2(at.x - position.x, at.z - position.z) - rotation.y;
+        this.wantLook = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(turn), Math.cos(turn))));
+        this.nextLook = secs;
+        this.joy = secs;
+    }
+
     tick(dt: number, t: number, pulling: boolean): void {
         const p = t + this.phase;
+        this.joy = Math.max(0, this.joy - dt);
+        this.glee = chase(this.glee, this.joy > 0 ? 1 : 0, 8, dt);
+        this.torso.position.y = this.waist + Math.abs(Math.sin(p * 8)) * 0.045 * this.glee;
         this.pull = chase(this.pull, pulling ? 1 : 0, pulling ? 7 : 4, dt);
         this.nextLook -= dt;
         if (this.nextLook <= 0) {
@@ -280,11 +299,13 @@ export class Person {
         this.torso.rotation.x = 0.05 - this.pull * 0.13;
         this.arms.position.y = Math.sin(p * 1.6) * 0.0035;
         this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008;
+        // 手上沒竿子的才舉得起來
+        if (this.standing) this.arms.rotation.x -= this.glee * (1.5 + Math.sin(t * 13) * 0.25);
         this.catch.visible = this.pull > 0.4;
         if (this.catch.visible) this.catch.rotation.set(this.arms.rotation.x * -1 + Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
         this.blink -= dt;
         if (this.blink < 0) this.blink = 2.2 + ((Math.sin(p * 11) + 1) * 2);
-        this.face.show(this.blink < 0.11, this.talk > 0 && Math.sin(t * 17) > -0.15);
+        this.face.show(this.blink < 0.11, (this.talk > 0 && Math.sin(t * 17) > -0.15) || this.joy > 0);
     }
 
     dispose(): void {

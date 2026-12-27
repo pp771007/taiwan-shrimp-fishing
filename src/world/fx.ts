@@ -1,10 +1,9 @@
 /** 會動的小東西：水花、氣泡、水底的蝦群、放蝦、煙、鄰座的浮標 */
 import * as THREE from 'three';
-import { speciesOf, type SpeciesId } from '../engine/balance.ts';
 import { GATHER_MAX, type Fishing } from '../engine/fishing.ts';
 import type { Npc } from '../engine/game.ts';
 import { BUBBLES, POOL, type Pool } from '../engine/pool.ts';
-import { canvasTexture, finish, lerp } from './kit.ts';
+import { canvasTexture, chase, finish, lerp } from './kit.ts';
 import { shoalGeometry } from './shrimp.ts';
 import type { Water } from './water.ts';
 
@@ -102,6 +101,8 @@ interface Swimmer {
     ox: number;
     oz: number;
 }
+/** 閒晃的離線這麼遠 */
+const KEEP_OFF_M = 0.55;
 /** 水底看得到的蝦影：哪一區多，就是哪一區好釣 */
 export class Swarm {
     readonly mesh: THREE.InstancedMesh;
@@ -122,8 +123,8 @@ export class Swarm {
         }
     }
 
-    /** `bold`：停電，蝦子以為天黑了，到處在跳 */
-    tick(dt: number, t: number, pool: Pool, bold: boolean, water: Water, drops: Drops): void {
+    /** `bold`：停電，蝦子以為天黑了，到處在跳。`line`：線下在哪，閒晃的要繞開，不然會被當成來咬餌的 */
+    tick(dt: number, t: number, pool: Pool, bold: boolean, water: Water, drops: Drops, line: { x: number; z: number } | null): void {
         this.list.forEach((w, i) => {
             const shoal = pool.shoals[w.home];
             const tx = shoal ? shoal.x + w.ox * shoal.r * 1.15 : w.ox * POOL.x * 0.92;
@@ -145,6 +146,14 @@ export class Swarm {
             w.a += diff * Math.min(1, dt * 2.2);
             const base = far > 0.7 ? 0.3 : far > 0.05 ? 0.055 : 0;
             w.speed += (base - w.speed) * Math.min(1, dt * 2.5);
+            if (line) {
+                const ax = w.x - line.x;
+                const az = w.z - line.z;
+                const near = Math.hypot(ax, az) + 1e-4;
+                const push = Math.max(0, KEEP_OFF_M - near) * Math.min(1, dt * 3);
+                w.x += (ax / near) * push;
+                w.z += (az / near) * push;
+            }
             w.x = Math.min(POOL.x - 0.15, Math.max(-POOL.x + 0.15, w.x + Math.sin(w.a) * w.speed * dt));
             w.z = Math.min(POOL.z - 0.15, Math.max(-POOL.z + 0.15, w.z + Math.cos(w.a) * w.speed * dt));
             const bob = Math.sin(t * 2 + i) * 0.006;
@@ -162,9 +171,8 @@ export class Swarm {
     }
 }
 
-/** 聚過來的排前面，再來是正在吃的、被抖竿引來看一眼的 */
-const EATER = GATHER_MAX;
-const CURIOUS = EATER + 1;
+/** 聚過來的排前面，最後一格是被抖竿引來看一眼的。咬餌的那隻不畫：看得到牠在吃，就不用看浮標了 */
+const CURIOUS = GATHER_MAX;
 const GUESTS = CURIOUS + 1;
 const DART_S = 0.55;
 const CURIOUS_S = 2.6;
@@ -184,9 +192,6 @@ export interface Scout {
     key: string;
     /** 再往上就被字蓋住 */
     top: number;
-    /** 座位面向哪裡 */
-    fx: number;
-    fz: number;
 }
 /** 從釣點往哪個方向（`a` 是世界座標的角度）、多遠 */
 interface Way {
@@ -260,11 +265,12 @@ export class Guests {
     tick(dt: number, t: number, f: Fishing, scout: Scout, dark: boolean, water: Water): void {
         this.mesh.visible = true;
         this.ink.color.set(SHADE[dark ? 'dark' : 'lit']);
-        this.curious = f.phase === 'soak' ? Math.max(0, this.curious - dt) : 0;
+        // 咬餌的時候照樣待到時間到：牠突然走掉，也等於在說有蝦來吃了
+        this.curious = f.phase === 'soak' || f.phase === 'bite' ? Math.max(0, this.curious - dt) : 0;
         const { x, z } = f.spot;
         this.arrange(f, scout);
         this.list.forEach((g, i) => {
-            const want = this.place(i, t, f, scout);
+            const want = this.place(i, t, f);
             if (want) {
                 const dx = Math.sin(want.a);
                 const dz = Math.cos(want.a);
@@ -284,8 +290,7 @@ export class Guests {
                 const face = Math.atan2(x - g.x, z - g.z) + want.turn;
                 g.a += Math.atan2(Math.sin(face - g.a), Math.cos(face - g.a)) * Math.min(1, dt * 6);
             } else if (g.show > 0) {
-                if (f.phase === 'fight' && i >= EATER) g.show = 0;
-                else if (g.dart === 0) {
+                if (g.dart === 0) {
                     g.dart = DART_S;
                     g.a = Math.atan2(g.x - x, g.z - z) + (Math.random() - 0.5) * 0.7;
                     water.ripple(g.x, g.z, 0.14);
@@ -305,15 +310,9 @@ export class Guests {
     }
 
     /** 這一隻現在該在哪：離釣點多遠、哪個方向、頭轉多少（0 朝著餌） */
-    private place(i: number, t: number, f: Fishing, scout: Scout): (Way & { turn: number; size: number }) | null {
-        const size = (id: SpeciesId) => {
-            const [min, max] = speciesOf(id).grams;
-            return 0.5 + (min + max) / 400;
-        };
+    private place(i: number, t: number, f: Fishing): (Way & { turn: number; size: number }) | null {
         const slot = this.slots[Math.min(i, GATHER_MAX - 1)]!;
-        if (i < EATER) return i < f.gathered ? { a: slot.a + Math.sin(t * 0.6 + i * 2.1) * 0.14, far: slot.far, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 } : null;
-        // 從靠近自己的左手邊吃，不會被竿子擋住
-        if (i === EATER) return f.phase === 'bite' && f.eating ? { a: Math.atan2(scout.fx, scout.fz) + 2.3, far: 0.12, turn: 0, size: size(f.eater!) } : null;
+        if (i < CURIOUS) return i < f.gathered ? { a: slot.a + Math.sin(t * 0.6 + i * 2.1) * 0.14, far: slot.far, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 } : null;
         return this.curious > 0 ? { a: slot.a, far: 0.3, turn: 0, size: 0.8 } : null;
     }
 }
@@ -342,6 +341,95 @@ export class Crumbs {
                 : HIDDEN);
         });
         this.mesh.instanceMatrix.needsUpdate = true;
+    }
+}
+
+const SCRAPS = 90;
+const SCRAP_COLORS = ['#ff3b2e', '#ffd23f', '#35c26b', '#ff86ad', '#3fa7ff', '#fff6dc'];
+const SCRAP_S = 2.8;
+/** 拉炮的紙花：噴上去，翻著慢慢飄下來 */
+export class Confetti {
+    readonly mesh: THREE.InstancedMesh;
+    private readonly list = Array.from({ length: SCRAPS }, (_, i) => ({ at: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, spin: 0, seed: i * 2.4 }));
+    private next = 0;
+
+    constructor() {
+        this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.011, 0.019), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#3a3a3a' }), SCRAPS);
+        this.mesh.frustumCulled = false;
+        this.list.forEach((_, i) => {
+            this.mesh.setMatrixAt(i, HIDDEN);
+            this.mesh.setColorAt(i, new THREE.Color(SCRAP_COLORS[i % SCRAP_COLORS.length]));
+        });
+    }
+
+    /** 從 `from` 往 `aim` 噴一把 */
+    pop(from: THREE.Vector3, aim: THREE.Vector3, n: number): void {
+        for (let i = 0; i < n; i++) {
+            const c = this.list[this.next]!;
+            this.next = (this.next + 1) % SCRAPS;
+            c.at.copy(from);
+            c.v.copy(aim).multiplyScalar(0.55 + Math.random() * 0.75).add(p.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.9));
+            c.life = SCRAP_S * (0.75 + Math.random() * 0.25);
+            c.spin = 5 + Math.random() * 9;
+        }
+    }
+
+    tick(dt: number): void {
+        this.list.forEach((c, i) => {
+            if (c.life <= 0) return;
+            c.life -= dt;
+            // 紙很輕：一下子就被空氣擋住，之後左右晃著掉
+            c.v.multiplyScalar(Math.exp(-dt * 2.6));
+            c.v.y -= dt * 1.1;
+            c.at.addScaledVector(c.v, dt);
+            const k = c.life * c.spin + c.seed;
+            this.mesh.setMatrixAt(i, c.life > 0
+                ? m.compose(p.set(c.at.x + Math.sin(k * 0.5) * 0.012, c.at.y, c.at.z + Math.cos(k * 0.5) * 0.012), q.setFromEuler(e.set(k, c.seed, k * 0.7)), s.setScalar(Math.min(1, c.life * 3)))
+                : HIDDEN);
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+}
+
+const RAY_COUNT = 14;
+/** 第一次釣到、個人最重：蝦子後面一圈紅黃的光芒，像夜市看板 */
+export class Rays {
+    readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    private turn = 0;
+    private open = 0;
+
+    constructor() {
+        const map = canvasTexture(512, 512, (g) => {
+            for (let i = 0; i < RAY_COUNT * 2; i++) {
+                const a = (i / (RAY_COUNT * 2)) * Math.PI * 2;
+                g.fillStyle = i % 2 ? '#ff5a2a' : '#ffe25a';
+                g.beginPath();
+                g.moveTo(256, 256);
+                g.arc(256, 256, 256, a, a + Math.PI / RAY_COUNT + 0.004);
+                g.fill();
+            }
+            const fade = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+            fade.addColorStop(0, 'rgba(0,0,0,1)');
+            fade.addColorStop(0.45, 'rgba(0,0,0,.92)');
+            fade.addColorStop(1, 'rgba(0,0,0,0)');
+            g.globalCompositeOperation = 'destination-in';
+            g.fillStyle = fade;
+            g.fillRect(0, 0, 512, 512);
+        });
+        this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+        this.mesh.renderOrder = 6;
+        this.mesh.visible = false;
+    }
+
+    /** `on` 要不要亮；`at` 蝦子後面、`size` 直徑幾公尺 */
+    tick(dt: number, on: boolean, at: THREE.Vector3, camera: THREE.Camera, size: number): void {
+        this.open = on ? chase(this.open, 1, 9, dt) : 0;
+        this.mesh.visible = on;
+        if (!on) return;
+        this.turn += dt * 0.35;
+        this.mesh.position.copy(at);
+        this.mesh.quaternion.copy(camera.quaternion).multiply(q.setFromAxisAngle(p.set(0, 0, 1), this.turn));
+        this.mesh.scale.setScalar(size * this.open);
     }
 }
 

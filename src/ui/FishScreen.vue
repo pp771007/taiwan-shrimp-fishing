@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { HOUR_MS, RIVALS } from '../engine/balance.ts';
 import { DUEL_GOAL } from '../engine/game.ts';
@@ -13,10 +13,35 @@ import { clock, jin, rivalFaces } from './text.ts';
 const s = useSession();
 const { g, card } = s;
 const LOW_MS = 50_000;
+const FLY_MS = 480;
 const left = computed(() => (g.value.match ? g.value.match.leftMs : g.value.save.ticketMs));
 const rival = computed(() => RIVALS[g.value.save.rank]);
 const hour = computed(() => Math.max(0, 1 - g.value.save.window.ms / HOUR_MS));
-const progress = computed(() => Math.min(1, g.value.save.window.g / (rival.value?.hourG ?? 1)));
+/** 收進網子的重量飛上去，總重跟著往上跳 */
+const total = computed(() => g.value.save.window.g);
+const shown = ref(total.value);
+const progress = computed(() => Math.min(1, total.value / (rival.value?.hourG ?? 1)));
+const num = useTemplateRef<HTMLElement>('num');
+const gain = shallowRef<{ g: number; key: number; from: string; to: string } | null>(null);
+let wait = 0;
+watch(total, (now, was) => {
+    const from = document.querySelector('.card .weight b')?.getBoundingClientRect();
+    const to = num.value?.getBoundingClientRect();
+    if (now <= was || !from || !to) {
+        shown.value = now;
+        return;
+    }
+    wait = FLY_MS / 1000;
+    gain.value = { g: now - was, key: (gain.value?.key ?? 0) + 1, from: `${from.x + from.width / 2}px ${from.y + from.height / 2}px`, to: `${to.x + to.width / 2}px ${to.y + to.height / 2}px` };
+});
+const roll = (dt: number) => {
+    if (shown.value === total.value || (wait -= dt) > 0) return;
+    gain.value = null;
+    const step = Math.max(1, Math.round(Math.abs(total.value - shown.value) * Math.min(1, dt * 10)));
+    shown.value = Math.min(total.value, shown.value + step);
+};
+s.onFrame.add(roll);
+onUnmounted(() => s.onFrame.delete(roll));
 const drinks = computed(() => Object.values(g.value.save.drinks).reduce((a, b) => a + b, 0));
 const uses = computed(() => g.value.save.baits[g.value.save.bait]);
 const ranking = computed(() => {
@@ -30,7 +55,7 @@ const watching = computed(() => g.value && s.watching);
 </script>
 
 <template>
-    <div class="fish" :class="{ watching, fighting }">
+    <div class="fish" :class="{ watching, fighting, landed: card }">
         <div class="top">
             <div class="row">
                 <button class="led" :class="{ low: left < LOW_MS }" :aria-label="`暫停，還剩 ${clock(left)}`" @click="s.sheet.value = 'time'"><i class="pause" />{{ clock(left) }}</button>
@@ -50,7 +75,7 @@ const watching = computed(() => g.value && s.watching);
             <div v-else-if="rival" class="goal" role="img" :aria-label="`這小時 ${g.save.window.g} 克，贏過${rival.name}要 ${rival.hourG} 克`">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <span class="bar"><i :style="{ width: `${progress * 100}%` }" /></span>
-                <span class="num">{{ g.save.window.g }}<small>/{{ rival.hourG }}g</small></span>
+                <span ref="num" class="num">{{ shown }}<small>/{{ rival.hourG }}g</small></span>
                 <!-- 這一小時還剩多少：轉完就重新秤 -->
                 <svg class="dial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.4" /><circle cx="12" cy="12" r="4.2" pathLength="100" :stroke-dasharray="`${hour * 100} 100`" transform="rotate(-90 12 12)" class="rest" /></svg>
             </div>
@@ -69,8 +94,11 @@ const watching = computed(() => g.value && s.watching);
             </div>
         </Transition>
 
+        <b v-if="gain" :key="gain.key" class="gain" aria-hidden="true" :style="{ '--from': gain.from, '--to': gain.to, animationDuration: `${FLY_MS}ms` }">+{{ gain.g }}</b>
         <GuideHand />
         <Transition name="rise"><DuelCard v-if="g.duel && !g.duel.on && g.fishing.phase === 'ready'" /></Transition>
+        <!-- 旁邊的人拿手機拍一張 -->
+        <i v-if="card?.cheer === 'grand' && s.tally.value >= 1" class="flash" />
         <Transition name="rise"><CatchCard v-if="card" :card="card" /></Transition>
         <span class="sr" role="status">{{ g.save.window.count }} 隻 {{ jin(g.save.window.g) }}，每 {{ HOUR_MS / 60000 }} 分鐘重算</span>
     </div>
@@ -109,6 +137,15 @@ const watching = computed(() => g.value && s.watching);
 .dial { flex: none; width: 25px; height: 25px; fill: #fffdf0; stroke: var(--ink); stroke-width: 2.4; }
 .dial .rest { fill: none; stroke: var(--red); stroke-width: 8.4; }
 @media (max-width: 350px) { .bar { width: 44px; } }
+
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 0.45s ease-out; pointer-events: none; }
+@keyframes flash { from { opacity: 0; } 18% { opacity: 0.85; } }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+.gain { position: fixed; top: 0; left: 0; z-index: 2; color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 44px; font-weight: 400; line-height: 1; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; animation: fly cubic-bezier(0.5, 0, 0.7, 1) both; pointer-events: none; }
+@keyframes fly { from { translate: var(--from); transform: translate(-50%, -50%); } 25% { translate: var(--from); transform: translate(-50%, -80%) scale(1.15); } to { translate: var(--to); transform: translate(-50%, -50%) scale(0.45); } }
+
+/* 矮的手機：蝦子提上來會跟進度條疊在一起，讓給蝦子 */
+@media (max-height: 660px) { .landed .goal:not(.duel) { opacity: 0; } }
 
 /* 比賽的計分看板 */
 .score { display: grid; gap: 1px; min-width: 138px; margin: 0; padding: 7px 8px; border: 4px solid; border-color: #b9bcbd #8d9193 #6f7375 #a3a7a9; border-radius: 4px; background: radial-gradient(circle, transparent 0.9px, rgb(0 0 0 / 0.5) 1.4px) 0 0 / 3px 3px, #160705; box-shadow: 0 4px 8px rgb(0 0 0 / 0.42); color: #ffb13b; font-family: 'Shrimp LED', 'Shrimp UI', monospace; font-size: 17px; text-shadow: 0 0 7px currentcolor; list-style: none; }

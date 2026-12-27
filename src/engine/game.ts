@@ -61,6 +61,32 @@ export interface Save {
     closet: string[];
 }
 
+/** 剛釣到的這一隻，跟以前釣過的比 */
+export interface Feat {
+    /** 這一種、或這個顏色，第一次釣到 */
+    fresh: boolean;
+    /** 這一種原本最重幾克；沒釣過是 `null` */
+    best: number | null;
+    /** 破了這一種的紀錄 */
+    beat: boolean;
+    /** 比釣過的任何一隻都重 */
+    top: boolean;
+    /** 蓋第幾級的尺寸章，0 是沒有。第一次到這個尺寸，或是真的很大隻才蓋 */
+    size: number;
+}
+export function featOf({ dex, stats }: Save, c: Catch): Feat {
+    const had = dex[c.species];
+    const best = had?.bestG ?? null;
+    const size = sizeRank(c.species, c.g);
+    return {
+        fresh: !had || (c.color !== undefined && !had.colors?.includes(c.color)),
+        best,
+        beat: best !== null && c.g > best,
+        top: stats.biggestG > 0 && c.g > stats.biggestG,
+        size: size > 1 || size > sizeRank(c.species, best ?? 0) ? size : 0,
+    };
+}
+
 const freshWindow = (): Save['window'] => ({ ms: 0, g: 0, count: 0, ribbons: 0 });
 
 export function newSave(): Save {

@@ -2,7 +2,7 @@
 //   npm run sim
 import { BAITS, DRINKS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
 import { GATHER_SPEED } from '../src/engine/fishing.ts';
-import { Game, newSave, worthOf } from '../src/engine/game.ts';
+import { Game, newSave, worthOf, type GameEvent } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
 import { Rng } from '../src/engine/rng.ts';
 
@@ -127,7 +127,7 @@ function grill(game: Game) {
 }
 
 /** 從頭玩到榜首：錢夠就買三小時、留幾隻烤來吃、有飲料就喝，有閒錢就升級買得起的下一件 */
-function career(skill: Skill, seed: number) {
+function career(skill: Skill, seed: number, onHour?: (hour: number, news: GameEvent[]) => void) {
     const game = new Game(newSave(), seed);
     const rng = new Rng(seed + 5);
     const { save } = game;
@@ -149,6 +149,7 @@ function career(skill: Skill, seed: number) {
             if (!save.sip && have) game.drink(have.id);
         });
         for (let r = was; r < save.rank; r++) climbed.push(`${RIVALS[r]!.name}@${hour}`);
+        onHour?.(hour, game.drain());
         game.returnRemote();
         if (save.ticketMs > 0 && !save.fullness) grill(game);
         game.sell();
@@ -278,6 +279,19 @@ const PARTS: Record<string, () => void> = {
     },
     temper() {
         for (const gear of Object.keys(GEARS) as (keyof typeof GEARS)[]) tempers(SKILLS[1]!, gear);
+    },
+    /** 值得慶祝的事多久來一次：第幾小時，釣幾隻、幾次第一次釣到、幾次破紀錄 */
+    cheer() {
+        for (const s of SKILLS.slice(0, 2)) {
+            const spans = [1, 3, 8, 16, 90].map((until) => ({ until, hours: 0, landed: 0, newSpecies: 0, newColor: 0, record: 0, newSize: 0 }));
+            for (let seed = 1; seed <= 12; seed++) career(s, seed, (hour, news) => {
+                const span = spans.find((x) => hour <= x.until)!;
+                span.hours++;
+                for (const { type } of news) if (type in span) span[type as 'landed']++;
+            });
+            console.log(s.name);
+            console.table(Object.fromEntries(spans.filter((x) => x.hours).map(({ until, hours, ...n }) => [`到第 ${until} 小時`, Object.fromEntries(Object.entries(n).map(([k, v]) => [k, (v / hours).toFixed(1)]))])));
+        }
     },
     career() {
         for (const s of SKILLS) for (const seed of [1, 2, 3]) console.log(s.name, JSON.stringify(career(s, seed)));

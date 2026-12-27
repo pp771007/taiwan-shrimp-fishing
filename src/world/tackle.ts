@@ -34,6 +34,8 @@ const ROD_GHOST = 0.28;
 const HIDDEN_MUCH = 0.12;
 /** 線從哪裡穿過浮標：鉤子往上這麼遠是浮標的肚子 */
 export const FLOAT_ABOVE_HOOK = 0.36;
+/** 線進到水裡這麼深就看不到了 */
+const LINE_SUNK_M = 0.05;
 /** 線的前幾格是竿尾到浮標，剩下的是浮標到蝦 */
 const UPPER = 10;
 
@@ -344,11 +346,13 @@ export class Tackle {
         mirror.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-up.x, up.y, -up.z));
         this.hook.visible = false;
         const eye = float.position.clone().addScaledVector(up, FLOAT_TOP);
+        const end = hook.clone();
+        if (hook.y < -LINE_SUNK_M && eye.y > 0) end.lerpVectors(eye, hook, (eye.y + LINE_SUNK_M) / (eye.y - hook.y));
         const last = this.linePts.length - 1;
         for (let i = 0; i <= last; i++) {
             const p = this.linePts[i]!;
             if (i <= UPPER) p.lerpVectors(top, eye, i / UPPER).addScaledVector(drift, Math.sin((i / UPPER) * Math.PI));
-            else p.lerpVectors(eye, hook, (i - UPPER) / (last - UPPER));
+            else p.lerpVectors(eye, end, (i - UPPER) / (last - UPPER));
         }
         this.line.set(this.linePts);
         // 兩隻：從鉤子的位置往兩張嘴分開

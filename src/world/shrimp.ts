@@ -349,15 +349,15 @@ export class Shrimp {
         this.cook.uBurn.value = Math.min(0.92, Math.max(0, (v - 1.12) * 2.3));
     }
 
-    /** `wild` 0 安靜掛著 … 1 正在彈 */
-    tick(dt: number, t: number, wild: number, rest = 0.34): void {
+    /** `wild` 0 安靜掛著 … 1 正在彈；`tuck` 1 在水裡被拉著走，兩支螯往後收 … 0 張開 */
+    tick(dt: number, t: number, wild: number, tuck = 0): void {
         this.flap += dt * lerp(2.2, 30, wild);
         const wave = Math.sin(this.flap + this.seed);
         const snap = wild > 0.05 ? Math.pow(0.5 + 0.5 * wave, 1.6) * wild : 0;
-        this.pose(rest + 0.05 * Math.sin(t * 1.7) + snap * 0.95);
+        this.pose(0.34 + 0.05 * Math.sin(t * 1.7) + snap * 0.95);
         this.claws.forEach((c, i) => {
             const s = i ? 1 : -1;
-            c.rotation.y = s * (0.5 + 0.16 * Math.sin(t * 1.9 + i * 2.1) + wild * 0.4 * Math.sin(this.flap * 0.7 + i));
+            c.rotation.y = s * lerp(0.5 + 0.16 * Math.sin(t * 1.9 + i * 2.1) + wild * 0.4 * Math.sin(this.flap * 0.7 + i), 2.75, tuck);
             c.rotation.x = 0.3 + 0.16 * Math.sin(t * 1.4 + i) - wild * 0.4 * Math.sin(this.flap * 0.6 + i * 2);
         });
         this.feelers.rotation.set(0.12 * Math.sin(t * 1.1) + wild * 0.25 * wave, 0.1 * Math.sin(t * 0.8), 0);

@@ -6,7 +6,7 @@ import type { Game, GameEvent } from '../engine/game.ts';
 import { SKINS, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
-import { Crumbs, Drops, Foam, Guests, Neighbours, Smoke, Stocking, Swarm, type Scout } from './fx.ts';
+import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Stocking, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
@@ -59,6 +59,9 @@ const LIFT_FROM_M = -0.3;
 const SECOND_LOWER_M = 0.11;
 /** 頭頂到下巴 */
 const HEAD_M = 0.32;
+/** 拉炮離眼睛多遠：蝦子提在眼前，紙花要噴在牠前後左右 */
+const POP_M = 0.8;
+const RAYS_BEHIND_M = 0.45;
 const AWE_S = 1.3;
 /** 剛勾到的蝦子連尾巴到多深 */
 const SHRIMP_DEEP_M = 0.45;
@@ -130,6 +133,10 @@ export class World {
     private readonly foam = new Foam();
     private readonly swarm = new Swarm();
     private readonly guests = new Guests();
+    private readonly confetti = new Confetti();
+    private readonly rays = new Rays();
+    /** 這一隻要不要打光 */
+    private glory = false;
     /** 盯著釣點看的那顆鏡頭。真的鏡頭一直在動，蝦影要站哪裡用這顆算 */
     private readonly gazer = new THREE.PerspectiveCamera();
     private readonly markerMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
@@ -270,7 +277,7 @@ export class World {
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
-            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.crumbs.mesh, this.stocking.mesh, this.smoke.root,
+            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.stocking.mesh, this.smoke.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker,
         );
         this.tackle.root.visible = false;
@@ -514,6 +521,10 @@ export class World {
             case 'beat':
                 if (e.kind === 'take' || e.kind === 'dive' || e.kind === 'fake') this.water.ripple(x, z, 0.24);
                 break;
+            case 'seen':
+                this.water.ripple(this.held.x, this.held.z, 0.6);
+                this.drops.burst(this.held.x, 0, this.held.z, 14, 1.2);
+                break;
             case 'two':
                 this.awe = AWE_S;
                 this.shake = 0.5;
@@ -579,6 +590,27 @@ export class World {
         }
     }
 
+    /** 釣到值得慶祝的：左右各一支拉炮，店裡的人往這邊看。`grand` 再加一圈光芒 */
+    cheer(grand: boolean): void {
+        const { camera, confetti } = this;
+        const m = camera.matrixWorld.elements;
+        const right = new THREE.Vector3(m[0], m[1], m[2]);
+        const up = new THREE.Vector3(m[4], m[5], m[6]);
+        const hh = Math.tan((camera.fov * Math.PI) / 360) * POP_M;
+        const hw = Math.min(hh * camera.aspect, hh);
+        const mid = camera.position.clone().addScaledVector(up.clone().cross(right), POP_M);
+        for (const s of [-1, 1]) {
+            confetti.pop(
+                mid.clone().addScaledVector(right, s * hw * 1.05).addScaledVector(up, -hh * 0.15),
+                right.clone().multiplyScalar(-s * hw * 1.5).addScaledVector(up, hh * 3.4),
+                grand ? 45 : 18,
+            );
+        }
+        this.glory = grand;
+        for (const { person } of this.people) person.cheer(camera.position, grand ? 2.4 : 1.4);
+        this.boss.cheer(camera.position, grand ? 2.4 : 1.4);
+    }
+
     // ------ 烤蝦
 
     layGrill(list: readonly Catch[]): void {
@@ -637,7 +669,10 @@ export class World {
         this.foam.tick(dt);
         this.drops.tick(dt);
         this.smoke.tick(dt);
-        if (moving) this.swarm.tick(dt, t, game.pool, game.blackoutMs > 0, this.water, this.drops);
+        this.confetti.tick(dt);
+        const { phase } = game.fishing;
+        const line = phase === 'flying' || phase === 'soak' || phase === 'bite' ? game.fishing.spot : phase === 'fight' ? this.held : null;
+        if (moving) this.swarm.tick(dt, t, game.pool, game.blackoutMs > 0, this.water, this.drops, line);
         if (!game.seat) this.guests.clear();
         else if (moving) this.guests.tick(dt, t, game.fishing, this.scout(game.seat), game.blackoutMs > 0, this.water);
         this.crumbs.tick(t, game.fishing.crumbling, game.fishing.spot.x, game.fishing.spot.z);
@@ -764,7 +799,7 @@ export class World {
             gazer.updateProjectionMatrix();
             gazer.updateMatrixWorld();
         }
-        return { key, fx, fz, top: height < SHORT_PX ? CLEAR_BELOW.short : CLEAR_BELOW.tall, see: (px, pz) => new THREE.Vector3(px, 0, pz).project(gazer) };
+        return { key, top: height < SHORT_PX ? CLEAR_BELOW.short : CLEAR_BELOW.tall, see: (px, pz) => new THREE.Vector3(px, 0, pz).project(gazer) };
     }
 
     private seatCamera(tall: boolean): void {
@@ -842,6 +877,7 @@ export class World {
         const show = this.view === 'fish' && seat !== null && arrived;
         this.tackle.root.visible = show;
         if (!show || !seat) {
+            this.water.murk(null);
             // 坐定了才從畫面底下把竿子舉起來
             this.lowered = 1.4;
             return;
@@ -911,6 +947,7 @@ export class World {
         const elbow = this.camera.position.clone().addScaledVector(fwd, 0.16).addScaledVector(right, 0.24).addScaledVector(up, -0.4);
         this.tackle.bend(grip, tip, pull.normalize(), load, elbow);
 
+        this.water.murk(fighting || inWater ? this.hookAt() : null);
         this.drawHooked(dt, t, right, up, fwd);
         this.drawBob(dt, t, inWater, rx, rz);
         this.tackle.uncover(this.camera, fighting ? 'line' : inWater ? 'float' : null, dt);
@@ -1044,6 +1081,8 @@ export class World {
                 }
             }
         }
+        if (f.phase !== 'landed') this.glory = false;
+        this.shine(dt, up, fwd);
         if (!list) return;
         const landed = f.phase === 'landed';
         const both = landed || f.fight!.out;
@@ -1078,8 +1117,20 @@ export class World {
             s.root.rotation.x = -Math.PI / 2;
             // 鉤在嘴上：嘴巴對齊掛著的點
             s.root.position.set(0, -0.52 * size, 0);
-            s.tick(dt, t + i * 1.3, wild);
+            s.tick(dt, t + i * 1.3, wild, landed ? 0 : 1 - smooth01((this.held.y + 0.04) / 0.1));
         });
+    }
+
+    /** 光芒打在提到眼前的那隻後面 */
+    private shine(dt: number, up: THREE.Vector3, fwd: THREE.Vector3): void {
+        const { camera, hooked, glory } = this;
+        const at = new THREE.Vector3();
+        for (const s of hooked) at.add(s.root.parent!.position);
+        if (hooked.length) at.divideScalar(hooked.length);
+        const far = at.distanceTo(camera.position) + RAYS_BEHIND_M;
+        const big = Math.max(0, ...hooked.map((s) => s.root.scale.x));
+        at.addScaledVector(up, -big * 0.6).addScaledVector(fwd, RAYS_BEHIND_M);
+        this.rays.tick(dt, glory && hooked.length > 0, at, camera, Math.tan((camera.fov * Math.PI) / 360) * far * 1.9);
     }
 
     private dropHooked(): void {

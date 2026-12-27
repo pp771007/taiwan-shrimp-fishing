@@ -40,7 +40,7 @@ const look = (x: Species) => {
                 <button v-for="c in colorsOf(open)" :key="c.id" class="ink" :class="[c.id, { on: color === c.id }]" :disabled="!has(open, c.id)" @click="(color = color === c.id ? undefined : c.id), s.audio.play('tap')"><i />{{ has(open, c.id) ? c.name : '？' }}</button>
             </div>
             <p><Words :text="open.note" /></p>
-            <p class="pen">最大 {{ entry.bestG }} 克（{{ jin(entry.bestG) }}）</p>
+            <p class="pen">最重 {{ entry.bestG }} 克（{{ jin(entry.bestG) }}）</p>
             <p class="stamps"><i v-for="(z, i) in SIZES" :key="z.name" class="seal flat" :class="{ not: i >= size(open) }">{{ z.name }}</i></p>
             <p class="pen">釣過 {{ entry.count }} 隻</p>
             <p class="pen">回蝦一斤 {{ open.pricePerJin * (color ? colorOf(color).worth : 1) }}</p>

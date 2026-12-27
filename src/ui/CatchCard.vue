@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSession, type Card } from '../app/session.ts';
-import { SIZES, nameBits, speciesOf } from '../engine/balance.ts';
+import { scaleAt, useSession, type Card } from '../app/session.ts';
+import { SIZES, SPECIES, nameBits, speciesOf } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Words from './Words.vue';
 
@@ -10,21 +10,34 @@ const s = useSession();
 const two = computed(() => props.card.items.length > 1);
 /** 前幾次才教 */
 const teach = computed(() => s.game.save.stats.caught < 3);
+/** 磅秤跳完了，該喊的才喊出來 */
+const done = computed(() => s.tally.value >= 1);
+const title = computed(() => {
+    if (two.value) return '雙弓！';
+    const c = props.card.items[0]!;
+    if (!done.value) return '';
+    return c.fresh ? '第一次釣到！' : c.top ? '個人最重！' : c.beat ? '破紀錄！' : '';
+});
+/** 加上這一隻，圖鑑有幾種了 */
+const kinds = computed(() => new Set([...Object.keys(s.game.save.dex), ...props.card.items.map((c) => c.species)]).size);
 </script>
 
 <template>
     <!-- 手指穿過卡片點到場景，整個畫面都能收 -->
     <div class="card">
-        <strong v-if="two" class="sign huge">雙弓！</strong>
+        <strong v-if="title" :key="title" class="sign huge">{{ title }}</strong>
         <span v-if="card.streak > 1" class="tape streak">連中 {{ card.streak }}</span>
         <div class="pop" :class="{ two }">
             <section v-for="(c, i) in card.items" :key="i">
                 <h3 :class="c.color"><Words :text="nameBits(c)" /></h3>
-                <p class="weight"><b>{{ c.g }}</b><small>克</small></p>
-                <i v-if="c.size" class="seal flat size" :class="`s${c.size}`">{{ SIZES[c.size - 1]!.name }}</i>
-                <span v-if="c.fresh" class="tape">第一次釣到</span>
-                <span v-else-if="c.record && !(two && c.size)" class="tape">最大的一隻</span>
-                <p v-if="c.fresh && !two" class="note"><Words :text="speciesOf(c.species).note" /></p>
+                <p class="weight" :class="{ hit: done && (c.beat || c.fresh) }"><b>{{ scaleAt(c, s.tally.value) }}</b><small>克</small></p>
+                <i v-if="c.size && done" class="seal flat size" :class="`s${c.size}`">{{ SIZES[c.size - 1]!.name }}</i>
+                <span v-if="done && c.beat" class="tape up">{{ two ? '破紀錄 ' : '' }}+{{ c.g - c.best! }} 克</span>
+                <span v-else-if="done && c.fresh && two" class="tape up">第一次釣到</span>
+                <span v-else-if="done && c.best === null" class="tape up">圖鑑 {{ kinds }}／{{ SPECIES.length }}</span>
+                <span v-else-if="c.best !== null" class="best">最重 {{ c.best }} 克</span>
+                <span v-else class="best">&nbsp;</span>
+                <p v-if="c.best === null && !two" class="note"><Words :text="speciesOf(c.species).note" /></p>
             </section>
         </div>
         <p v-if="teach" class="tape tip"><kbd v-if="s.byKey.value">空白鍵</kbd><template v-else><Icon name="hand" />點一下，</template>收進網子</p>
@@ -57,15 +70,21 @@ section { position: relative; }
 .two .weight b { font-size: 48px; }
 .weight small { margin-left: 4px; font-size: 24px; }
 .note { margin-top: 4px; color: var(--navy); font-size: 18px; line-height: 1.3; }
-section .tape { margin-top: 5px; background: var(--red); color: #fff; font-size: 17px; }
-strong { --o: #a3150f; color: #ffe95a; font-size: 62px; line-height: 1; animation: slam 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+/* 換成紅膠帶的時候高度不變，底下的字才不會跳 */
+.best, section .tape { min-height: 32px; margin-top: 5px; font-size: 18px; line-height: 25px; }
+.best { color: var(--navy); }
+section .tape { background: var(--red); color: #fff; animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.hit b { display: inline-block; animation: hit 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes hit { from { scale: 1.6; rotate: -5deg; } }
+/* 六個字也要一排放得下，不然會折成兩排蓋住蝦子 */
+strong { --o: #a3150f; color: #ffe95a; font-size: min(62px, 14vw); -webkit-text-size-adjust: none; text-size-adjust: none; line-height: 1; white-space: nowrap; animation: slam 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes slam { from { opacity: 0; transform: scale(2.4) rotate(-9deg); } }
 .tip { display: flex; align-items: center; gap: 4px; font-size: 18px; }
 .tip :is(.icon, kbd) { animation: poke 1.2s ease-in-out infinite; }
 @keyframes poke { 50% { transform: translateY(5px) scale(0.9); } }
 @media (max-width: 350px) { .two h3 { font-size: 21px; } }
 @media (max-height: 700px) {
-    strong { font-size: 44px; }
+    strong { font-size: min(44px, 14vw); }
     .weight b, .two .weight b { font-size: 38px; }
     .weight small { font-size: 18px; }
 }
@@ -75,6 +94,6 @@ strong { --o: #a3150f; color: #ffe95a; font-size: 62px; line-height: 1; animatio
 /* 手機橫放：紙擺右邊，蝦子掛在左邊，不要蓋住牠 */
 @media (min-aspect-ratio: 1/1) and (max-height: 440px) {
     .card { right: max(6px, var(--edge-r)); left: auto; width: min(400px, 48%); translate: none; }
-    strong { position: absolute; right: calc(100% + 34px); bottom: 12px; font-size: 56px; white-space: nowrap; }
+    strong { position: absolute; right: calc(100% + 34px); bottom: 12px; font-size: min(56px, 7vw); }
 }
 </style>

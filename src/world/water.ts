@@ -6,6 +6,9 @@ import { CEILING_Y, LED, ROOM, SIGN, TUBES } from './layout.ts';
 const RIPPLES = 10;
 /** 雜訊圖一邊幾格，要是 2 的次方才接得起來 */
 const GRIT = 256;
+/** 鉤到的蝦在水裡多淺看得清楚、多深就完全看不到：池水是濁的，快拉上來才看得到蝦影 */
+const CLEAR_M = 0.02;
+const MURK_M = 0.13;
 const f = (n: number) => n.toFixed(3);
 
 const VERT = /* glsl */ `
@@ -23,6 +26,7 @@ uniform float uOmen;
 uniform vec4 uRipples[${RIPPLES}];
 uniform vec3 uBubbles[${BUBBLES.length}];
 uniform sampler2D uGrit;
+uniform vec4 uHeld;
 varying vec3 vWorld;
 
 // 查圖，不要現場算：每個點要問幾十次
@@ -135,6 +139,13 @@ void main() {
     col += vec3(0.9, 1.0, 0.95) * pow(max(dot(n, h), 0.0), 420.0) * 0.55 * uLight;
     col += vec3(0.72, 0.86, 0.78) * min(foam, 1.0) * uLight;
     float alpha = clamp(mix(0.80, 1.0, fresnel * 1.9) + foam + air * 0.12, 0.0, 1.0);
+    if (uHeld.w > 0.0) {
+        // 從這一點往水裡看下去，經過鉤子旁邊的時候有多深
+        vec2 to = uHeld.xz - p;
+        float far = max(0.0, -dot(to, v.xz) / max(1e-4, dot(v.xz, v.xz)));
+        float deep = far * v.y;
+        alpha = mix(alpha, 1.0, smoothstep(${f(CLEAR_M)}, ${f(MURK_M)}, deep) * smoothstep(0.45, 0.25, length(to + v.xz * far)) * uHeld.w);
+    }
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -158,6 +169,7 @@ export class Water {
         uRipples: { value: this.ripples },
         uBubbles: { value: BUBBLES.map((b) => new THREE.Vector3(b.x, b.z, 1)) },
         uGrit: { value: grit() },
+        uHeld: { value: new THREE.Vector4() },
     };
     private next = 0;
 
@@ -172,6 +184,13 @@ export class Water {
     ripple(x: number, z: number, strength = 0.2): void {
         this.ripples[this.next]!.set(x, z, 0, strength);
         this.next = (this.next + 1) % RIPPLES;
+    }
+
+    /** 鉤子在水裡的這附近是濁的，深的地方看不到蝦；`null` 沒在釣 */
+    murk(hook: THREE.Vector3 | null): void {
+        const { value } = this.uniforms.uHeld;
+        if (hook) value.set(hook.x, hook.y, hook.z, 1);
+        else value.w = 0;
     }
 
     set light(v: number) {

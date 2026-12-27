@@ -1,8 +1,8 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
-import { HOUR_MS, RIVALS, baitOf, colorOf, sizeRank, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
-import { EASY_CAUGHT, Game, newSave, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
+import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { EASY_CAUGHT, Game, featOf, newSave, type Feat, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import type { Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
@@ -26,10 +26,13 @@ export type Modal =
     | { kind: 'cooked'; stars: number; why: Uneaten }
     | { kind: 'elsewhere' };
 export interface Card {
-    /** `size`：蓋第幾級的尺寸章，0 是沒有 */
-    items: (Catch & { fresh: boolean; record: boolean; size: number })[];
+    items: (Catch & Feat)[];
     /** 連續中幾竿 */
     streak: number;
+    /** 磅秤的數字跳多久 */
+    countMs: number;
+    /** 跳完演多大：普通的不演，破紀錄噴紙花，第一次釣到、個人最重再加光芒 */
+    cheer: 'none' | 'pop' | 'grand';
     at: number;
 }
 export interface Shout {
@@ -75,6 +78,19 @@ const DRY_PART = 0.5;
 /** 開口的時候，多常是在講池子 */
 const POOL_TALK = 0.6;
 const CARD_MIN_MS = 450;
+/** 磅秤的數字跳多久：普通的要比收網子快；值得慶祝的慢慢來 */
+const COUNT_MS = { none: 380, pop: 1150, grand: 1150 } as const;
+/** 隔多久答一聲 */
+const COUNT_TICK_MS = 55;
+/** 先衝到舊紀錄，停一下，再超過去 */
+const REACH_BEST = 0.5;
+const PASS_BEST = 0.78;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+/** 數字跳到 `t`（0 → 1）的時候，磅秤上是幾克 */
+export function scaleAt({ g, beat, best }: Catch & Feat, t: number): number {
+    if (!beat || best === null) return Math.round(g * easeOut(t));
+    return t < PASS_BEST ? Math.round(best * easeOut(Math.min(1, t / REACH_BEST))) : Math.round(best + (g - best) * easeOut((t - PASS_BEST) / (1 - PASS_BEST)));
+}
 /** 畫面剛換掉時的點擊不算。Android 把 300 毫秒內的第二下當連點 */
 const DOUBLE_TAP_MS = 350;
 /** 自己跳出來的框要再久一點：看到、停手大約半秒多 */
@@ -115,6 +131,8 @@ export class Session {
     readonly sheet = ref<Sheet | null>(null);
     readonly modal = shallowRef<Modal | null>(null);
     readonly card = shallowRef<Card | null>(null);
+    /** 磅秤的數字跳到哪：0 → 1 */
+    readonly tally = ref(1);
     readonly shout = shallowRef<Shout | null>(null);
     readonly notes = shallowRef<Note[]>([]);
     readonly gift = shallowRef<Gift | null>(null);
@@ -276,9 +294,40 @@ export class Session {
         if (this.shout.value && (this.shoutLeft -= ms) <= 0) this.shout.value = null;
         // 後面這些是有東西入帳、規則變了：被獎狀或紙蓋住的時候不倒數，不然等他關掉已經不見了
         if (this.paused) return;
+        this.weigh(ms);
         const stale = this.notes.value.filter((n) => (n.left -= ms) <= 0);
         if (stale.length) this.notes.value = this.notes.value.filter((n) => !stale.includes(n));
         if (this.gift.value && (this.giftLeft -= ms) <= 0) this.nextGift();
+    }
+
+    /** 剛釣到的放上磅秤，跳完才慶祝 */
+    private weigh(ms: number): void {
+        const card = this.card.value;
+        const { tally } = this;
+        if (!card || tally.value >= 1) return;
+        const was = tally.value;
+        tally.value = Math.min(1, was + ms / card.countMs);
+        const beats = (t: number) => Math.floor((t * card.countMs) / COUNT_TICK_MS);
+        if (beats(was) !== beats(tally.value) && card.items.some((c) => scaleAt(c, was) !== scaleAt(c, tally.value))) this.audio.count(tally.value);
+        if (tally.value >= 1) this.cheer(card);
+    }
+
+    private cheer(card: Card): void {
+        if (card.cheer === 'none') return;
+        // 剛跳完就收掉等於沒看到
+        card.at = performance.now();
+        const grand = card.cheer === 'grand';
+        this.world.cheer(grand);
+        this.audio.play(grand ? 'hurrah' : 'record');
+        buzz(grand ? [40, 40, 40, 40, 160] : [30, 40, 90]);
+        const { ticker } = this.world.hall;
+        const c = card.items.find((x) => x.fresh) ?? card.items.find((x) => x.top) ?? card.items.find((x) => x.beat);
+        if (c?.fresh) ticker.say(`恭喜 ${this.seatNo} 號 第一次釣到${nameOf(c)}`, '#ffd23f');
+        else if (c?.top) ticker.say(`恭喜 ${this.seatNo} 號 個人最重 ${c.g} 克`, '#ffd23f');
+        else if (c) ticker.say(`${this.seatNo} 號 破紀錄 ${c.g} 克`, '#7dff9a');
+        if (card.items.length > 1) return;
+        const huge = card.items[0]!.size === SIZES.length || card.items[0]!.top;
+        if (!(huge && this.talk('big', 1))) this.talk('win', 1);
     }
 
     private nextGift(): void {
@@ -335,12 +384,15 @@ export class Session {
                 buzz(70);
                 this.learn('strike');
                 this.bubble.value = null;
-                if (e.color) {
-                    audio.play('fresh');
-                    this.yell(`${colorOf(e.color).name}的！`, 'good');
-                } else if (how) this.yell(how.text, how.tone);
+                if (how) this.yell(how.text, how.tone);
                 break;
             }
+            case 'seen':
+                audio.play('splash');
+                if (!e.color) break;
+                audio.play('fresh');
+                this.yell(`${colorOf(e.color).name}的！`, 'good');
+                break;
             case 'flick':
                 audio.play('flick');
                 buzz([18, 22, 18, 22, 18]);
@@ -453,7 +505,6 @@ export class Session {
                 audio.play('coins');
                 this.note(`彩帶上綁著 ${e.coins} 元`, 'coin');
                 break;
-            case 'newSpecies': audio.play('fresh'); break;
             case 'rankUp':
                 audio.play('rank');
                 this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 登上蝦王榜第 ${RIVALS.length + 1 - e.rank} 名`, '#ffd23f');
@@ -491,32 +542,24 @@ export class Session {
     }
 
     private land(catches: readonly Catch[]): void {
-        const { dex } = this.game.save;
-        const items = catches.map((c) => {
-            const had = dex[c.species];
-            const size = sizeRank(c.species, c.g);
-            return {
-                ...c,
-                fresh: !had || (c.color !== undefined && !had.colors?.includes(c.color)),
-                record: (had?.bestG ?? Infinity) < c.g,
-                // 第一次到這個尺寸，或是真的很大隻才蓋
-                size: size > 1 || size > sizeRank(c.species, had?.bestG ?? 0) ? size : 0,
-            };
-        });
         // 後出水的那隻掛在左邊，成績單照看到的左右排
-        items.reverse();
+        const items = catches.map((c) => ({ ...c, ...featOf(this.game.save, c) })).reverse();
         const { streak, gathered } = this.game.fishing;
-        this.card.value = { items, streak, at: performance.now() };
+        const cheer = items.some((c) => c.fresh || c.top) ? 'grand' : items.some((c) => c.beat || c.size === SIZES.length) ? 'pop' : 'none';
+        this.card.value = { items, streak, cheer, countMs: COUNT_MS[cheer], at: performance.now() };
+        this.tally.value = 0;
         this.learn('fight');
         if (gathered > 1) this.audio.play('gather');
         if (CHEER_AT.includes(streak)) this.world.hall.ticker.say(`${this.seatNo} 號 連中 ${streak} 竿`, '#ffd23f');
         const two = catches.length > 1;
         if (two) this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 雙弓！`, '#ffd23f');
-        this.audio.play(two ? 'double' : 'land');
+        // 有得慶祝的，喇叭留到磅秤跳完
+        this.audio.play(two ? 'double' : cheer === 'none' ? 'land' : 'splash');
         buzz(two ? [60, 50, 60, 50, 120] : 50);
         this.persist();
         if (catches.some((c) => c.species === 'king')) this.talk('king', 1);
         else if (two) this.talk('double', 0.9);
+        else if (cheer !== 'none') return;
         else if (speciesOf(catches[0]!.species).big) this.talk('big', 0.8);
         else this.talk('win', 0.3);
     }
@@ -790,6 +833,12 @@ export class Session {
     stow(): void {
         const card = this.card.value;
         if (!card || performance.now() - card.at < CARD_MIN_MS) return;
+        // 數字還在跳就按：直接跳到底，下一下才收
+        if (this.tally.value < 1) {
+            this.tally.value = 1;
+            this.cheer(card);
+            return;
+        }
         this.game.stow();
         this.card.value = null;
         this.audio.play('stow');

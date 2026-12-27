@@ -50,7 +50,9 @@ export type FishEvent =
     | { type: 'tired' }
     | { type: 'beat'; kind: BeatKind }
     | { type: 'miss'; why: MissWhy }
-    | { type: 'hooked'; grade: Grade; color: ColorId | null }
+    | { type: 'hooked'; grade: Grade }
+    /** 頭剛離開水面，這時候才看得出是哪一隻、什麼顏色 */
+    | { type: 'seen'; color: ColorId | null }
     | { type: 'lose'; why: LoseWhy; species: SpeciesId }
     | { type: 'landed'; catches: Catch[] };
 
@@ -91,6 +93,8 @@ export interface Fight {
     grade: Grade;
     /** 拉起來多少 0 → 1 */
     lift: number;
+    /** 頭離過水了 */
+    seen: boolean;
     /** 離過水了：掛了幾隻，這時候才看得到 */
     out: boolean;
     /** 線多緊；超過 `breakAt` 就噴蝦 */
@@ -153,6 +157,8 @@ const GRIP_MS = 2600;
 const GRIP_BREAK_MS = 850;
 /** 拉過一半就碰不到池底了 */
 const GRIP_BELOW = 0.5;
+/** 拉到這裡，頭剛離開水面 */
+const SEEN_AT = 0.45;
 /** 拉到這裡，鉤子整個離水 */
 const OUT_AT = 0.55;
 const RUN_MS = [900, 1400] as const;
@@ -256,10 +262,6 @@ export class Fishing {
     /** 正在吃，不是在試 */
     get eating(): boolean {
         return this.beat?.kind === 'take' || this.beat?.kind === 'dive';
-    }
-    /** 在吃的是哪一種 */
-    get eater(): SpeciesId | null {
-        return this.eating ? this.hooked[0]!.id : null;
     }
     /** 雞肝快散了：0 還好 … 1 散光 */
     get crumbling(): number {
@@ -573,11 +575,12 @@ export class Fishing {
         const grip = { shallow: 0.82, solid: 1, deep: 1.14, snag: 0.86 }[grade];
         const strength = Math.max(...list.map((s) => s.strength)) * (double ? 1.05 : 1) * gripe
             * (env.drink() === 'sport' ? 0.72 : 1) * (1 - 0.15 * this.ease) * (1 - 0.3 * this.mercy);
-        this.events.push({ type: 'hooked', grade, color: catches[0]!.color ?? null });
+        this.events.push({ type: 'hooked', grade });
         this.enter('fight', 0);
         this.fight = {
             catches, grade, strength,
             lift: 0.06,
+            seen: false,
             out: false,
             tension: 0.35,
             breakAt: env.hook.hold * grip,
@@ -666,6 +669,10 @@ export class Fishing {
         }
         f.tension = Math.max(0, f.tension);
         f.lift = Math.max(0, f.lift);
+        if (!f.seen && f.lift >= SEEN_AT) {
+            f.seen = true;
+            this.events.push({ type: 'seen', color: f.catches[0]!.color ?? null });
+        }
         if (!f.out && f.lift >= OUT_AT) {
             f.out = true;
             if (f.catches.length > 1) this.events.push({ type: 'two', color: f.catches[1]!.color ?? null });

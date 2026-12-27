@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
-import { Game, newSave, type GameEvent, type Save } from './game.ts';
+import { Game, featOf, newSave, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
 
 function seated(change: Partial<Save> = {}, seed = 3): Game {
@@ -200,6 +200,33 @@ describe('釣', () => {
     it('焦掉的吃了不算', () => {
         const game = new Game({ ...newSave(), net: netOf(['blue', 200], ['blue', 200]) }, 1);
         expect(game.eat([0, 1], [0, 0])).toBe(0);
+    });
+
+    it('快拉出水面才看得到是什麼蝦，之前什麼都不透露', () => {
+        const game = seated();
+        const f = game.fishing;
+        fight(game);
+        f.fight!.catches[0]!.color = 'gold';
+        expect(game.drain().find((e) => e.type === 'hooked')).toEqual({ type: 'hooked', grade: f.fight!.grade });
+        const lifts: number[] = [];
+        while (f.fight) {
+            const { lift } = f.fight;
+            pull(f);
+            game.tick(20);
+            for (const e of game.drain()) if (e.type === 'seen') lifts.push(lift);
+        }
+        expect(lifts).toHaveLength(1);
+        expect(lifts[0]).toBeGreaterThan(0.4);
+    });
+
+    it('第一次釣到、比同一種重、比釣過的都重，分得出來', () => {
+        const save = { ...newSave(), dex: { female: { count: 3, bestG: 50 }, male: { count: 1, bestG: 90 } } };
+        save.stats.biggestG = 90;
+        const of = (species: SpeciesId, g: number, color?: 'gold') => {
+            const { fresh, beat, top } = featOf(save, { species, g, ...(color && { color }) });
+            return [fresh && '第一次', beat && '破紀錄', top && '最重'].filter(Boolean);
+        };
+        expect([of('female', 50), of('female', 51), of('male', 91), of('roe', 60), of('female', 40, 'gold')]).toEqual([[], ['破紀錄'], ['破紀錄', '最重'], ['第一次'], ['第一次']]);
     });
 
     it('雙弓送一罐飲料', () => {
