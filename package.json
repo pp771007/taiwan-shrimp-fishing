@@ -13,6 +13,7 @@
     "test": "vitest run",
     "font": "node tools/build-fonts.mjs",
     "sim": "node --experimental-strip-types tools/simulate.ts",
+    "voice": "node --experimental-strip-types tools/voice-lines.ts",
     "perf": "node tools/perf.mjs"
   },
   "dependencies": {

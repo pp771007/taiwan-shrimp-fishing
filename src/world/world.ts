@@ -465,6 +465,13 @@ export class World {
     }
 
     /** 誰在講話：對話泡泡的尾巴要指到他頭上 */
+    /** 這個人在左邊還是右邊：−1 到 1 */
+    side(id: string): number {
+        const person = this.personOf(id);
+        if (!person) return 0;
+        const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+        return person.top(new THREE.Vector3()).sub(this.camera.position).normalize().dot(right);
+    }
     speaker(id: string): { x: number; y: number; chin: number } | null {
         const person = this.personOf(id);
         if (!person) return null;

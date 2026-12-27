@@ -2,6 +2,8 @@
 import { Clips } from './clips.ts';
 import { Desk, pitch } from './desk.ts';
 import { Jukebox, type Mood } from './music.ts';
+import { voiceId } from './voice-id.ts';
+import { Voices } from './voices.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
@@ -173,17 +175,25 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
 
 /** 母音的兩個共鳴峰 */
 const VOWELS = [[760, 1200], [330, 2200], [350, 850], [520, 1800], [480, 950]] as const;
-/** 每個人講話多高、多快 */
-const VOICES: Record<string, readonly [number, number]> = {
+/** 沒有錄音的時候用的：每個人講話多高、多快 */
+const MUMBLES: Record<string, readonly [number, number]> = {
     uncle: [118, 0.115], boss: [138, 0.095], kid: [330, 0.08], him: [158, 0.09], her: [258, 0.085],
     pro: [128, 0.1], rider: [172, 0.072], teacher: [122, 0.12], chef: [134, 0.09], pa: [205, 0.105],
 };
 
 /** 煎的聲音剪成這麼長一圈 */
 const SIZZLE_S = 3;
+/** 錄音晚了這麼久才抓到就不放了：字都快看完了 */
+const LATE_MS = 900;
+/** 叮咚叮咚之後才開始念 */
+const CHIME_MS = 1500;
 
 export class Audio {
     private readonly clips = new Clips();
+    private readonly voices = new Voices();
+    private stopVoice: (() => void) | null = null;
+    /** 第幾次開口。抓錄音的時候換別人講了，前一句就作廢 */
+    private turn = 0;
     private desk: Desk | null = null;
     private songs: Jukebox | null = null;
     private strain: { gain: GainNode; filter: BiquadFilterNode } | null = null;
@@ -194,7 +204,7 @@ export class Audio {
     private bubbles: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private mute = false;
     private mood: Mood = 'off';
-    private levels = { music: 0, sound: 0 };
+    private levels = { music: 0, sound: 0, voice: 0 };
     private blip = 0;
     private indoors = 0;
 
@@ -231,18 +241,19 @@ export class Audio {
         this.creakGain.gain.value = 0;
         this.creak.connect(soft).connect(this.creakGain).connect(d.sfx);
         this.creak.start();
-        this.setLevels(this.levels.music, this.levels.sound);
+        this.setLevels(this.levels);
         this.setMood(this.mood);
         void d.ctx.resume();
     }
 
-    setLevels(music: number, sound: number): void {
-        this.levels = { music, sound };
+    setLevels(levels: { music: number; sound: number; voice: number }): void {
+        const { music, sound, voice } = (this.levels = { ...levels });
         if (!this.desk) return;
         const t = this.desk.now;
         // 聽起來的大小跟數值不是直線關係
         this.desk.music.gain.setTargetAtTime(music * music * 1.05, t, 0.05);
         this.desk.sfx.gain.setTargetAtTime(sound * sound * 1.1, t, 0.05);
+        this.desk.voice.gain.setTargetAtTime(voice * voice * 1.1, t, 0.05);
     }
 
     setMood(mood: Mood): void {
@@ -285,11 +296,36 @@ export class Audio {
         this.desk.tone({ f, to: f * 1.7, dur: 0.05 + Math.random() * 0.04, gain: 0.022 * this.indoors, pan: Math.random() * 1.6 - 0.8 });
     }
 
-    /** 講話聲：聽得出是誰，聽不出講什麼 */
-    speak(who: string, length: number): void {
+    /** 這些人在場，把他們的錄音先抓好 */
+    expect(who: readonly string[]): void {
+        for (const id of who) this.voices.expect(id);
+    }
+
+    /** 開口講一句。`pan` 左 −1 到右 1。回傳要講幾毫秒，沒出聲是 0 */
+    async speak(who: string, text: string, pan = 0): Promise<number> {
+        this.hush();
+        if (this.desk?.ctx.state !== 'running') return 0;
+        const { turn } = this;
+        const asked = performance.now();
+        const sound = await this.voices.open(voiceId(who, text));
+        if (turn !== this.turn) return 0;
+        if (!sound) this.mumble(who, text.length);
+        if (!sound || performance.now() - asked > LATE_MS) return 0;
+        this.stopVoice = this.desk.say(sound, pan, who === 'pa');
+        return sound.duration * 1000;
+    }
+    /** 話講到一半走掉了 */
+    hush(): void {
+        this.turn++;
+        this.stopVoice?.();
+        this.stopVoice = null;
+    }
+
+    /** 聽得出是誰，聽不出講什麼 */
+    private mumble(who: string, length: number): void {
         const d = this.desk;
         if (d?.ctx.state !== 'running') return;
-        const [base, gap] = VOICES[who] ?? VOICES.him!;
+        const [base, gap] = MUMBLES[who] ?? MUMBLES.him!;
         const pa = who === 'pa';
         const syllables = Math.min(pa ? 11 : 8, Math.max(2, Math.round(length * 0.7)));
         for (let i = 0; i < syllables; i++) {
@@ -308,16 +344,16 @@ export class Audio {
                 b.Q.value = pa ? 3 : 6;
                 o.connect(b).connect(env);
             }
-            d.out(env, d.sfx, 0, pa ? 0.8 : 0.12);
+            d.out(env, d.voice, 0, pa ? 0.8 : 0.12);
             o.start(t);
             o.stop(t + gap + 0.05);
         }
     }
 
-    /** 廣播：叮咚叮咚，再一串聽不懂的 */
-    announce(length: number): void {
+    /** 廣播：叮咚叮咚，再念 */
+    announce(text: string): void {
         this.play('chime');
-        window.setTimeout(() => this.speak('pa', length), 1500);
+        window.setTimeout(() => void this.speak('pa', text), CHIME_MS);
     }
 
     pause(on: boolean): void {

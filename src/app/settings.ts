@@ -6,11 +6,12 @@ export interface Settings {
     /** 0 – 1 */
     music: number;
     sound: number;
+    voice: number;
     vibrate: boolean;
     /** 省電：解析度降一級、關影子 */
     saver: boolean;
 }
-const DEFAULTS: Settings = { music: 0.6, sound: 0.9, vibrate: true, saver: false };
+const DEFAULTS: Settings = { music: 0.6, sound: 0.9, voice: 0.9, vibrate: true, saver: false };
 
 function read(): Settings {
     try {
@@ -19,6 +20,7 @@ function read(): Settings {
         return {
             music: level(s.music, DEFAULTS.music),
             sound: level(s.sound, DEFAULTS.sound),
+            voice: level(s.voice, DEFAULTS.voice),
             vibrate: s.vibrate ?? DEFAULTS.vibrate,
             saver: s.saver ?? DEFAULTS.saver,
         };

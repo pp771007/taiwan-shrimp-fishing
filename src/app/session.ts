@@ -11,7 +11,7 @@ import { photograph } from '../world/shrimp.ts';
 import { World } from '../world/world.ts';
 import { rivalFaces } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
-import { BOSS, LINES, NPC_NAMES, type BossCue, type Cue } from './lines.ts';
+import { BOSS, LINES, NPC_NAMES, PA, RIVAL_VOICE, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
@@ -67,6 +67,10 @@ const SHOUT_MS = 1700;
 const NOTE_MS = 3200;
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
 const bubbleMs = (text: string) => 1400 + text.length * 190;
+/** 話講完之後，字再留一下 */
+const AFTER_MS = 500;
+/** 上榜的號角吹完，被你贏過的人才開口 */
+const FANFARE_MS = 1500;
 /** 面對著池子、客人可以隨口搭話的畫面 */
 const CHATTY: readonly Screen[] = ['title', 'fish'];
 /** 一小時裡，前四分之一是剛放完蝦（池子還熱），過了一半就有人嫌沒蝦 */
@@ -141,6 +145,8 @@ export class Session {
     private sinceSave = 0;
     private key = 0;
     private bubbleLeft = 0;
+    /** 每一組台詞上次講了哪句 */
+    private readonly said = new Map<readonly string[], string>();
     private shoutLeft = 0;
     private chat = 9;
     private wowLeft = 0;
@@ -157,12 +163,17 @@ export class Session {
         this.syncTv();
         this.syncMe();
         watch(() => settings.saver, (on) => this.world.setQuality(on ? 'low' : 'auto'), { immediate: true });
-        watch(() => [settings.music, settings.sound], ([m, s]) => this.audio.setLevels(m!, s!), { immediate: true });
+        watch(settings, (levels) => this.audio.setLevels(levels), { immediate: true });
         watch([this.sheet, this.modal], ([sheet, modal], [oldSheet, oldModal]) => {
             if ((sheet && sheet !== oldSheet) || (modal && modal !== oldModal)) this.audio.play('open');
             else if (oldSheet && !sheet) this.audio.play('close');
             this.game.fishing.setHold(false);
             this.settle(modal && modal !== oldModal ? SURPRISE_MS : DOUBLE_TAP_MS);
+            if (modal !== oldModal) this.audio.hush();
+            if (modal?.kind === 'rankUp' && modal !== oldModal) {
+                const { id, line } = modal.rival;
+                window.setTimeout(() => this.modal.value === modal && void this.audio.speak(RIVAL_VOICE[id] ?? id, line), FANFARE_MS);
+            }
         });
         this.audio.setMood('lobby');
         this.audio.ambience(0.6);
@@ -171,6 +182,7 @@ export class Session {
     start(): void {
         this.last = performance.now();
         requestAnimationFrame(this.frame);
+        this.expectVoices();
     }
 
     // ------ 每一格
@@ -391,11 +403,11 @@ export class Session {
             case 'tangle': this.yell('打結了', 'bad', '天秤要按到圈圈滿'); audio.play('tangle'); break;
             case 'noodle': this.yell('炒米粉', 'bad', '跟隔壁的線纏住了'); audio.play('tangle'); break;
             case 'stock':
-                audio.announce(6);
+                audio.announce(PA.stock[0]);
                 this.world.hall.ticker.say(e.ribbons ? `現在放蝦！池子裡有 ${e.ribbons} 隻彩帶蝦` : '現在放蝦！現在放蝦！', '#7dff9a');
                 break;
             case 'timeWarning':
-                audio.announce(8);
+                audio.announce(PA.soon[0]);
                 this.world.hall.ticker.say(`${this.seatNo} 號 時間快到了`, '#ffd23f');
                 this.note('時間快到了', 'clock');
                 break;
@@ -418,14 +430,14 @@ export class Session {
                 this.push({ kind: 'king', g: e.g });
                 break;
             case 'gift':
-                if (e.why === 'double') audio.announce(6);
+                if (e.why === 'double') audio.announce(PA.double[0]);
                 else audio.play('gift');
                 this.gifts.push({ drink: e.drink, why: { double: '老闆請你', ribbon: '彩帶蝦換到', duel: '你贏了' }[e.why], key: ++this.key });
                 if (!this.gift.value) this.nextGift();
                 break;
             case 'duelAsk':
                 this.dare.value = this.lineOf(e.id, 'dare');
-                audio.speak(e.id, this.dare.value.length);
+                void audio.speak(e.id, this.dare.value, this.world.side(e.id));
                 buzz(30);
                 break;
             case 'duelOn':
@@ -564,20 +576,33 @@ export class Session {
         if (who) this.speak(who, who === 'boss' ? this.bossLine('dry') : this.lineOf(who, 'jeer'));
     }
     private lineOf(id: NpcId, cue: Cue): string {
-        const lines = LINES[id][cue]!;
-        return lines[Math.floor(Math.random() * lines.length)]!;
+        return this.another(LINES[id][cue]!);
     }
-
-    private speak(who: NpcId | 'boss', text: string, cue?: Cue): void {
-        this.bubble.value = { who, text, key: ++this.key, ...(cue ? { cue } : {}) };
-        this.bubbleLeft = bubbleMs(text);
-        this.audio.speak(who, text.length);
-    }
-
     private bossLine(cue: BossCue): string {
-        const lines = BOSS[cue];
+        return this.another(BOSS[cue]);
+    }
+    /** 隨便挑一句，但不要跟上次一樣：聽得到聲音之後，連著兩次很明顯 */
+    private another(lines: readonly string[]): string {
+        const fresh = lines.length > 1 ? lines.filter((line) => line !== this.said.get(lines)) : lines;
+        const line = fresh[Math.floor(Math.random() * fresh.length)]!;
+        this.said.set(lines, line);
+        return line;
+    }
+
+    /** 等一下可能會開口的人，錄音先抓好 */
+    private expectVoices(): void {
+        if (settings.voice > 0) this.audio.expect(['boss', 'pa', ...this.game.npcs.map((n) => n.id)]);
+    }
+    private speak(who: NpcId | 'boss', line: string, cue?: Cue): void {
+        const key = ++this.key;
         // 用函式給：直接給字串的話，名字裡的 $ 會被當成取代的記號
-        return lines[Math.floor(Math.random() * lines.length)]!.replace('{name}', () => this.game.save.me.name);
+        const text = line.replace('{name}', () => this.game.save.me.name);
+        this.bubble.value = { who, text, key, ...(cue ? { cue } : {}) };
+        this.bubbleLeft = bubbleMs(text);
+        void this.audio.speak(who, line, this.world.side(who)).then((ms) => {
+            // 話沒講完，字先不要收
+            if (this.bubble.value?.key === key) this.bubbleLeft = Math.max(this.bubbleLeft, ms + AFTER_MS);
+        });
     }
     boss(cue: BossCue): void {
         this.speak('boss', this.bossLine(cue));
@@ -629,6 +654,8 @@ export class Session {
         this.screen.value = screen;
         this.sheet.value = null;
         this.bubble.value = null;
+        this.audio.hush();
+        this.expectVoices();
         this.shout.value = null;
         this.card.value = null;
         this.guide.value = null;
