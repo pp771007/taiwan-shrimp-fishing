@@ -16,6 +16,8 @@ const record = before > 0 && g > before;
 const t = ref(g ? 0 : 1);
 const done = computed(() => t.value >= 1);
 const shown = computed(() => Math.round(g * (1 - (1 - t.value) ** 3)));
+/** 離以前最好的一小時還差多少：跟著數字一起跳，看著它越來越近 */
+const left = computed(() => before - shown.value);
 const count = (dt: number) => {
     if (done.value) return;
     const was = t.value;
@@ -33,7 +35,10 @@ const high = (n: number) => `${(n / full) * 100}%`;
   <div class="hour">
     <div class="sums">
         <p class="total"><b class="pen" :class="{ hit: done && record }">{{ money(shown) }}</b>克</p>
-        <p v-if="record" class="won"><span v-if="done" class="tape">最好的一次 +{{ money(g - before) }}</span></p>
+        <p v-if="before" class="won">
+            <template v-if="left > 0">離最高紀錄還差 <b class="pen">{{ money(left) }}</b> 克</template>
+            <span v-else-if="done" class="tape">{{ record ? `破最高紀錄 +${money(g - before)}` : '追平最高紀錄' }}</span>
+        </p>
         <p class="count">一共 <b class="pen">{{ hour.count }}</b> 隻</p>
     </div>
     <div class="cols">
@@ -41,7 +46,7 @@ const high = (n: number) => `${(n / full) * 100}%`;
             <img :src="s.photo(hour.top.species, hour.top.color)" :alt="nameOf(hour.top)" />
             <figcaption>最重 {{ hour.top.g }} 克</figcaption>
         </figure>
-        <div v-if="recent.length > 1" class="chart" role="img" :aria-label="`最近 ${recent.length} 小時：${recent.join('、')} 克`">
+        <div v-if="before || recent.length > 1" class="chart" role="img" :aria-label="`最近 ${recent.length} 小時：${recent.join('、')} 克`">
             <i v-for="(n, i) in recent" :key="i" :class="{ now: i === recent.length - 1 }" :style="{ height: i === recent.length - 1 ? high(shown) : high(n) }" />
             <span v-if="before" class="mark" :style="{ bottom: high(before) }"><Icon name="crown" />{{ money(before) }}</span>
         </div>
@@ -55,7 +60,8 @@ const high = (n: number) => `${(n / full) * 100}%`;
 .total { font-size: 21px; }
 .total b { display: inline-block; margin-right: 6px; font-size: 60px; font-weight: 400; line-height: 1; }
 /* 數字還在跳的時候先把位子留著，蓋下去底下才不會跳 */
-.won { min-height: 36px; }
+.won { min-height: 36px; font-size: 19px; }
+.won b { font-size: 25px; font-weight: 400; }
 .tape { display: inline-block; background: var(--red); color: #fff; font-size: 20px; white-space: nowrap; animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 @keyframes stamp { from { opacity: 0; transform: scale(2.2); } }
 .hit { animation: hit 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }

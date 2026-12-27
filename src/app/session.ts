@@ -357,7 +357,7 @@ export class Session {
         this.audio.play('record');
         buzz([30, 40, 90]);
         this.world.cheer(false);
-        this.world.hall.ticker.say(`${this.seatNo} 號 一小時 ${g} 克 最好的一次`, '#ffd23f');
+        this.world.hall.ticker.say(`${this.seatNo} 號 一小時 ${g} 克 最高紀錄`, '#ffd23f');
     }
 
     private nextGift(): void {
