@@ -62,6 +62,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
                     <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
                     <span v-if="drinks" class="count">{{ drinks }}</span>
                 </button>
+                <span v-if="g.save.fullness" class="cell"><Icon name="grill" /><span class="tape">手穩</span></span>
             </div>
         </Transition>
 

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { onUnmounted, useTemplateRef, ref } from 'vue';
 import { useSession } from '../app/session.ts';
+import { doingOf, type Call } from '../engine/fishing.ts';
 
 /** 拉扯時唯一要看的東西：線多緊，現在該做什麼 */
-type Word = 'pull' | 'soft' | 'let' | 'grip' | 'left' | 'right';
-const SAY: Record<Word, string> = { pull: '拉', soft: '輕拉', let: '放！', grip: '撐住！', left: '往左', right: '往右' };
+const SAY: Record<Call, string> = { pull: '拉', soft: '輕拉', let: '放！', grip: '撐住！', left: '往左', right: '往右' };
 const { game, onFrame } = useSession();
 const needle = useTemplateRef<SVGGElement>('needle');
-const word = ref<Word>('pull');
+const word = ref<Call>('pull');
+/** 牠還在往旁邊跑：叫人放的時候，箭頭也要留著 */
+const lead = ref<'left' | 'right' | null>(null);
 const hot = ref(false);
 /** 指針秤的錶面：圓心、半徑、從正上方往兩邊各轉幾度 */
 const CX = 130;
@@ -32,12 +34,8 @@ const draw = (dt: number) => {
     const v = Math.min(1, f.tension / f.breakAt);
     shown += (v - shown) * Math.min(1, dt * 22);
     needle.value.setAttribute('transform', `rotate(${(shown * 2 - 1) * SWING} ${CX} ${CY})`);
-    const doing = f.move ?? (f.warning ? f.next : null);
-    word.value = doing === 'flick' ? 'let'
-        : doing === 'run' && !game.fishing.led ? (f.dir > 0 ? 'left' : 'right')
-        : v > (doing === 'grip' ? 0.92 : 0.82) ? 'let'
-        : doing === 'grip' ? 'grip'
-        : f.frail > 1 ? 'soft' : 'pull';
+    word.value = f.call;
+    lead.value = doingOf(f) !== 'run' || game.fishing.led ? null : f.dir > 0 ? 'left' : 'right';
     hot.value = v > 0.72;
 };
 onFrame.add(draw);
@@ -56,7 +54,7 @@ onUnmounted(() => onFrame.delete(draw));
             <path d="M50 62Q80 30 122 27" class="glare" />
         </svg>
         <b class="sign huge" :class="word">{{ SAY[word] }}</b>
-        <svg v-if="word === 'left' || word === 'right'" viewBox="0 0 90 60" class="arrow" :class="word" aria-hidden="true"><path d="M4 30L38 4V19H86V41H38V56Z" /></svg>
+        <svg v-if="lead" viewBox="0 0 90 60" class="arrow" :class="lead" aria-hidden="true"><path d="M4 30L38 4V19H86V41H38V56Z" /></svg>
     </div>
 </template>
 

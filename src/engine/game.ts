@@ -110,6 +110,8 @@ export interface Npc {
 export type GameEvent =
     | FishEvent
     | { type: 'stock'; ribbons: number }
+    /** 新手期過了，蝦子開始有花招 */
+    | { type: 'grown' }
     | { type: 'timeWarning' | 'ticketEnd' | 'baitOut' | 'sipEnd' | 'omen' | 'kingCaught' | 'matchEnd' | 'matchHalf' }
     | { type: 'gift'; drink: DrinkId; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'prize'; coins: number }
@@ -174,8 +176,6 @@ const EASY_CAUGHT = 10;
 const SEASON_CAUGHT = 70;
 /** 會拉一隻了，才有第二隻來湊熱鬧 */
 const MATES_FROM = 3;
-/** 前幾竿還在學怎麼丟，不纏線 */
-const NOODLE_FREE_CASTS = 8;
 const NOODLE_CHANCE = 0.55;
 const RIBBON_CHANCE = 0.45;
 const RIBBON_PER_CAST = 0.16;
@@ -382,14 +382,14 @@ export class Game {
     sit(id: number): boolean {
         if (this.npcs.some((n) => n.seat.id === id)) return false;
         this.save.seat = id;
-        this.fishing.reset();
+        this.fishing.leave();
         return true;
     }
     leaveSeat(): void {
         if (this.fishing.phase === 'landed') this.stow();
         this.duel = null;
         this.save.seat = null;
-        this.fishing.reset();
+        this.fishing.leave();
         if (this.running && this.save.ticketMs <= 0) this.closeTicket();
         this.running = false;
     }
@@ -484,7 +484,7 @@ export class Game {
             }
             save.dex[c.species] = { count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g), ...(colors.length && { colors }) };
             save.net.push(c);
-            save.stats.caught++;
+            if (++save.stats.caught === EASY_CAUGHT) out.push({ type: 'grown' });
             save.stats.biggestG = Math.max(save.stats.biggestG, c.g);
             for (const tally of match ? [match] : [save.window, save.trip]) {
                 tally.g += c.g;
@@ -723,9 +723,14 @@ export class Game {
             seasoned: this.seasoned,
             lure: this.lure(),
             mates: save.stats.caught >= MATES_FROM,
-            dark: this.blackoutMs > 0,
-            noodle: (x, z) => (save.stats.casts > NOODLE_FREE_CASTS && this.npcs.some((n) => Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M) ? NOODLE_CHANCE : 0),
+            dark: () => this.blackoutMs > 0,
+            noodle: (x, z) => (this.snags(x, z) ? NOODLE_CHANCE : 0),
         };
+    }
+
+    /** 丟這裡會跟別人的線纏在一起：他正在拉蝦的話線不在水裡 */
+    snags(x: number, z: number): boolean {
+        return this.npcs.some((n) => n.pullingMs <= 0 && Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M);
     }
 
     private lure(): SpeciesId | null {

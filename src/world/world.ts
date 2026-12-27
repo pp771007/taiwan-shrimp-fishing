@@ -6,7 +6,7 @@ import type { Game, GameEvent } from '../engine/game.ts';
 import { SKINS, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
-import { Crumbs, Drops, Foam, Guests, Neighbours, Smoke, Stocking, Swarm } from './fx.ts';
+import { Crumbs, Drops, Foam, Guests, Neighbours, Smoke, Stocking, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
@@ -35,6 +35,12 @@ interface Pose {
 }
 
 const EYE_Y = 1.02;
+const EYE_BACK_M = 0.24;
+/** 盯著浮標看的時候拉多近：直的、橫的螢幕 */
+const GAZE_FOV = { tall: 47, wide: 34 } as const;
+/** 教學的字蓋到畫面多低（-1 … 1）。矮的螢幕佔得比較多 */
+const SHORT_PX = 700;
+const UNDER_WORDS = { tall: 0.34, short: 0.04 } as const;
 const HANG_M = 0.42;
 /** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
 const WARM = 4;
@@ -90,6 +96,9 @@ export class World {
     private readonly foam = new Foam();
     private readonly swarm = new Swarm();
     private readonly guests = new Guests();
+    /** 盯著釣點看的那顆鏡頭。真的鏡頭一直在動，蝦影要站哪裡用這顆算 */
+    private readonly gazer = new THREE.PerspectiveCamera();
+    private readonly markerMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
     private readonly crumbs = new Crumbs();
     private readonly stocking = new Stocking();
     private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
@@ -525,7 +534,8 @@ export class World {
         this.drops.tick(dt);
         this.smoke.tick(dt);
         if (moving) this.swarm.tick(dt, t, game.pool, game.blackoutMs > 0, this.water, this.drops);
-        if (moving && game.seat) this.guests.tick(dt, t, game.fishing, axes(game.seat), this.water);
+        if (!game.seat) this.guests.clear();
+        else if (moving) this.guests.tick(dt, t, game.fishing, this.scout(game.seat), game.blackoutMs > 0, this.water);
         this.crumbs.tick(t, game.fishing.crumbling, game.fishing.spot.x, game.fishing.spot.z);
         this.stocking.tick(dt, this.water, this.drops, this.onSplash);
         this.neighbours.tick(dt, t, game.npcs, this.away);
@@ -590,6 +600,8 @@ export class World {
         this.marker.visible = show;
         if (show) {
             this.marker.position.set(this.aim.x, 0.006, this.aim.z);
+            // 太靠近別人的浮標，放開就會纏在一起
+            this.markerMat.color.set(this.game.snags(this.aim.x, this.aim.z) ? '#ff4a2e' : '#fff3b0');
             const pulse = this.aiming ? 1.12 : 1 + Math.sin(t * 3.4) * 0.06;
             this.marker.children[0]!.scale.setScalar(pulse);
             this.marker.children[0]!.rotation.y += dt * 0.7;
@@ -632,19 +644,37 @@ export class World {
         } else this.seatCamera(tall);
     }
 
+    /** 從這張椅子盯著釣點看，哪裡看得清楚 */
+    private scout(seat: Seat): Scout {
+        const { fx, fz } = axes(seat);
+        const { x, z } = this.game.fishing.spot;
+        const { gazer, width, height } = this;
+        const key = `${seat.id} ${x} ${z} ${width} ${height}`;
+        if (gazer.name !== key) {
+            gazer.name = key;
+            gazer.aspect = width / height;
+            gazer.fov = gazer.aspect < 0.8 ? GAZE_FOV.tall : GAZE_FOV.wide;
+            gazer.position.set(seat.x - fx * EYE_BACK_M, EYE_Y, seat.z - fz * EYE_BACK_M);
+            gazer.lookAt(x, 0.1, z);
+            gazer.updateProjectionMatrix();
+            gazer.updateMatrixWorld();
+        }
+        return { key, fx, fz, top: height < SHORT_PX ? UNDER_WORDS.short : UNDER_WORDS.tall, see: (px, pz) => new THREE.Vector3(px, 0, pz).project(gazer) };
+    }
+
     private seatCamera(tall: boolean): void {
         const seat = this.game.seat;
         if (!seat) return;
         const { pos, look } = this.want;
         const { fx, fz } = axes(seat);
         const f = this.game.fishing;
-        pos.set(seat.x - fx * 0.24, EYE_Y, seat.z - fz * 0.24);
+        pos.set(seat.x - fx * EYE_BACK_M, EYE_Y, seat.z - fz * EYE_BACK_M);
         const zoomed = f.phase === 'soak' || f.phase === 'bite' || (f.phase === 'flying' && f.phaseT > 350);
         const px = zoomed || f.phase === 'fight' ? f.spot.x : this.aim.x;
         const pz = zoomed || f.phase === 'fight' ? f.spot.z : this.aim.z;
         if (zoomed) {
             look.set(px, 0.1, pz);
-            this.want.fov = tall ? 47 : 34;
+            this.want.fov = tall ? GAZE_FOV.tall : GAZE_FOV.wide;
         } else if (f.phase === 'fight') {
             look.set(lerp(px, this.held.x, 0.6), 0.05 + this.held.y * 0.55, lerp(pz, this.held.z, 0.6));
             this.want.fov = tall ? 58 : 44;
@@ -727,7 +757,9 @@ export class World {
         const inWater = phase === 'soak' || phase === 'bite';
         const target = new THREE.Vector3();
         if (inWater) {
-            target.set(f.spot.x - fx * 0.2 + rx * 0.05, 0.56 - (f.holding ? -0.05 : 0), f.spot.z - fz * 0.2 + rz * 0.05);
+            // 浮標往旁邊滑的時候竿尾跟著走，才不會被竿子擋住
+            const side = f.float.slide + 0.05;
+            target.set(f.spot.x - fx * 0.2 + rx * side, 0.56 - (f.holding ? -0.05 : 0), f.spot.z - fz * 0.2 + rz * side);
         } else if (phase === 'fight') {
             // 竿子跟著手指往旁邊倒
             this.sway = chase(this.sway, f.lean * 0.42, 10, dt);
@@ -901,8 +933,10 @@ export class World {
     private takeSeat(): void {
         const seat = this.game.seat;
         if (!seat) return;
-        const { fx, fz } = axes(seat);
-        Object.assign(this.aim, clampCast(seat, 5, seat.x + fx * 1.95, seat.z + fz * 1.95));
+        const { fx, fz, rx, rz } = axes(seat);
+        // 一坐下瞄的地方，不要剛好在別人的浮標旁邊
+        const spots = [0, 0.45, -0.45, 0.9, -0.9].map((side) => clampCast(seat, 5, seat.x + fx * 1.95 + rx * side, seat.z + fz * 1.95 + rz * side));
+        Object.assign(this.aim, spots.find((s) => !this.game.snags(s.x, s.z)) ?? spots[0]);
         this.tip.set(seat.x + fx, 0.8, seat.z + fz);
         this.bob.copy(this.tip).y -= HANG_M;
         this.held.set(this.aim.x, -0.3, this.aim.z);
@@ -917,7 +951,7 @@ export class World {
     private makeMarker(): THREE.Group {
         const g = new THREE.Group();
         const dash = new THREE.Group();
-        const mat = new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
+        const mat = this.markerMat;
         for (let i = 0; i < 4; i++) {
             const arc = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.125, 14, 1, i * (Math.PI / 2) + 0.22, Math.PI / 2 - 0.44).rotateX(-Math.PI / 2), mat);
             arc.renderOrder = 6;

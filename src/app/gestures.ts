@@ -3,6 +3,7 @@
  * 還沒下竿 → 拖著瞄準、放開下竿；等蝦 → 點一下抖竿、按住繃線、往上滑揚竿；拉扯 → 按住拉、放開鬆、牠往旁邊跑就往反方向帶；上岸 → 點一下收。
  */
 import { rigOf } from '../engine/balance.ts';
+import { LEAN_ENOUGH, doingOf } from '../engine/fishing.ts';
 import type { Session } from './session.ts';
 
 /** 按超過這麼久算「按住」。Android 的長按是 400–500 毫秒，這裡只要跟快點分得開，手感要快 */
@@ -13,6 +14,9 @@ const SWIPE_PX = 34;
 const KEY_AIM_PX = 420;
 /** 往旁邊帶到底要移多少：拇指不用離開原本的位置，指節轉一下就到 */
 const LEAN_PX = 60;
+/** 手指貼著螢幕邊邊的話，從這裡開始算，不然往那一邊沒地方帶 */
+const LEAN_EDGE_PX = LEAN_PX * LEAN_ENOUGH + 2;
+const offEdge = (x: number) => Math.max(LEAN_EDGE_PX, Math.min(window.innerWidth - LEAN_EDGE_PX, x));
 
 export function attachGestures(session: Session, stage: HTMLElement): void {
     const { world } = session;
@@ -32,12 +36,18 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     const playing = () => session.screen.value === 'fish' && !session.paused;
     const fishing = () => session.game.fishing;
 
+    const running = () => {
+        const { fight } = fishing();
+        return fight !== null && doingOf(fight) === 'run';
+    };
+
     const press = () => {
         pressed = true;
         struck = false;
         downAt = performance.now();
-        leanFrom = x;
         const f = fishing();
+        // 帶到一半放開再按，不用重新帶
+        leanFrom = offEdge(x) - f.lean * LEAN_PX;
         if (f.phase === 'ready') world.aiming = true;
         else if (f.phase === 'fight') f.setHold(true);
         else if (f.phase === 'soak' || f.phase === 'bite') {
@@ -81,6 +91,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     stage.addEventListener('pointerdown', (e) => {
         session.audio.wake();
         if (finger !== null || e.button > 0) return;
+        session.byKey.value = false;
         finger = e.pointerId;
         stage.setPointerCapture(e.pointerId);
         x = e.clientX;
@@ -143,6 +154,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
             return;
         }
         if (!playing()) return;
+        if (e.key.startsWith('Arrow') || e.key === ' ') session.byKey.value = true;
         if (e.key.startsWith('Arrow')) {
             e.preventDefault();
             keys.add(e.key);
@@ -175,8 +187,8 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         if (pressed && f.phase === 'fight' && !f.holding && f.phaseT < 120) f.setHold(true);
         if (f.fight) {
             // 牠要往旁邊跑之前手指在哪，就從哪裡開始算
-            if (f.fight.move !== 'run' && !(f.fight.warning && f.fight.next === 'run')) {
-                leanFrom = x;
+            if (!running()) {
+                leanFrom = offEdge(x);
                 f.lean = 0;
             }
             const side = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);

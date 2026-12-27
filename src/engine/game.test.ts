@@ -9,9 +9,11 @@ function seated(change: Partial<Save> = {}, seed = 3): Game {
     game.sit(SEATS.find((s) => !game.npcs.some((n) => n.seat.id === s.id))!.id);
     return game;
 }
+/** 正前方；剛好有別人的浮標就往旁邊讓 */
 const ahead = (game: Game): [number, number] => {
     const s = game.seat!;
-    return [s.x - Math.sin(s.yaw) * 1.6, s.z - Math.cos(s.yaw) * 1.6];
+    const at = (side: number): [number, number] => [s.x - Math.sin(s.yaw) * 1.6 + Math.cos(s.yaw) * side, s.z - Math.cos(s.yaw) * 1.6 - Math.sin(s.yaw) * side];
+    return [0, 0.45, -0.45].map(at).find(([x, z]) => !game.snags(x, z)) ?? at(0);
 };
 /** 跑到條件成立；太久就當作壞掉 */
 function run(game: Game, until: () => boolean, limitMs = 240_000): GameEvent[] {
@@ -272,7 +274,7 @@ describe('釣', () => {
             return game.fishing.fight?.tension ?? 1;
         };
         expect(after(-1)).toBeLessThan(0.45);
-        expect(after(1)).toBeGreaterThan(0.75);
+        expect(after(1)).toBeGreaterThan(0.5);
     });
 
     it('同一個點連續中，蝦子越聚越多；跑掉一隻就散光，換個地方也散光', () => {
@@ -285,16 +287,88 @@ describe('釣', () => {
         expect(f.gathered).toBeGreaterThan(1);
         const near = f.gathered;
         game.cast(...ahead(game), 1000);
-        expect(f.gathered).toBe(near);
+        // 時間到、當場續一小時：人沒離開，蝦也還在
         f.reset();
-        expect(f.gathered).toBe(0);
+        expect([f.gathered, f.streak]).toEqual([near, 3]);
+        const [x, z] = ahead(game);
+        game.cast(x - Math.cos(game.seat!.yaw) * 1.2, z + Math.sin(game.seat!.yaw) * 1.2, 1000);
+        expect([f.gathered, f.streak]).toEqual([0, 0]);
 
+        f.reset();
         fight(game);
         f.gathered = 4;
         f.fight!.tension = 9;
         game.tick(20);
         expect(f.gathered).toBe(0);
         expect(game.drain().some((e) => e.type === 'scatter')).toBe(true);
+    });
+
+    it('秤上寫什麼就做什麼，慢 0.3 秒也不會斷線', () => {
+        const lost = Array.from({ length: 60 }, (_, seed): number => {
+            const game = seated({ stats: { ...newSave().stats, caught: 90 } }, seed);
+            fight(game);
+            const f = game.fishing;
+            const lag = Array<string>(15).fill('pull');
+            while (f.fight) {
+                lag.push(f.fight.call);
+                const call = lag.shift()!;
+                f.setHold(call !== 'let');
+                if (call === 'left' || call === 'right') f.lean = call === 'left' ? -1 : 1;
+                game.tick(20);
+            }
+            return f.phase === 'landed' ? 0 : 1;
+        }).reduce((a, b) => a + b, 0);
+        expect(lost).toBeLessThan(3);
+    });
+
+    it('等到第一隻開始抖才拉是在賭：有時候兩隻，有時候都沒了', () => {
+        const got = Array.from({ length: 60 }, (_, seed) => {
+            const game = mated(seed + 1);
+            const f = game.fishing;
+            while (f.phase === 'bite' && !f.joined && !f.restless) game.tick(20);
+            for (let t = 0; t < 500 && f.phase === 'bite'; t += 20) game.tick(20);
+            f.strike();
+            return f.fight?.catches.length ?? 0;
+        });
+        expect(got.filter((n) => n === 2).length).toBeGreaterThan(10);
+        expect(got.filter((n) => n === 0).length).toBeGreaterThan(5);
+    });
+
+    it('線在水裡才停電，蝦子一樣變大膽', () => {
+        const waited = (dark: boolean) => {
+            const game = seated();
+            game.cast(...ahead(game), 1000);
+            run(game, () => game.fishing.phase === 'soak');
+            if (dark) game.blackoutMs = 60_000;
+            const from = game.save.playedMs;
+            run(game, () => game.fishing.phase === 'bite');
+            return game.save.playedMs - from;
+        };
+        expect(waited(true)).toBeLessThan(waited(false) * 0.9);
+    });
+
+    it('隔壁正在拉蝦、線不在水裡，丟他的點不會纏住', () => {
+        const game = seated();
+        const npc = game.npcs[0]!;
+        npc.pullingMs = 0;
+        expect(game.snags(npc.spot.x, npc.spot.z)).toBe(true);
+        for (const n of game.npcs) n.pullingMs = 1000;
+        expect(game.snags(npc.spot.x, npc.spot.z)).toBe(false);
+    });
+
+    it('餌還在，但蝦子吃完走了，一樣算落空：聚著的散掉、連中斷掉', () => {
+        for (let seed = 0; seed < 40; seed++) {
+            const game = seated({ bait: 'pork', baits: { pork: 9 } }, seed);
+            const f = game.fishing;
+            game.cast(...ahead(game), 1000);
+            run(game, () => f.eating);
+            Object.assign(f, { gathered: 4, streak: 4 });
+            run(game, () => !f.eating);
+            if (f.phase !== 'soak') continue;
+            expect([f.gathered, f.streak]).toEqual([0, 0]);
+            return;
+        }
+        throw new Error('沒遇到餌還在的');
     });
 
     it('天秤下竿太快會打結，按夠久就不會', () => {

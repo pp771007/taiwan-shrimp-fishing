@@ -2,7 +2,7 @@
 import type { NpcId } from '../engine/game.ts';
 
 /** 什麼時候開口：閒著、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、下一隻很老實、蝦王、下戰帖、比輸你、比贏你 */
-export type Cue = 'idle' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'calm' | 'king' | 'dare' | 'beaten' | 'beat';
+export type Cue = 'idle' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
@@ -15,7 +15,6 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         lose: ['線不要繃那麼緊。', '牠彈你就放，放完再收。'],
         early: ['太早，太早。', '牠還在考慮，你急什麼。'],
         dark: ['暗的時候蝦最敢吃，顧好竿子。'],
-        calm: ['這隻看起來很老實，慢慢來。', '換一隻老實的，不用急。'],
         king: ['三十年了……真的有。'],
         dare: ['少年仔，輸贏一下。', '來，讓你見識一下。'],
         beaten: ['有夠厲害，這罐給你。', '老了，手慢了。'],

@@ -33,7 +33,8 @@ const teach = computed(() => s.game.save.stats.caught < 3);
 <style scoped>
 .card { position: absolute; right: 0; bottom: max(26px, var(--edge-b)); left: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-inline: 18px; filter: drop-shadow(0 4px 9px rgb(0 0 0 / 0.45)); }
 .pop { position: relative; display: flex; justify-content: center; width: min(100%, 330px); padding: 24px 22px 22px; rotate: -1.2deg; text-align: center; }
-.pop.two { width: min(100%, 370px); padding-inline: 14px; }
+/* 兩隻並排，名字再放大就會一個字一行 */
+.pop.two { -webkit-text-size-adjust: none; text-size-adjust: none; width: min(100%, 370px); padding-inline: 14px; }
 section { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .two section + section { border-left: 3px dotted var(--red); }
 h3 { color: var(--navy); font-size: 25px; line-height: 1.2; }

@@ -165,6 +165,33 @@ const CURIOUS = MATE + 1;
 const GUESTS = CURIOUS + 1;
 const DART_S = 0.55;
 const CURIOUS_S = 2.6;
+/** 第二隻從多遠的地方開始走；放不進畫面就近一點 */
+const MATE_FROM_M = [0.97, 0.8, 0.65] as const;
+/** 畫面上看得清楚的那一塊（左右、上下各 -1 … 1）：右下角是手，上面的字佔多少由 `Scout.top` 講 */
+const CLEAR = { left: -0.72, right: 0.7, bottom: -0.5, handX: 0.12, handY: -0.08 };
+/** 竿子從浮標右上方斜到右下角：在這個高度，它擋在哪裡、擋多寬 */
+const rodAt = (y: number) => 0.15 + (0.45 - y) * 0.44;
+const ROD_HALF = 0.15;
+/** 剪影的顏色：平常比水深，停電的時候要比水亮才看得到 */
+const SHADE = { lit: { crowd: '#0a2b27', mate: '#7d2208' }, dark: { crowd: '#63b3a4', mate: '#ff7a48' } } as const;
+
+/** 坐在位子上盯著釣點看，水面上這一點落在畫面哪裡 */
+export type Sight = (x: number, z: number) => { x: number; y: number };
+export interface Scout {
+    see: Sight;
+    /** 釣點、螢幕形狀有沒有變 */
+    key: string;
+    /** 再往上就被字蓋住 */
+    top: number;
+    /** 座位面向哪裡 */
+    fx: number;
+    fz: number;
+}
+/** 從釣點往哪個方向（`a` 是世界座標的角度）、多遠 */
+interface Way {
+    a: number;
+    far: number;
+}
 interface Guest {
     x: number;
     z: number;
@@ -180,39 +207,96 @@ export class Guests {
     readonly mesh: THREE.InstancedMesh;
     private readonly list: Guest[] = Array.from({ length: GUESTS }, () => ({ x: 0, z: 0, a: 0, show: 0, dart: 0, size: 1 }));
     private curious = 0;
-    private curiousAngle = 0;
     private hop = 0;
+    private slots: Way[] = [];
+    private slotsFor = '';
+    private from: Way = { a: 0, far: MATE_FROM_M[0] };
+    private dark: boolean | null = null;
 
     constructor() {
         // 畫在水面上層的剪影：水再晃也數得出來
         this.mesh = new THREE.InstancedMesh(shoalGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.66, depthWrite: false }), GUESTS);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 3;
-        for (let i = 0; i < GUESTS; i++) {
-            this.mesh.setMatrixAt(i, HIDDEN);
-            this.mesh.setColorAt(i, new THREE.Color(i === MATE ? '#7d2208' : '#0a2b27'));
-        }
+        for (let i = 0; i < GUESTS; i++) this.mesh.setMatrixAt(i, HIDDEN);
+        this.shade(false);
+    }
+
+    private shade(dark: boolean): void {
+        if (dark === this.dark) return;
+        this.dark = dark;
+        const { crowd, mate } = SHADE[dark ? 'dark' : 'lit'];
+        for (let i = 0; i < GUESTS; i++) this.mesh.setColorAt(i, new THREE.Color(i === MATE ? mate : crowd));
+        this.mesh.instanceColor!.needsUpdate = true;
     }
 
     /** 抖得剛好：附近一隻游過來看一眼 */
     peek(): void {
         this.curious = CURIOUS_S;
-        this.curiousAngle = -1.2 + Math.random() * 1.4;
     }
 
-    /** `ahead` 座位面向哪裡 */
-    tick(dt: number, t: number, f: Fishing, ahead: { fx: number; fz: number; rx: number; rz: number }, water: Water): void {
+    /** 人離開座位：這些蝦是衝著他的鉤子來的，跟著散 */
+    clear(): void {
+        this.mesh.visible = false;
+        this.curious = 0;
+        for (const g of this.list) g.show = g.dart = 0;
+    }
+
+    /** 站這裡看不看得到：0 剛好，越大越糟。池子外面最糟，再來是手，再來是竿子後面 */
+    private hidden(f: Fishing, w: Way, scout: Scout): number {
+        const x = f.spot.x + Math.sin(w.a) * w.far;
+        const z = f.spot.z + Math.cos(w.a) * w.far;
+        const at = scout.see(x, z);
+        const out = Math.max(0, Math.abs(x) - POOL.x + 0.16, Math.abs(z) - POOL.z + 0.16);
+        return out * 12 + Math.max(0, CLEAR.left - at.x, at.x - CLEAR.right) + Math.max(0, at.y - scout.top, CLEAR.bottom - at.y)
+            + (at.x > CLEAR.handX && at.y < CLEAR.handY ? 0.4 : 0) + (Math.abs(at.x - rodAt(at.y)) < ROD_HALF ? 0.2 : 0);
+    }
+
+    /** 五隻各站哪裡：都看得到，而且彼此離得最開，才數得出來 */
+    private arrange(f: Fishing, scout: Scout): void {
+        if (this.slotsFor === scout.key) return;
+        this.slotsFor = scout.key;
+        const ways = [0.34, 0.46, 0.58].flatMap((far) => Array.from({ length: 20 }, (_, i): Way => ({ a: (i / 20) * Math.PI * 2, far })));
+        const left = ways.map((w) => ({ w, bad: this.hidden(f, w, scout) })).sort((a, b) => a.bad - b.bad);
+        const fine = left.filter((k, i) => k.bad < 0.02 || i < GATHER_MAX * 2).map((k) => k.w);
+        const gap = (a: Way, b: Way) => Math.hypot(Math.sin(a.a) * a.far - Math.sin(b.a) * b.far, Math.cos(a.a) * a.far - Math.cos(b.a) * b.far);
+        this.slots = [fine[0]!];
+        while (this.slots.length < GATHER_MAX) {
+            const apart = (w: Way) => Math.min(...this.slots.map((s) => gap(s, w)));
+            this.slots.push(fine.reduce((a, b) => (apart(b) > apart(a) ? b : a)));
+        }
+    }
+
+    /** 第二隻從看得到的方向游過來 */
+    private approach(f: Fishing, scout: Scout): void {
+        let best = Infinity;
+        for (const far of MATE_FROM_M) {
+            const ways = Array.from({ length: 24 }, (_, i): Way => ({ a: (i / 24) * Math.PI * 2, far })).map((w) => ({ w, bad: this.hidden(f, w, scout) }));
+            const least = Math.min(...ways.map((k) => k.bad));
+            if (least >= best) continue;
+            best = least;
+            const good = ways.filter((k) => k.bad <= least + 0.02);
+            this.from = good[Math.floor(Math.random() * good.length)]!.w;
+            if (best < 0.02) return;
+        }
+    }
+
+    tick(dt: number, t: number, f: Fishing, scout: Scout, dark: boolean, water: Water): void {
+        this.mesh.visible = true;
+        this.shade(dark);
         this.curious = f.phase === 'soak' ? Math.max(0, this.curious - dt) : 0;
         const { x, z } = f.spot;
         const { mate } = f;
+        this.arrange(f, scout);
+        if (mate && this.list[MATE]!.show <= 0) this.approach(f, scout);
         const near = mate ? Math.floor(mate.near * 3) : 0;
         if (near > this.hop) water.ripple(this.list[MATE]!.x, this.list[MATE]!.z, 0.16);
         this.hop = near;
         this.list.forEach((g, i) => {
-            const want = this.place(i, t, f);
+            const want = this.place(i, t, f, scout);
             if (want) {
-                const dx = ahead.fx * Math.cos(want.angle) + ahead.rx * Math.sin(want.angle);
-                const dz = ahead.fz * Math.cos(want.angle) + ahead.rz * Math.sin(want.angle);
+                const dx = Math.sin(want.a);
+                const dz = Math.cos(want.a);
                 const at = { x: Math.max(-POOL.x + 0.1, Math.min(POOL.x - 0.1, x + dx * want.far)), z: Math.max(-POOL.z + 0.1, Math.min(POOL.z - 0.1, z + dz * want.far)) };
                 if (g.show <= 0) {
                     // 從外面游進來，不是憑空冒出來
@@ -250,15 +334,17 @@ export class Guests {
     }
 
     /** 這一隻現在該在哪：離釣點多遠、哪個方向、頭轉多少（0 朝著餌） */
-    private place(i: number, t: number, f: Fishing): { angle: number; far: number; turn: number; size: number } | null {
+    private place(i: number, t: number, f: Fishing, scout: Scout): (Way & { turn: number; size: number }) | null {
         const size = (id: SpeciesId) => {
             const [min, max] = speciesOf(id).grams;
             return 0.5 + (min + max) / 400;
         };
-        if (i < EATER) return i < f.gathered ? { angle: (i / GATHER_MAX) * Math.PI * 2 + t * 0.3, far: 0.36 + (i % 2) * 0.09, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 } : null;
-        if (i === EATER) return f.phase === 'bite' && f.eating ? { angle: -2.3, far: 0.12, turn: 0, size: size(f.eater!) } : null;
-        if (i === MATE) return f.mate ? { angle: f.mate.angle, far: 0.12 + (1 - f.mate.near) * 0.85, turn: f.mate.leaving ? Math.PI : 0, size: size(f.mate.species.id) } : null;
-        return this.curious > 0 ? { angle: this.curiousAngle, far: 0.3, turn: 0, size: 0.8 } : null;
+        const slot = this.slots[Math.min(i, GATHER_MAX - 1)]!;
+        if (i < EATER) return i < f.gathered ? { a: slot.a + Math.sin(t * 0.6 + i * 2.1) * 0.14, far: slot.far, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 } : null;
+        // 從靠近自己的左手邊吃，不會被竿子擋住
+        if (i === EATER) return f.phase === 'bite' && f.eating ? { a: Math.atan2(scout.fx, scout.fz) + 2.3, far: 0.12, turn: 0, size: size(f.eater!) } : null;
+        if (i === MATE) return f.mate ? { a: this.from.a, far: 0.12 + (1 - f.mate.near) * (this.from.far - 0.12), turn: f.mate.leaving ? Math.PI : 0, size: size(f.mate.species.id) } : null;
+        return this.curious > 0 ? { a: slot.a, far: 0.3, turn: 0, size: 0.8 } : null;
     }
 }
 
