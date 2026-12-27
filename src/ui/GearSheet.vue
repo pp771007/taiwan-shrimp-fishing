@@ -61,7 +61,10 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
             <p class="dim"><Words :text="DEPTHS.find((d) => d.id === g.save.depth)!.note" /></p>
         </div>
 
-        <div v-for="r in rows" :key="`${tab}${r.id}`" class="line" :class="{ using: r.using, locked: locked(r) }">
+        <template v-for="(r, i) in rows" :key="`${tab}${r.id}`">
+        <!-- 後面這些要名次夠才買得到：先講自己第幾名，點了看榜 -->
+        <button v-if="locked(r) && !locked(rows[i - 1]!)" class="mine" @click="s.sheet.value = 'board'"><Icon name="crown" /><span>你現在<b>第 {{ placeOf(g.save.rank) }} 名</b></span><span class="end">看蝦王榜 ›</span></button>
+        <div class="line" :class="{ using: r.using, locked: locked(r) }">
             <span class="pack"><Icon :name="`${tab}:${r.id}`" /></span>
             <div class="grow"><h3>{{ r.name }}<small v-if="r.left"> 剩 {{ r.left }}</small></h3><p class="dim"><Words :text="r.note" /></p></div>
             <div class="act">
@@ -76,6 +79,7 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
                 </template>
             </div>
         </div>
+        </template>
     </Paper>
 </template>
 
@@ -102,6 +106,11 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 .now { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--good); font-size: 18px; }
 .now .icon { width: 24px; height: 24px; }
 .using { background: radial-gradient(circle at 50% 8px, #6b6250 0 3.6px, transparent 4.2px), linear-gradient(var(--red) 0 0) 0 0 / 100% 15px no-repeat, #fff6a8; }
+/* 夾在掛鉤中間的一條紙膠帶 */
+.mine { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; margin-bottom: 14px; padding: 6px 14px; background: var(--grain), #f8efd6; clip-path: var(--torn); font-size: 19px; text-align: left; }
+.mine .icon { flex: none; width: 28px; height: 28px; }
+.mine b { color: var(--red); font-weight: 400; }
+.mine .end { margin-left: auto; color: var(--dim); font-size: 16px; }
 .locked .pack, .locked .grow { opacity: 0.5; filter: grayscale(1); }
 .lock { display: flex; align-items: center; gap: 4px; }
 .lock .icon { width: 24px; height: 24px; }
