@@ -5,7 +5,7 @@ import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
-    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'fake' | 'carry' | 'take' | 'two' | 'scatter' | 'gather' | 'dive' | 'spook'
+    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
@@ -45,12 +45,6 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     nibble: (d) => {
         for (const at of [0, 0.09, 0.2]) d.tone({ f: 1050 + Math.random() * 160, to: 760, at, dur: 0.05, gain: 0.2, type: 'triangle', room: 0.12 });
     },
-    fake: (d) => d.tone({ f: 620, to: 340, dur: 0.12, gain: 0.17, room: 0.15 }),
-    carry: (d) => d.hiss({ f: 480, to: 900, q: 2, dur: 0.5, gain: 0.4, attack: 0.2 }),
-    take: (d) => {
-        d.tone({ f: 360, to: 130, dur: 0.42, gain: 0.34, attack: 0.02, room: 0.25 });
-        d.tone({ f: 180, to: 70, dur: 0.5, gain: 0.26, attack: 0.03 });
-    },
     // 第二隻出水：嘩一聲，接著一串往上跑
     two: (d) => {
         water(d, 1.25, 0.5);
@@ -60,10 +54,6 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         for (let i = 0; i < 5; i++) d.hiss({ f: 700 + i * 260, to: 1900 + i * 200, q: 1.4, at: i * 0.035, dur: 0.16, gain: 0.2 });
     },
     gather: (d) => arp(d, 'G4 C5', 0.08, 0.09, 0.22),
-    dive: (d) => {
-        d.tone({ f: 420, to: 60, dur: 0.6, gain: 0.34, room: 0.25 });
-        d.hiss({ f: 900, to: 260, q: 1.2, dur: 0.5, gain: 0.16 });
-    },
     spook: (d) => {
         d.hiss({ f: 900, to: 2600, q: 1, dur: 0.22, gain: 0.42 });
         d.tone({ f: 420, to: 760, dur: 0.1, gain: 0.1, type: 'triangle' });

@@ -3,7 +3,7 @@ import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'v
 import { Audio, type Sound } from '../audio/audio.ts';
 import { HOUR_MS, RIVALS, baitOf, colorOf, sizeRank, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { EASY_CAUGHT, Game, newSave, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
-import { SETTLE_MS, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
+import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import type { Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
@@ -483,22 +483,11 @@ export class Session {
         }
     }
 
-    private beat(kind: string): void {
-        const { audio } = this;
-        if (kind === 'nibble') {
-            audio.play('nibble');
-            buzz(8);
-        } else if (kind === 'fake') {
-            audio.play('fake');
-            buzz(18);
-        } else if (kind === 'carry') audio.play('carry');
-        else if (kind === 'take') {
-            audio.play('take');
-            buzz(45);
-        } else if (kind === 'dive') {
-            audio.play('dive');
-            buzz([30, 30, 60]);
-        }
+    /** 餌被碰到、被拖著走有提示音，叫人回頭看浮標。往下沉不管真的假的都不出聲、不震動：出了聲，閉著眼睛也知道何時該拉 */
+    private beat(kind: BeatKind): void {
+        if (kind !== 'nibble' && kind !== 'carry') return;
+        this.audio.play('nibble');
+        buzz(8);
     }
 
     private land(catches: readonly Catch[]): void {
