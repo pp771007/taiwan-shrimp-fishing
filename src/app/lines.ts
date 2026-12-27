@@ -143,14 +143,3 @@ export const BOSS = {
     sold: ['謝謝，錢數一下。'],
 } as const;
 export type BossCue = keyof typeof BOSS;
-
-/** 蝦王榜上有一格是兩個人，由他開口 */
-export const RIVAL_VOICE: Record<string, string> = { couple: 'him' };
-
-/** 廣播念的。跑馬燈上寫的是另外一句，帶座位號碼 */
-export const PA = {
-    stock: ['現在放蝦！'],
-    soon: ['時間快到了，要續時間請到櫃台。'],
-    double: ['恭喜雙弓，飲料一罐！'],
-} as const;
-export type PaCue = keyof typeof PA;

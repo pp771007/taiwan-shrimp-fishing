@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue';
 import { BUILD_TIME } from 'virtual:build-info';
 import { apart, askInstall, inApp, installed, way } from '../app/install.ts';
-import { BOSS } from '../app/lines.ts';
 import { fromCode, toCode } from '../app/save.ts';
 import { useSession } from '../app/session.ts';
 import { canVibrate, settings } from '../app/settings.ts';
@@ -54,7 +53,6 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
             <button v-if="canDress" class="line me" @click="s.toLook()"><img :src="s.face('me')" alt="" /><span class="label who">{{ s.game.save.me.name }}</span><span class="tape">換造型</span></button>
             <label class="line"><Icon name="music" /><span class="label">音樂</span><input v-model.number="settings.music" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.music }" /></label>
             <label class="line"><Icon name="sound" /><span class="label">音效</span><input v-model.number="settings.sound" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.sound }" @change="s.audio.play('nibble')" /></label>
-            <label class="line"><Icon name="talk" /><span class="label">講話</span><input v-model.number="settings.voice" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.voice }" @change="void s.audio.speak('boss', BOSS.net[1])" /></label>
             <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow"><span class="label">震動</span></span><input v-model="settings.vibrate" type="checkbox" role="switch" /></label>
             <label class="line"><Icon name="leaf" /><span class="grow"><span class="label">省電畫面</span></span><input v-model="settings.saver" type="checkbox" role="switch" /></label>
             <button v-if="!inApp()" class="line go" :disabled="installed" @click="install">

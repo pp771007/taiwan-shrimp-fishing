@@ -41,10 +41,6 @@ export interface Play {
     dur?: number;
 }
 
-/** 有人講話時音樂退到這麼小聲 */
-const DUCK = 0.55;
-const DUCK_S = 0.15;
-
 const ROOM_S = 1.1;
 /** 量出來的：預設音量時音樂約 −21 LUFS，跟一般手機遊戲差不多 */
 const LOUD = 2.3;
@@ -55,9 +51,7 @@ export class Desk {
     /** 音樂從天花板的喇叭放出來：坐在池邊聽起來悶一點、遠一點 */
     readonly speaker: BiquadFilterNode;
     readonly sfx: GainNode;
-    readonly voice: GainNode;
     readonly room: ConvolverNode;
-    private readonly duck: GainNode;
     readonly noise: AudioBuffer;
     private readonly clips: Clips;
 
@@ -88,11 +82,8 @@ export class Desk {
         this.speaker = ctx.createBiquadFilter();
         this.speaker.type = 'lowpass';
         this.speaker.frequency.value = 9000;
-        this.duck = ctx.createGain();
         this.speaker.connect(this.music);
-        this.music.connect(this.duck).connect(out);
-        this.voice = ctx.createGain();
-        this.voice.connect(out);
+        this.music.connect(out);
 
         this.room = ctx.createConvolver();
         const len = Math.floor(ctx.sampleRate * ROOM_S);
@@ -180,36 +171,6 @@ export class Desk {
         this.out(g, this.sfx, 0, room);
         s.start(t, c.lead + from);
         if (dur) s.stop(t + dur);
-    }
-
-    /** 人講話。`pa` 是從天花板的喇叭出來的。回傳停掉它的方法 */
-    say(sound: AudioBuffer, pan: number, pa: boolean): () => void {
-        const { ctx, now } = this;
-        const s = ctx.createBufferSource();
-        s.buffer = sound;
-        const g = ctx.createGain();
-        if (pa) {
-            // 喇叭小：低音高音都出不來
-            const low = ctx.createBiquadFilter();
-            low.type = 'highpass';
-            low.frequency.value = 420;
-            const high = ctx.createBiquadFilter();
-            high.type = 'lowpass';
-            high.frequency.value = 3600;
-            s.connect(low).connect(high).connect(g);
-        } else s.connect(g);
-        this.out(g, this.voice, pan, pa ? 0.7 : 0.1);
-        this.duck.gain.cancelScheduledValues(now);
-        this.duck.gain.setTargetAtTime(DUCK, now, DUCK_S);
-        this.duck.gain.setTargetAtTime(1, now + sound.duration, DUCK_S * 2);
-        s.start(now);
-        return () => {
-            const t = this.now;
-            g.gain.setTargetAtTime(0, t, 0.03);
-            this.duck.gain.cancelScheduledValues(t);
-            this.duck.gain.setTargetAtTime(1, t, DUCK_S * 2);
-            s.stop(t + 0.15);
-        };
     }
 
     /** 錄好的聲音一直重複放，先不出聲 */
