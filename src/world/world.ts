@@ -442,9 +442,9 @@ export class World {
         return { ...this.toScreen(new THREE.Vector3(at.x, under ? -SHRIMP_DEEP_M : FLOAT_TOP, at.z)), under };
     }
 
-    /** 提到眼前看的時候，蝦頭在哪 */
-    prize(): { x: number; y: number } | null {
-        return this.view === 'fish' && this.game.fishing.phase === 'landed' ? this.toScreen(this.held.clone()) : null;
+    /** 提到眼前看的時候，每一隻的蝦頭在哪 */
+    prizes(): { x: number; y: number }[] {
+        return this.view === 'fish' && this.game.fishing.phase === 'landed' ? this.hooked.map((s) => this.toScreen(s.root.parent!.position.clone())) : [];
     }
 
     toScreen(v: THREE.Vector3): { x: number; y: number } {

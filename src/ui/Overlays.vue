@@ -38,12 +38,15 @@ const follow = () => {
     // 頭頂沒位置就放到下巴底下，尾巴朝上，不然會變成水在講話
     const above = (at?.y ?? 160) - el.offsetHeight - 14;
     const under = !!at && above < HUD_PX;
-    const top = under ? Math.max(HUD_PX, at.chin + 14) : Math.max(HUD_PX, above);
+    let top = under ? Math.max(HUD_PX, at.chin + 14) : Math.max(HUD_PX, above);
     el.classList.toggle('under', under);
+    // 釣上來的蝦提在前面，頭不可以被話蓋住：往上讓
+    const heads = world.prizes().map((p) => new DOMRect(p.x - FACE_PX, p.y - FACE_PX, FACE_PX * 2, FACE_PX * 2));
+    const hit = heads.filter((r) => r.right > left && r.left < left + w && r.bottom > top && r.top < top + el.offsetHeight);
+    if (hit.length && !under) top = Math.max(HUD_PX, Math.min(...hit.map((r) => r.top)) - el.offsetHeight - 4);
     // 矮螢幕的櫃台會頂到老闆頭上，橫著拿的大字會跟人頭同高；沒地方放就先不放，不要互相蓋住
     const taken = [...document.querySelectorAll('.desk, .shout > *, .gift, .card .sign, .card .streak')].map((other) => other.getBoundingClientRect());
-    const prize = world.prize();
-    if (prize) taken.push(new DOMRect(prize.x - FACE_PX, prize.y - FACE_PX, FACE_PX * 2, FACE_PX * 2));
+    taken.push(...heads);
     const crowded = taken.some((r) => r.left < left + w && r.right > left && r.top < top + el.offsetHeight && r.bottom > top);
     el.style.visibility = crowded ? 'hidden' : '';
     el.style.transform = `translate(${left}px, ${top}px)`;
