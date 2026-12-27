@@ -50,4 +50,6 @@ const click = (e: Event) => {
 
 <style>
 .app { position: absolute; inset: 0; }
+/* 每個畫面、每張紙自成一層：裡面的東西疊得再高，也不會浮到後來打開的紙上面 */
+.app > * { isolation: isolate; }
 </style>
