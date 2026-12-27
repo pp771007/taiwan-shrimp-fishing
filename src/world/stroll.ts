@@ -19,7 +19,7 @@ const DIST = { min: 0.15, max: 4.8 };
 const SCENE_PER_FINGER = 4;
 /** 上下轉得比左右慢（Roblox 的觸控也差不多這個比例）：拇指是斜著滑的，不要左右轉的時候一直帶到抬頭低頭 */
 const PITCH_SHARE = 0.65;
-/** 鏡頭跟著人走的快慢。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
+/** 鏡頭跟著人走的快慢（退到平常那麼遠的時候；靠得越近跟得越緊）。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
 const FOLLOW_RATE = 12;
 const EASE_RATE = 14;
 /** 離開擋住鏡頭的東西以後，退回去的快慢 */
@@ -404,7 +404,7 @@ export class Stroll {
     /** 鏡頭該在哪 */
     lens(dt: number, tall: boolean, want: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }): void {
         const { focus, at } = this;
-        const follow = 1 - Math.exp(-FOLLOW_RATE * dt);
+        const follow = 1 - Math.exp((-FOLLOW_RATE * HOME.dist * dt) / Math.max(DIST.min, this.back));
         focus.x += (at.x - focus.x) * follow;
         focus.z += (at.z - focus.z) * follow;
         this.dist = chase(this.dist, this.wantDist, EASE_RATE, dt);
