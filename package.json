@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "font": "node tools/build-fonts.mjs",
-    "sim": "node --experimental-strip-types tools/simulate.ts"
+    "sim": "node --experimental-strip-types tools/simulate.ts",
+    "perf": "node tools/perf.mjs"
   },
   "dependencies": {
     "three": "^0.185.1",

@@ -7,6 +7,7 @@ import {
     cleanName, randomLook, type Look, type Wear, type WearKind,
 } from '../engine/look.ts';
 import type { Shot } from '../world/booth.ts';
+import { BLANK } from '../world/kit.ts';
 import { portrait, type Crop } from '../world/people.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
@@ -79,7 +80,11 @@ const tick = () => {
     for (const j of jobs.value) {
         const key = JSON.stringify(j.wear);
         if (pics[j.at]?.key === key) continue;
-        pics[j.at] = { key, url: portrait(world.renderer, j.wear, 144, j.crop) };
+        // 新的洗好之前先留舊的
+        pics[j.at] = { key, url: pics[j.at]?.url ?? BLANK };
+        void portrait(world.renderer, j.wear, 144, j.crop).then((url) => {
+            if (pics[j.at]?.key === key) pics[j.at]!.url = url;
+        });
         return;
     }
 };

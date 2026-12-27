@@ -195,11 +195,18 @@ export function poster(kind: 'grill' | 'rule' | 'contest'): THREE.CanvasTexture 
 
 const LED_W = 1024;
 const LED_H = 72;
-/** 牆上那條跑馬燈：發生什麼事就跑什麼字 */
+/** 一整句印在多長的布條上 */
+const STRIP_W = 2048;
+/** 一顆燈珠多大 */
+const BEAD = 5;
+/**
+ * 牆上那條跑馬燈：發生什麼事就跑什麼字。
+ * 字只印一次，滑動交給顯示卡；一顆一顆燈珠跳的話，跟螢幕更新的次數除不盡，看起來會一頓一頓
+ */
 export class Ticker {
-    readonly texture: THREE.CanvasTexture;
-    private readonly strip: HTMLCanvasElement;
-    private readonly g: G;
+    readonly material: THREE.MeshBasicMaterial;
+    private readonly texture: THREE.CanvasTexture;
+    private readonly shift = { value: 0 };
     private readonly sg: G;
     private queue: { text: string; color: string }[] = [];
     private x = LED_W;
@@ -209,17 +216,27 @@ export class Ticker {
     private static readonly IDLE = ['歡迎光臨 台灣釣蝦場', '雙弓送飲料一罐', '蝦子新鮮 每小時放蝦', '釣到不想走 可以續時間', '小心地滑'];
 
     constructor() {
-        this.strip = document.createElement('canvas');
-        this.strip.width = 2048;
-        this.strip.height = LED_H;
-        this.sg = this.strip.getContext('2d')!;
-        const canvas = document.createElement('canvas');
-        canvas.width = LED_W;
-        canvas.height = LED_H;
-        this.g = canvas.getContext('2d')!;
-        this.texture = new THREE.CanvasTexture(canvas);
+        const strip = document.createElement('canvas');
+        strip.width = STRIP_W;
+        strip.height = LED_H;
+        this.sg = strip.getContext('2d')!;
+        this.texture = new THREE.CanvasTexture(strip);
         this.texture.colorSpace = THREE.SRGBColorSpace;
-        this.texture.magFilter = THREE.LinearFilter;
+        this.texture.anisotropy = 4;
+        this.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false });
+        this.material.onBeforeCompile = (s) => {
+            s.uniforms.uShift = this.shift;
+            s.fragmentShader = `uniform float uShift;\n${s.fragmentShader}`.replace('#include <map_fragment>', `
+                vec2 at = vMapUv * vec2(${LED_W}.0, ${LED_H}.0);
+                float along = (at.x - uShift) / ${STRIP_W}.0;
+                vec3 word = texture2D(map, vec2(along, vMapUv.y)).rgb * step(0.0, along) * step(along, 1.0);
+                // 燈珠之間的縫；遠到一顆不到兩個點就不畫，不然會閃
+                vec2 bead = fract(at / ${BEAD}.0);
+                float far = smoothstep(0.7, 0.25, max(fwidth(at.x), fwidth(at.y)) / ${BEAD}.0);
+                float gap = max(step(bead.x, 0.2), step(bead.y, 0.2));
+                diffuseColor.rgb *= (word + vec3(0.008, 0.002, 0.0015)) * mix(0.62, mix(1.0, 0.3, gap), far);
+            `);
+        };
         this.load(Ticker.IDLE[0]!, '#ff5a2c');
     }
 
@@ -234,13 +251,15 @@ export class Ticker {
 
     private load(text: string, color: string): void {
         const g = this.sg;
-        g.clearRect(0, 0, 2048, LED_H);
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, STRIP_W, LED_H);
         g.font = `55px ${FONT.led}`;
         g.textBaseline = 'middle';
         g.fillStyle = color;
         g.fillText(text, 0, LED_H / 2 + 2);
-        this.stripW = Math.min(2048, g.measureText(text).width);
+        this.stripW = Math.min(STRIP_W, g.measureText(text).width);
         this.x = LED_W;
+        this.texture.needsUpdate = true;
     }
 
     tick(dt: number): void {
@@ -254,15 +273,7 @@ export class Ticker {
                 this.load(Ticker.IDLE[this.idle]!, '#ff5a2c');
             }
         }
-        const { g } = this;
-        g.fillStyle = '#160705';
-        g.fillRect(0, 0, LED_W, LED_H);
-        g.drawImage(this.strip, Math.round(this.x / 5) * 5, 0);
-        // 一顆一顆燈珠的格線
-        g.fillStyle = 'rgba(10,3,2,.62)';
-        for (let x = 0; x < LED_W; x += 5) g.fillRect(x, 0, 1, LED_H);
-        for (let y = 0; y < LED_H; y += 5) g.fillRect(0, y, LED_W, 1);
-        this.texture.needsUpdate = true;
+        this.shift.value = this.x;
     }
 }
 

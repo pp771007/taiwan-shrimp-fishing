@@ -1,7 +1,7 @@
 /** 店門口的大頭貼機：挑造型時自己站在布幕前面。跟店裡是分開的一小景，不用陪著算整間店 */
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
-import { chase, paint } from './kit.ts';
+import { chase, matte, paint } from './kit.ts';
 import { Person, sameBody } from './people.ts';
 
 /** 站著的人頭頂多高 */
@@ -25,7 +25,7 @@ function curtain(): THREE.Mesh {
     geo.computeVertexNormals();
     // 凹進去的摺子暗一點
     paint(geo, '#3f86cf', (x) => 0.86 + wave(x) * 0.13);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+    const mesh = new THREE.Mesh(geo, matte({ vertexColors: true }));
     mesh.position.set(0, 0.6, -0.95);
     return mesh;
 }

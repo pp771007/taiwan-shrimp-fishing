@@ -56,6 +56,7 @@ npm run dev      # http://localhost:5210
 npm test
 npm run build    # 檢查型別並打包到 dist/
 npm run sim      # 收支模擬：各種裝備與手感，一小時賺多少
+npm run perf     # 順不順：電腦全螢幕與慢的手機，從首頁量到上岸（要有 playwright）
 npm run font     # 畫面用到新的字時，重建 public/fonts
 ```
 

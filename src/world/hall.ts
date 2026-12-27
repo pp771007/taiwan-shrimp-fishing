@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BUBBLES, POOL, SEATS } from '../engine/pool.ts';
 import { COUNTER, CEILING_Y, DOOR, FLOOR_Y, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, STOOL_Y, TUBES } from './layout.ts';
-import { Batch, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, pill, ring, scatter, tube } from './kit.ts';
+import { Batch, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, tube } from './kit.ts';
 import { FONT, Television, Ticker, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
 
 const RED = '#e02b22';
@@ -22,7 +22,7 @@ export interface Hall {
 function texturedPlane(w: number, h: number, map: THREE.Texture, glow = false): THREE.Mesh {
     const mat = glow
         ? new THREE.MeshBasicMaterial({ map, toneMapped: false })
-        : new THREE.MeshStandardMaterial({ map, roughness: 0.7 });
+        : matte({ map });
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
 }
 
@@ -59,6 +59,8 @@ function shell(group: THREE.Group, ceiling: THREE.Group): void {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.38, metalness: 0.05, envMapIntensity: 0.8 }));
     floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
+    // 大半塊壓在池子底下，最後畫，被擋住的就不用算
+    floor.renderOrder = 0.5;
     group.add(floor);
 
     const height = CEILING_Y - FLOOR_Y;
@@ -139,7 +141,7 @@ function pool(group: THREE.Group): void {
     side(POOL.x * 2, deep, 0, RIM_TOP - deep / 2, POOL.z, Math.PI);
     side(POOL.z * 2, deep, -POOL.x, RIM_TOP - deep / 2, 0, Math.PI / 2);
     side(POOL.z * 2, deep, POOL.x, RIM_TOP - deep / 2, 0, -Math.PI / 2);
-    const bottom = new THREE.Mesh(new THREE.PlaneGeometry(POOL.x * 2, POOL.z * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f5748', roughness: 1 }));
+    const bottom = new THREE.Mesh(new THREE.PlaneGeometry(POOL.x * 2, POOL.z * 2).rotateX(-Math.PI / 2), matte({ color: '#2f5748' }));
     bottom.position.y = RIM_TOP - deep;
     group.add(bottom);
 
@@ -264,7 +266,7 @@ function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): THREE.M
 
     const led = (z: number, y: number, ry: number) => {
         b.add(box(LED.w + 0.1, LED.h + 0.09, 0.09, 0.015), '#1b1b1f', { y, z }, 'plastic');
-        const m = texturedPlane(LED.w, LED.h, ticker.texture, true);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(LED.w, LED.h), ticker.material);
         m.position.set(0, y, z + (ry ? -0.051 : 0.051));
         m.rotation.y = ry;
         group.add(m);

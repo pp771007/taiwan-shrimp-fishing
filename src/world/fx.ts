@@ -26,7 +26,11 @@ export class Drops {
         this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: '#d8f5ea', roughness: 0.08, transparent: true, opacity: 0.82, envMapIntensity: 1.6 }), DROPS);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 4;
-        for (let i = 0; i < DROPS; i++) this.mesh.setMatrixAt(i, HIDDEN);
+        for (let i = 0; i < DROPS; i++) {
+            this.mesh.setMatrixAt(i, HIDDEN);
+            // 顏色一開始就要有：第一次噴才加的話，顯示卡當場重新準備，會頓一下
+            this.mesh.setColorAt(i, new THREE.Color('#ffffff'));
+        }
     }
 
     burst(x: number, y: number, z: number, n: number, power: number, color?: THREE.ColorRepresentation): void {
@@ -38,7 +42,7 @@ export class Drops {
             this.mesh.setColorAt(this.next, new THREE.Color(color ?? '#ffffff'));
             this.next = (this.next + 1) % DROPS;
         }
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+        this.mesh.instanceColor!.needsUpdate = true;
     }
 
     tick(dt: number): void {

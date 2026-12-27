@@ -20,7 +20,7 @@ async function open(): Promise<void> {
     attachBack(session);
     watchForUpdate(session);
     createApp(App).provide(SESSION, session).mount('#app');
-    await session.world.warmUp();
+    await session.prepare();
     session.start();
     window.addEventListener('resize', () => session.world.resize());
     document.addEventListener('visibilitychange', () => {

@@ -25,4 +25,6 @@
 - 字不小於 14px，按得到的東西不小於 44px。螢幕 360×620 配系統大字也要按得到。
 - `AGENTS.md` 是給 AI 看的聲明，打包時整份放進首頁與程式檔開頭（`vite.config.ts` 的 `postNotice`）。工作規矩寫在這份，不要寫進那份。
 - 不放真實品牌、酒、真錢。飲料與人名都是自創的。
-- 送出之前：`npm run lint && npm test && npm run build`。推上 `main` 就會自動上線。
+- 第一次畫到的東西會頓一下，所以都在鐵門後面先畫過（`world.warmUp`、`session.prepare`）。加了新的材質、貼圖、特效，就要跟著進去。
+- 不反光的東西用 `kit.ts` 的 `matte()`。每一格都在動的字和光寫在著色器裡，不要每一格重畫貼圖。
+- 送出之前：`npm run lint && npm test && npm run build && npm run perf`。推上 `main` 就會自動上線。`perf` 要在沒有別的東西在跑的時候量。

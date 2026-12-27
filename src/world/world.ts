@@ -42,6 +42,15 @@ const GAZE_FOV = { tall: 47, wide: 34 } as const;
 const SHORT_PX = 700;
 const UNDER_WORDS = { tall: 0.34, short: 0.04 } as const;
 const HANG_M = 0.42;
+/** 一秒六十格是順的；掉到五十六格以下，會動的字就看得出一頓一頓 */
+/** 要降就瞄快一點，一次降到夠，不要一階一階愈來愈糊 */
+const AIM_S = 1 / 66;
+const SLOW_S = 1 / 56;
+/** 量兩秒再決定 */
+const LAP_S = 2;
+const HICCUP_S = 0.05;
+/** 電腦螢幕最多降到四分之三，再低字就糊了 */
+const LEAST_SHARP = 0.75;
 /** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
 const WARM = 4;
 
@@ -111,7 +120,7 @@ export class World {
     readonly booth: Booth;
     /** 蝦王的照片，掛在價目表跟招牌中間 */
     private readonly kingFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.62, (0.62 * KING_PHOTO.h) / KING_PHOTO.w), new THREE.MeshStandardMaterial({ roughness: 0.45 }));
-    private kingFace: string | null = null;
+    private kingFace: Promise<string> | null = null;
     /** 玩家自己：選位子時坐給你看，標題時坐在店裡 */
     private me: Person | null = null;
     private people: { person: Person; seat: Seat }[] = [];
@@ -132,7 +141,11 @@ export class World {
     private shake = 0;
     private orbit = 0;
     private quality: Quality = 'auto';
-    private slow = 0;
+    /** 這一輪畫了幾格、花了幾秒 */
+    private readonly lap = { frames: 0, secs: 0 };
+    /** 降之前是什麼樣子，降完沒比較快就換回來 */
+    private before: { ratio: number; pace: number } | null = null;
+    private settled = false;
     private ratio = 1;
     private width = 1;
     private height = 1;
@@ -169,6 +182,8 @@ export class World {
     constructor(canvas: HTMLCanvasElement, game: Game) {
         this.game = game;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        // 檢查著色器對不對要停下來等顯示卡，開發時才需要
+        this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
         this.renderer.toneMapping = THREE.NeutralToneMapping;
         this.renderer.toneMappingExposure = 1.02;
         this.renderer.shadowMap.enabled = true;
@@ -229,13 +244,35 @@ export class World {
 
     /** 開店前先把所有材質編好（連坐下後才出現的手和竿子），第一次坐下才不會頓 */
     async warmUp(): Promise<void> {
-        // 第一隻上鉤那一刻才編著色器會頓一下。留著看不見的兩隻（實心、半透明），編好的才不會被回收
-        for (const id of ['female', 'soft'] as const) {
+        // 實心、半透明各留一隻看不見的，編好的才不會被回收。公蝦常常第一隻就來，也先捏好
+        for (const id of ['female', 'male', 'soft'] as const) {
             const spare = new Shrimp(id, 50);
             spare.root.visible = false;
             this.scene.add(spare.root);
         }
-        await this.renderer.compileAsync(this.scene, this.camera);
+        const model = new Person('uncle', true);
+        model.root.visible = false;
+        this.booth.scene.add(model.root);
+        await Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.booth.scene, this.booth.camera)]);
+        this.rehearse(this.scene, this.camera);
+        this.rehearse(this.booth.scene, this.booth.camera);
+        this.resize();
+    }
+
+    /** 還沒輪到出場的也先真的畫一次，畫在一個點上。只編不畫的話，貼圖、只露一半的倒影還是會等到出場那一刻才準備 */
+    private rehearse(scene: THREE.Scene, camera: THREE.Camera): void {
+        const hidden: THREE.Object3D[] = [];
+        const culled: THREE.Object3D[] = [];
+        scene.traverse((o) => {
+            if (!o.visible) hidden.push(o);
+            if (o.frustumCulled) culled.push(o);
+        });
+        for (const o of hidden) o.visible = true;
+        for (const o of culled) o.frustumCulled = false;
+        this.renderer.setViewport(0, 0, 1, 1);
+        this.renderer.render(scene, camera);
+        for (const o of hidden) o.visible = false;
+        for (const o of culled) o.frustumCulled = true;
     }
 
     setGame(game: Game): void {
@@ -255,15 +292,15 @@ export class World {
     }
 
     /** 把蝦王的照片掛上牆；`null` 是還沒當上 */
-    async hangKing(url: string | null): Promise<void> {
-        this.kingFace = url;
+    async hangKing(face: Promise<string> | null): Promise<void> {
+        this.kingFace = face;
         let map: THREE.Texture | null = null;
-        if (url) {
+        if (face) {
             const img = new Image();
-            img.src = url;
+            img.src = await face;
             await img.decode();
             // 等圖的時候又換了一張
-            if (this.kingFace !== url) return;
+            if (this.kingFace !== face) return;
             map = kingPhoto(img);
         }
         this.kingFrame.material.map?.dispose();
@@ -289,6 +326,7 @@ export class World {
     setView(view: View): void {
         if (view === this.view) return;
         this.view = view;
+        this.remeasure();
         this.orbit = 0;
         if (view === 'fish') this.takeSeat();
         this.seatMe(view === 'title' ? this.farSeat : null);
@@ -752,6 +790,7 @@ export class World {
         if (phase !== this.lastPhase) {
             this.bobFrom.copy(this.bob);
             this.lastPhase = phase;
+            this.remeasure();
         }
         this.whip = Math.max(0, this.whip - dt * 2.6);
         const inWater = phase === 'soak' || phase === 'bite';
@@ -915,15 +954,34 @@ export class World {
         this.hookedFor = null;
     }
 
+    /** 鏡頭換了，畫面吃力的程度就不一樣，不能跟換之前的比 */
+    private remeasure(): void {
+        this.before = null;
+        this.lap.frames = this.lap.secs = 0;
+    }
+
     /** 真的吃力才降解析度，降了就不再升回來，不然會忽清楚忽模糊 */
     private adapt(dt: number): void {
-        if (this.quality !== 'auto' || dt > 0.09) return;
-        this.slow = dt > 0.024 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
-        if (this.slow > 2.5 && this.ratio > 1) {
-            this.ratio = Math.max(1, this.ratio - 0.35);
-            this.slow = 0;
+        const { lap } = this;
+        // 偶爾頓一下不算，要一直都慢才算
+        if (this.quality !== 'auto' || this.settled || dt >= HICCUP_S) return;
+        lap.frames++;
+        lap.secs += dt;
+        if (lap.secs < LAP_S) return;
+        const pace = lap.secs / lap.frames;
+        lap.frames = lap.secs = 0;
+        // 少畫一堆點還是一樣慢，那是省電模式之類的在限速，不要白白變模糊
+        if (this.before && pace > this.before.pace * 0.97) {
+            this.ratio = this.before.ratio;
+            this.settled = true;
             this.resize();
+            return;
         }
+        const least = Math.min(1, window.devicePixelRatio * LEAST_SHARP);
+        if (pace < SLOW_S || this.ratio <= least) return;
+        this.before = { ratio: this.ratio, pace };
+        this.ratio = Math.max(least, this.ratio * Math.max(0.7, Math.sqrt(AIM_S / pace)));
+        this.resize();
     }
 
     private taken(id: number): boolean {

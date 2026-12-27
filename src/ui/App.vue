@@ -21,7 +21,7 @@ import TimeSheet from './TimeSheet.vue';
 import TitleScreen from './TitleScreen.vue';
 
 const s = useSession();
-const { screen, sheet, modal } = s;
+const { screen, sheet, modal, ready } = s;
 const SCREENS: Record<typeof screen.value, Component> = { title: TitleScreen, look: LookScreen, counter: CounterScreen, seats: SeatsScreen, fish: FishScreen, grill: GrillScreen, chore: ChoreScreen };
 const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board: BoardSheet, settings: SettingsSheet, net: NetSheet, drinks: DrinksSheet, time: TimeSheet, cook: CookSheet, match: MatchSheet };
 const paper = computed(() => (sheet.value ? SHEETS[sheet.value] : null));
@@ -38,6 +38,8 @@ const click = (e: Event) => {
 
 <template>
     <div class="app" @click.capture="click">
+        <!-- 鐵門還關著：紙做的畫面先在後面攤開一次，瀏覽器第一次畫紙紋和紙邊要準備一兩百毫秒 -->
+        <template v-if="!ready"><CounterScreen inert /><GearSheet inert /></template>
         <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" :inert="sheet !== null || modal !== null" /></Transition>
         <Overlays />
         <Transition name="fade"><div v-if="paper" class="veil low" @click.self="sheet = null" /></Transition>

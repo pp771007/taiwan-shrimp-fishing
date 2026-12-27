@@ -4,6 +4,8 @@ import { BUBBLES, POOL } from '../engine/pool.ts';
 import { CEILING_Y, LED, ROOM, SIGN, TUBES } from './layout.ts';
 
 const RIPPLES = 10;
+/** 雜訊圖一邊幾格，要是 2 的次方才接得起來 */
+const GRIT = 256;
 const f = (n: number) => n.toFixed(3);
 
 const VERT = /* glsl */ `
@@ -20,13 +22,14 @@ uniform float uLight;
 uniform float uOmen;
 uniform vec4 uRipples[${RIPPLES}];
 uniform vec3 uBubbles[${BUBBLES.length}];
+uniform sampler2D uGrit;
 varying vec3 vWorld;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+// 查圖，不要現場算：每個點要問幾十次
 float noise(vec2 p) {
     vec2 i = floor(p), g = fract(p);
     g = g * g * (3.0 - 2.0 * g);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), g.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), g.x), g.y);
+    return texture2D(uGrit, (i + g + 0.5) / ${f(GRIT)}).r;
 }
 // 兩層轉過角度的雜訊疊起來，才不會看出一格一格的
 const mat2 TURN = mat2(0.80, 0.60, -0.60, 0.80);
@@ -129,6 +132,14 @@ void main() {
     #include <colorspace_fragment>
 }`;
 
+function grit(): THREE.DataTexture {
+    const tex = new THREE.DataTexture(Uint8Array.from({ length: GRIT * GRIT }, () => Math.random() * 256), GRIT, GRIT, THREE.RedFormat);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+}
+
 export class Water {
     readonly mesh: THREE.Mesh;
     private readonly ripples = Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, 99, 0));
@@ -138,6 +149,7 @@ export class Water {
         uOmen: { value: 0 },
         uRipples: { value: this.ripples },
         uBubbles: { value: BUBBLES.map((b) => new THREE.Vector3(b.x, b.z, 1)) },
+        uGrit: { value: grit() },
     };
     private next = 0;
 

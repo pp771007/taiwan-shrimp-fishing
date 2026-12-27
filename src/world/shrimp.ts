@@ -81,12 +81,23 @@ class Part {
         this.list.push(g.applyMatrix4(placed(p)));
         return this;
     }
-    mesh(mat: THREE.Material): THREE.Mesh {
-        const m = new THREE.Mesh(mergeGeometries(this.list), mat);
-        m.castShadow = true;
-        return m;
+    build(): THREE.BufferGeometry {
+        return mergeGeometries(this.list);
     }
 }
+
+/** 捏好的零件 */
+interface Model {
+    front: THREE.BufferGeometry;
+    eyes: THREE.Group;
+    feelers: THREE.BufferGeometry;
+    claws: THREE.BufferGeometry[];
+    joints: THREE.BufferGeometry[];
+    tail: THREE.BufferGeometry;
+    extra: THREE.Group | null;
+}
+/** 捏一隻要十幾毫秒，慢的手機五十幾，而且都在上鉤那一刻：同一種只捏一次 */
+const models = new Map<string, Model>();
 
 /** 一片殼：上面拱起來、兩側垂下去蓋住腳 */
 function plate(w: number, h: number, len: number): THREE.BufferGeometry {
@@ -125,6 +136,48 @@ export class Shrimp {
             mat.metalness = tint.metal ?? 0.05;
             mat.emissive.set(tint.glow);
         }
+        const key = `${species}:${color ?? ''}`;
+        let model = models.get(key);
+        if (!model) models.set(key, (model = Shrimp.sculpt(species, look)));
+        const solid = (geo: THREE.BufferGeometry) => {
+            const m = new THREE.Mesh(geo, mat);
+            m.castShadow = true;
+            return m;
+        };
+        this.root.add(solid(model.front), model.eyes.clone());
+        this.feelers = new THREE.Group();
+        this.feelers.add(solid(model.feelers));
+        this.feelers.position.set(0, 0, 0.5);
+        this.root.add(this.feelers);
+        for (const [i, s] of [-1, 1].entries()) {
+            const pivot = new THREE.Group();
+            pivot.add(solid(model.claws[i]!));
+            pivot.position.set(s * 0.05, -0.05, 0.29);
+            pivot.rotation.y = s * 0.22;
+            this.claws.push(pivot);
+            this.root.add(pivot);
+        }
+        // 身體六節，一節掛一節
+        let parent: THREE.Object3D = this.root;
+        for (const [i, geo] of model.joints.entries()) {
+            const joint = new THREE.Group();
+            joint.position.set(0, i === 0 ? 0.004 : 0, i === 0 ? 0.02 : -SEG * (i === 5 ? 1.12 : 1));
+            joint.add(solid(geo));
+            parent.add(joint);
+            this.joints.push(joint);
+            parent = joint;
+        }
+        const fan = new THREE.Group();
+        fan.position.z = -SEG * 1.05;
+        fan.add(solid(model.tail));
+        parent.add(fan);
+        this.joints.push(fan);
+        if (model.extra) this.root.add(model.extra.clone());
+        this.root.scale.setScalar(sizeOf(g));
+        this.pose(0.3);
+    }
+
+    private static sculpt(species: SpeciesId, look: Look): Model {
         const { shell, band, belly, fat } = look;
         const head = look.head ?? shell;
 
@@ -163,25 +216,19 @@ export class Shrimp {
             // 口邊的小腳
             front.add(tube([[s * 0.03, -0.06, 0.35], [s * 0.05, -0.11, 0.42], [s * 0.035, -0.1, 0.5]], 0.008, 10, 6), belly);
         }
-        this.root.add(front.mesh(mat));
 
         const eyes = new Batch();
         for (const s of [-1, 1]) {
             eyes.add(ball(0.0265, 16), '#120c10', { x: s * 0.078, y: 0.076, z: 0.5 }, 'plastic');
             eyes.add(ball(0.0075, 8), '#ffffff', { x: s * 0.084, y: 0.088, z: 0.522 }, 'glow');
         }
-        this.root.add(eyes.build());
 
         // 長鬚
-        this.feelers = new THREE.Group();
         const feelers = new Part();
         for (const s of [-1, 1]) feelers.add(tube([[0, 0, 0], [s * 0.1, 0.05, 0.16], [s * 0.3, 0.17, 0.1], [s * 0.48, 0.2, -0.22], [s * 0.6, 0.1, -0.62]], 0.0042, 34, 5), look.tail, { x: s * 0.036, y: 0.004 });
-        this.feelers.add(feelers.mesh(mat));
-        this.feelers.position.set(0, 0, 0.5);
-        this.root.add(this.feelers);
 
         // 大螯
-        for (const s of [-1, 1]) {
+        const claws = [-1, 1].map((s) => {
             const L = look.clawLen;
             const F = look.clawFat;
             const k = species === 'blue' && s < 0 ? 0.86 : 1;
@@ -201,19 +248,11 @@ export class Shrimp {
             arm.add(tube([[s * 0.134, 0.056, tip], [s * 0.15, 0.064, tip + reach * 0.5], [s * 0.118, 0.06, tip + reach]], 0.0125 * F, 12, 7), look.claw, {}, () => 0.86);
             arm.add(tube([[s * 0.108, 0.05, tip], [s * 0.086, 0.052, tip + reach * 0.45], [s * 0.104, 0.056, tip + reach * 0.92]], 0.0105 * F, 12, 7), look.claw, {}, () => 0.86);
             for (let i = 0; i < 4; i++) arm.add(new THREE.ConeGeometry(0.0055 * F, 0.016 * F, 5), belly, { x: s * (0.15 + 0.004 * (i % 2)), y: 0.05, z: wrist[2] + palm * (0.2 + i * 0.22), rz: s * -Math.PI / 2 });
-            const pivot = new THREE.Group();
-            pivot.add(arm.mesh(mat));
-            pivot.position.set(s * 0.05, -0.05, 0.29);
-            pivot.rotation.y = s * 0.22;
-            this.claws.push(pivot);
-            this.root.add(pivot);
-        }
+            return arm.build();
+        });
 
-        // 身體六節，一節掛一節
-        let parent: THREE.Object3D = this.root;
-        for (let i = 0; i < 6; i++) {
-            const joint = new THREE.Group();
-            joint.position.set(0, i === 0 ? 0.004 : 0, i === 0 ? 0.02 : -SEG * (i === 5 ? 1.12 : 1));
+        // 身體六節
+        const joints = [0, 1, 2, 3, 4, 5].map((i) => {
             const w = (0.108 - i * 0.0095) * fat;
             const h = (0.112 - i * 0.0085) * fat;
             const seg = new Part();
@@ -229,14 +268,9 @@ export class Shrimp {
                     seg.add(ball(0.0165, 7), e % 3 ? '#ff7f2e' : '#ff9d45', { x: Math.cos(a) * w * 0.62 * r, y: -h * 0.86 - 0.012 * (e % 3), z: -SEG / 2 + Math.sin(a) * SEG * 0.62 * r });
                 }
             }
-            joint.add(seg.mesh(mat));
-            parent.add(joint);
-            this.joints.push(joint);
-            parent = joint;
-        }
+            return seg.build();
+        });
         // 尾扇
-        const fan = new THREE.Group();
-        fan.position.z = -SEG * 1.05;
         const tail = new Part();
         tail.add(plate(0.029, 0.015, 0.105), look.stripes ? look.claw : band, { z: -0.085, y: 0.012 });
         const sheen = (_x: number, _y: number, z: number) => 0.72 + 0.7 * Math.min(1, Math.abs(z) / 0.12);
@@ -244,16 +278,14 @@ export class Shrimp {
             tail.add(plate(0.036, 0.0085, 0.09), look.tail, { x: s * 0.045, z: -0.08, ry: s * 0.36, y: 0.004 }, sheen);
             tail.add(plate(0.038, 0.0085, 0.088), look.tail, { x: s * 0.088, z: -0.062, ry: s * 0.8, y: -0.002 }, sheen);
         }
-        fan.add(tail.mesh(mat));
-        parent.add(fan);
-        this.joints.push(fan);
 
-        if (look.extra) this.dress(look.extra, fat);
-        this.root.scale.setScalar(sizeOf(g));
-        this.pose(0.3);
+        return {
+            front: front.build(), eyes: eyes.build(), feelers: feelers.build(), claws, joints, tail: tail.build(),
+            extra: look.extra ? Shrimp.dress(look.extra, fat) : null,
+        };
     }
 
-    private dress(kind: NonNullable<Look['extra']>, fat: number): void {
+    private static dress(kind: NonNullable<Look['extra']>, fat: number): THREE.Group {
         const b = new Batch();
         if (kind === 'ribbon') {
             const colors = ['#ff3b6b', '#ffd23f', '#35c26b', '#3fa7ff'];
@@ -298,7 +330,7 @@ export class Shrimp {
                 b.add(ball(0.0105, 8), '#ff3b4e', { x: Math.cos(a + 0.45) * 0.083, y: 0.128 * fat, z: 0.27 + Math.sin(a + 0.45) * 0.083 }, 'glow');
             }
         }
-        this.root.add(b.build());
+        return b.build();
     }
 
     /** `curl` 0 伸直 … 1 整隻捲起來 */
@@ -331,10 +363,12 @@ export class Shrimp {
         this.feelers.rotation.set(0.12 * Math.sin(t * 1.1) + wild * 0.25 * wave, 0.1 * Math.sin(t * 0.8), 0);
     }
 
+    get clear(): boolean {
+        return this.mat.transparent;
+    }
+
     dispose(): void {
-        this.root.traverse((o) => {
-            if (o instanceof THREE.Mesh) o.geometry.dispose();
-        });
+        // 零件是同一種蝦共用的，不丟
         this.mat.dispose();
         this.root.removeFromParent();
     }
@@ -359,7 +393,7 @@ export function shoalGeometry(): THREE.BufferGeometry {
 }
 
 /** 圖鑑、戰利品卡用的照片：直接拍模型 */
-export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, species: SpeciesId, size = 320, color?: ColorId): string {
+export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, species: SpeciesId, size = 320, color?: ColorId): Promise<string> {
     const scene = new THREE.Scene();
     scene.environment = env;
     scene.environmentIntensity = 0.75;
@@ -393,6 +427,9 @@ export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | n
     cam.lookAt(c);
 
     const url = snapshot(renderer, scene, cam, size);
-    shrimp.dispose();
+    kept.get(shrimp.clear)?.dispose();
+    kept.set(shrimp.clear, shrimp);
     return url;
 }
+/** 實心、半透明各留一隻到下一張拍完：全丟光的話顯示卡會把畫法一起丟掉，每張都要重新準備 */
+const kept = new Map<boolean, Shrimp>();

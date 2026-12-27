@@ -304,22 +304,10 @@ export type Crop = keyof typeof CROPS;
 
 /** 照相館：上一個人先留著，下一張只有五官不同的話重畫臉就能再拍 */
 let studio: THREE.Scene | null = null;
-let sitter: { person: Person; look: Look; px: number } | null = null;
-function sit(who: PersonId | Look, px: number): Person {
-    if (typeof who !== 'string' && sitter && sitter.px === px && sameBody(sitter.look, who)) {
-        sitter.person.remake(who);
-        sitter.look = who;
-        return sitter.person;
-    }
-    sitter?.person.dispose();
-    const person = new Person(who, true, px);
-    sitter = typeof who === 'string' ? null : { person, look: who, px };
-    person.tick(0.016, 0.2, false);
-    return person;
-}
+let sitter: { person: Person; look: Look | null; px: number } | null = null;
 
 /** 大頭照：榜單、對話泡泡、挑造型用 */
-export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, size = 160, crop: Crop = 'face', turn = 0): string {
+export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, size = 160, crop: Crop = 'face', turn = 0): Promise<string> {
     if (!studio) {
         studio = new THREE.Scene();
         const key = new THREE.DirectionalLight('#fff4e0', 1.9);
@@ -327,7 +315,18 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
         studio.add(new THREE.HemisphereLight('#ffffff', '#d9c7ae', 2.4), key);
     }
     const { fov, down, turn: way } = CROPS[crop];
-    const person = sit(who, Math.min(512, Math.round((size * 28) / fov)));
+    const px = Math.min(512, Math.round((size * 28) / fov));
+    const before = sitter;
+    const look = typeof who === 'string' ? null : who;
+    if (look && before?.look && before.px === px && sameBody(before.look, look)) {
+        before.person.remake(look);
+        before.look = look;
+    } else {
+        before?.person.root.removeFromParent();
+        sitter = { person: new Person(who, true, px), look, px };
+        sitter.person.tick(0.016, 0.2, false);
+    }
+    const { person } = sitter!;
     studio.add(person.root);
     person.root.rotation.y = way + turn;
     const at = person.top(new THREE.Vector3());
@@ -335,7 +334,8 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
     cam.position.set(0.35, at.y - 0.27, 1.72);
     cam.lookAt(0, at.y - down, 0);
     const url = snapshot(renderer, studio, cam, size);
-    if (sitter?.person !== person) person.dispose();
+    // 上一個人等這張拍完才送走：先走的話顯示卡會把畫法一起丟掉，下一張又要重新準備
+    if (before !== sitter) before?.person.dispose();
     return url;
 }
 /** 門口那隻躺著的土狗 */

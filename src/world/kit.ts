@@ -5,8 +5,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow';
 
+/**
+ * 霧面的東西（牆、衣服、招牌、池底）。看不出倒影，就不要用會算倒影的材質：
+ * 它們佔掉大半個畫面，內建顯示卡全螢幕會從六十格掉到三十幾格
+ */
+export const matte = (look: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial(look);
+
 const FINISH: Record<Finish, () => THREE.Material> = {
-    matte: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
+    matte: () => matte({ vertexColors: true }),
     plastic: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.9 }),
     metal: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 }),
     skin: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
@@ -169,19 +175,24 @@ export function haloTexture(): THREE.Texture {
     }));
 }
 
-/** 用遊戲同一個畫布把一個小場景拍成去背的圖 */
-export function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number): string {
+/** 照片還沒洗好的時候先放的空白 */
+export const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+/**
+ * 用遊戲同一個畫布把一個小場景拍成去背的圖。
+ * 叫的當下就拍好了，場景可以馬上收；讀回來跟壓檔慢慢等，不擋畫面
+ */
+export async function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number): Promise<string> {
     const target = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
     const old = { color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(target);
     renderer.clear();
     renderer.render(scene, cam);
-    const pixels = new Uint8Array(size * size * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
     renderer.setRenderTarget(null);
     renderer.setClearColor(old.color, old.alpha);
-    target.dispose();
+    const pixels = new Uint8Array(size * size * 4);
+    await renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size, pixels).finally(() => target.dispose());
 
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
@@ -195,7 +206,14 @@ export function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam:
         if (a > 0 && a < 1) for (let k = 0; k < 3; k++) d[i + k] = d[i + k]! / a;
     }
     g.putImageData(image, 0, 0);
-    return canvas.toDataURL('image/webp', 0.9);
+    const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9));
+    if (!file) throw new Error('toBlob failed');
+    return new Promise((done, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result as string);
+        reader.onerror = () => fail(reader.error!);
+        reader.readAsDataURL(file);
+    });
 }
 
 /** 固定順序的假亂數：擺設每次開都一樣 */
