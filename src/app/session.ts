@@ -337,14 +337,14 @@ export class Session {
                     this.yell('太早了', 'bad', '沉下去停住再拉');
                     this.talk('early', 0.35);
                 } else if (e.why === 'carry') this.yell('太早了', 'bad', '牠還在搬，等牠停');
-                else this.yell('沒勾到', 'bad', '往反方向揚竿');
+                else this.yell('沒勾到', 'bad', '往浮標滑的反方向甩');
                 break;
             case 'claw':
                 audio.play('claw');
                 this.yell('被夾了一下', 'bad');
                 break;
-            case 'stolen': this.yell('餌被偷吃了', 'bad'); audio.play('slip'); break;
-            case 'dissolved': this.yell('餌散掉了', 'plain'); break;
+            case 'stolen': this.yell('餌被偷吃了', 'bad', '浮標停住就要拉'); audio.play('slip'); break;
+            case 'dissolved': this.yell('餌散掉了', 'plain', '雞肝不能泡太久'); break;
             case 'cut': this.yell('線被剪斷了', 'bad', '往下鑽就要快拉'); audio.play('burst'); break;
             case 'tangle': this.yell('打結了', 'bad', '天秤要按到圈圈滿'); audio.play('tangle'); break;
             case 'noodle': this.yell('炒米粉', 'bad', '跟隔壁的線纏住了'); audio.play('tangle'); break;

@@ -2,6 +2,8 @@
 import { onUnmounted, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
 import { buzz } from '../app/settings.ts';
+import Words from './Words.vue';
+
 /**
  * 每一隻烤兩面：指針走進綠色那一段就點，第一下翻面、第二下夾起來。
  * 小隻的熟得快，大家的速度錯開，才會手忙腳亂。
@@ -79,7 +81,7 @@ const turn = (h: number) => (h / FULL) * 360;
 
 <template>
     <div class="grill">
-        <p class="how">走到綠色就點：先翻面，再夾起來</p>
+        <p class="how"><Words text="走到綠色就點：先翻面，再夾起來" /></p>
         <button v-for="(x, i) in list" :key="i" class="spot" :class="{ ripe: ripe(x.heat[x.side as 0 | 1]), done: x.done }" :style="{ transform: `translate(${x.x}px, ${x.y}px) translate(-50%, -50%)` }" @click="poke(i)">
             <svg viewBox="0 0 100 100">
                 <circle cx="50" cy="50" :r="R" class="rim" /><circle cx="50" cy="50" :r="R" class="bed" />

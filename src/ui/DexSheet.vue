@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameOf, sizeRank, type ColorId, type Species } from '../engine/balance.ts';
+import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameBits, sizeRank, type ColorId, type Species } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
+import Words from './Words.vue';
 import { jin } from './text.ts';
 
 const s = useSession();
@@ -31,13 +32,14 @@ const look = (x: Species) => {
 <template>
     <Paper title="圖鑑" icon="dex" look="wall">
         <template #end><span class="pen">{{ done }}%</span></template>
+        <button v-if="open" class="btn small all" @click="(open = null), s.audio.play('tap')"><Icon name="back" />看全部</button>
         <div v-if="open && entry" class="big">
-            <button class="photo" aria-label="看全部" @click="open = null"><img :src="s.photo(open.id, color)" :alt="open.name" /></button>
+            <img :src="s.photo(open.id, color)" :alt="open.name" />
+            <h3><Words :text="nameBits({ species: open.id, color })" /></h3>
             <div v-if="colorsOf(open).length" class="inks">
                 <button v-for="c in colorsOf(open)" :key="c.id" class="ink" :class="[c.id, { on: color === c.id }]" :disabled="!has(open, c.id)" @click="(color = color === c.id ? undefined : c.id), s.audio.play('tap')"><i />{{ has(open, c.id) ? c.name : '？' }}</button>
             </div>
-            <h3>{{ nameOf({ species: open.id, color }) }}</h3>
-            <p>{{ open.note }}</p>
+            <p><Words :text="open.note" /></p>
             <p class="pen">最大 {{ entry.bestG }} 克（{{ jin(entry.bestG) }}）</p>
             <p class="stamps"><i v-for="(z, i) in SIZES" :key="z.name" class="seal flat" :class="{ not: i >= size(open) }">{{ z.name }}</i></p>
             <p class="pen">釣過 {{ entry.count }} 隻</p>
@@ -69,7 +71,7 @@ const look = (x: Species) => {
 .one:disabled img { background: none; filter: brightness(0) opacity(0.24); }
 .one .icon { width: 22px; height: 22px; }
 .one .dim { min-height: 22px; }
-.big { gap: 2px; width: calc(100% - 20px); margin: 12px 10px 14px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
+.big { gap: 2px; width: calc(100% - 20px); margin: 18px 10px 14px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
 .big::before { top: -12px; width: 74px; height: 25px; }
 .one .seal { right: 0; bottom: auto; top: 58px; font-size: 16px; }
 /* 照片白邊上的四個色點：釣到哪個顏色就塗滿 */
@@ -80,7 +82,7 @@ const look = (x: Species) => {
 .pink { --c: #ff86ad; }
 .black { --c: #17141f; }
 .gold { --c: linear-gradient(120deg, #f7b500, #fff0a8 50%, #f0a400); }
-.photo { width: 100%; }
+.all .icon { width: 22px; height: 22px; }
 .inks { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; margin-bottom: 4px; }
 .ink { display: inline-flex; align-items: center; gap: 6px; min-width: 66px; min-height: 46px; justify-content: center; padding: 4px 8px; font-size: 18px; }
 .ink i { width: 22px; height: 22px; }
@@ -92,4 +94,6 @@ const look = (x: Species) => {
 .stamps .not { border-color: #b7b2a0; border-style: dashed; color: #8b8674; }
 .big img { width: 100%; max-height: 38vh; aspect-ratio: 1.3; margin-bottom: 8px; background: linear-gradient(#bfe3dc, #4f9a8d); object-fit: contain; }
 .big h3 { font-size: 31px; line-height: 1.2; }
+/* 矮的手機照片縮一點，名字才不用捲才看得到 */
+@media (max-height: 620px) { .big img { max-height: 24vh; } }
 </style>

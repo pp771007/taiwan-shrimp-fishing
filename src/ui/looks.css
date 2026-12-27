@@ -67,6 +67,7 @@
 .honor::before { content: '竿竿不落空'; right: 0; }
 .honor::after { content: '蝦蝦有緣來'; left: 0; }
 .honor .line { border-bottom: 1.5px solid #d8443a; }
+@media (max-width: 350px) { .honor { --post: 22px; } }
 
 /* 牆上那張蝦王賽海報 */
 .poster {

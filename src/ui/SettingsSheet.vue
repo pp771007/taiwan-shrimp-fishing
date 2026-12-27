@@ -7,6 +7,7 @@ import { canVibrate, settings } from '../app/settings.ts';
 import { newSave } from '../engine/game.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
+import Words from './Words.vue';
 
 const s = useSession();
 const page = ref<'main' | 'out' | 'in' | 'wipe'>('main');
@@ -58,18 +59,18 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
 
         <div v-else class="page">
             <template v-if="page === 'out'">
-                <p>這一段就是你的進度，貼到另一台就能接著玩。</p>
+                <p><Words text="這一段就是你的進度，貼到另一台就能接著玩。" /></p>
                 <textarea readonly rows="4" :value="mine" aria-label="存檔" />
                 <button class="btn red big wide" @click="copy"><Icon v-if="copied" name="check" />{{ copied ? '複製好了' : '複製' }}</button>
             </template>
             <template v-else-if="page === 'in'">
-                <p>貼上從另一台帶來的那一段。這台現在的進度會被蓋掉。</p>
+                <p><Words text="貼上從另一台帶來的那一段。這台現在的進度會被蓋掉。" /></p>
                 <textarea v-model="code" rows="4" aria-label="貼上存檔" autocomplete="off" spellcheck="false" @input="bad = false" />
-                <p v-if="bad" class="short">這不是完整的存檔，回去那台再複製一次。</p>
+                <p v-if="bad" class="short"><Words text="這不是完整的存檔，回去那台再複製一次。" /></p>
                 <button class="btn red big wide" :disabled="!code.trim()" @click="load">換成這份</button>
             </template>
             <template v-else>
-                <p>金幣、裝備、圖鑑全部歸零，救不回來。</p>
+                <p><Words text="金幣、裝備、圖鑑全部歸零，救不回來。" /></p>
                 <label class="type">打「{{ WIPE_WORD }}」兩個字<input v-model="typed" type="text" autocomplete="off" /></label>
                 <button class="btn red big wide" :disabled="typed.trim() !== WIPE_WORD" @click="wipe">從頭開始</button>
             </template>
@@ -96,7 +97,7 @@ input[role='switch']:checked::after { border-color: #d9705f; }
 .saves { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; }
 .saves .btn { flex: 1; white-space: nowrap; }
 .ver { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 14px; font-size: 14px; }
-.ver a { display: inline-block; padding: 10px 4px; color: inherit; }
+.ver a { display: inline-block; padding: 13px 4px; color: inherit; }
 .page { display: grid; gap: 12px; }
 textarea, .type input { width: 100%; padding: 10px; border: 2px solid #8b8671; border-radius: 3px; background: #fffef6; box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.18); font-size: 16px; line-height: 1.4; resize: none; user-select: text; -webkit-user-select: text; word-break: break-all; }
 .type { display: grid; gap: 6px; }

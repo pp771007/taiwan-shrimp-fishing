@@ -6,6 +6,7 @@ import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
 import Price from './Price.vue';
+import Words from './Words.vue';
 import { money, placeOf } from './text.ts';
 
 const s = useSession();
@@ -46,7 +47,7 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 </script>
 
 <template>
-    <Paper title="裝備" icon="rod" look="peg">
+    <Paper class="tall" title="裝備" icon="rod" look="peg">
         <template #end><Coins /></template>
         <div class="tabs" role="tablist">
             <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="(tab = t.id), s.audio.play('tap')">{{ t.name }}</button>
@@ -57,14 +58,14 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
             <div role="radiogroup" aria-label="餌放多深">
                 <button v-for="d in DEPTHS" :key="d.id" role="radio" :aria-checked="g.save.depth === d.id" :class="{ on: g.save.depth === d.id }" @click="s.setDepth(d.id)">{{ d.name }}</button>
             </div>
-            <p class="dim">{{ DEPTHS.find((d) => d.id === g.save.depth)!.note }}</p>
+            <p class="dim"><Words :text="DEPTHS.find((d) => d.id === g.save.depth)!.note" /></p>
         </div>
 
         <div v-for="r in rows" :key="`${tab}${r.id}`" class="line" :class="{ using: r.using, locked: locked(r) }">
             <span class="pack"><Icon :name="`${tab}:${r.id}`" /></span>
-            <div class="grow"><h3>{{ r.name }}<small v-if="r.left"> 剩 {{ r.left }}</small></h3><p class="dim">{{ r.note }}</p></div>
+            <div class="grow"><h3>{{ r.name }}<small v-if="r.left"> 剩 {{ r.left }}</small></h3><p class="dim"><Words :text="r.note" /></p></div>
             <div class="act">
-                <p v-if="locked(r)" class="dim lock"><Icon name="lock" />第 {{ placeOf(r.fromRank) }} 名開賣</p>
+                <p v-if="locked(r)" class="dim lock"><Icon name="crown" />第 {{ placeOf(r.fromRank) }} 名開賣</p>
                 <template v-else>
                     <span v-if="r.using" class="now"><Icon name="check" />用這個</span>
                     <button v-else-if="r.has" class="btn small green" @click="use(r)">換上</button>
@@ -103,5 +104,5 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 .using { background: radial-gradient(circle at 50% 8px, #6b6250 0 3.6px, transparent 4.2px), linear-gradient(var(--red) 0 0) 0 0 / 100% 15px no-repeat, #fff6a8; }
 .locked .pack, .locked .grow { opacity: 0.5; filter: grayscale(1); }
 .lock { display: flex; align-items: center; gap: 4px; }
-.lock .icon { width: 20px; height: 20px; }
+.lock .icon { width: 24px; height: 24px; }
 </style>

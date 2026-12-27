@@ -178,6 +178,17 @@ nav .cell { flex: 1 0 auto; min-width: 0; }
 .slim p { margin-top: 1px; font-size: 16px; line-height: 1.2; }
 .slim .save { font-size: 14px; }
 
+/* 最窄的手機：票跟計時器還是要排成一排，老闆的臉才露得出來 */
+@media (max-width: 350px) {
+    .tickets { column-gap: 5px; }
+    .ticket { padding-inline: 2px; }
+    .ticket b { font-size: 40px; }
+    .ticket .price { font-size: 16px; }
+    .left .led { padding-inline: 8px; font-size: 26px; }
+    .left { flex-basis: 86px; }
+    .meter .btn { flex-basis: 150px; font-size: 24px; }
+}
+
 @media (min-aspect-ratio: 1/1) {
     .desk { inset: 0 0 0 auto; justify-content: center; width: min(430px, 48%); max-height: none; padding: 62px 0 0 9px; }
     .pile { padding: 8px var(--edge-r) 14px 15px; }

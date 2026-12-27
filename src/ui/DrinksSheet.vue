@@ -4,6 +4,7 @@ import { useSession } from '../app/session.ts';
 import { DRINKS } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
+import Words from './Words.vue';
 import { clock } from './text.ts';
 
 const s = useSession();
@@ -19,7 +20,7 @@ const have = computed(() => DRINKS.filter((d) => (g.value.save.drinks[d.id] ?? 0
             <span v-if="g.save.sip?.drink === d.id" class="led">{{ clock(g.save.sip.leftMs) }}</span>
             <button v-else class="btn small green" @click="s.drink(d.id)">喝</button>
         </div>
-        <p v-if="g.save.sip && have.length > 1" class="dim tip">一次只有一種有效，喝新的會蓋掉。</p>
+        <p v-if="g.save.sip && have.length > 1" class="dim tip"><Words text="一次只有一種有效，喝新的會蓋掉。" /></p>
     </Paper>
 </template>
 

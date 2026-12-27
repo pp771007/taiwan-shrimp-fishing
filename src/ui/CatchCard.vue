@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSession, type Card } from '../app/session.ts';
-import { SIZES, nameOf, speciesOf } from '../engine/balance.ts';
+import { SIZES, nameBits, speciesOf } from '../engine/balance.ts';
 import Icon from './Icon.vue';
+import Words from './Words.vue';
 
 const props = defineProps<{ card: Card }>();
 const s = useSession();
@@ -18,12 +19,12 @@ const teach = computed(() => s.game.save.stats.caught < 3);
         <span v-if="card.streak > 1" class="tape streak">連中 {{ card.streak }}</span>
         <div class="pop" :class="{ two }">
             <section v-for="(c, i) in card.items" :key="i">
-                <h3 :class="c.color">{{ nameOf(c) }}</h3>
+                <h3 :class="c.color"><Words :text="nameBits(c)" /></h3>
                 <p class="weight"><b>{{ c.g }}</b><small>克</small></p>
                 <i v-if="c.size" class="seal flat size" :class="`s${c.size}`">{{ SIZES[c.size - 1]!.name }}</i>
                 <span v-if="c.fresh" class="tape">第一次釣到</span>
                 <span v-else-if="c.record && !(two && c.size)" class="tape">最大的一隻</span>
-                <p v-if="c.fresh && !two" class="note">{{ speciesOf(c.species).note }}</p>
+                <p v-if="c.fresh && !two" class="note"><Words :text="speciesOf(c.species).note" /></p>
             </section>
         </div>
         <p v-if="teach" class="tape tip"><Icon name="hand" />點一下，收進網子</p>

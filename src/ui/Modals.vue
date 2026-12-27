@@ -5,6 +5,7 @@ import { MATCH_PRIZE, RENEW_PRICE, drinkOf } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
 import WonWear from './WonWear.vue';
+import Words from './Words.vue';
 import { jin, money, placeOf, rivalFaces } from './text.ts';
 
 const s = useSession();
@@ -42,14 +43,14 @@ const look = computed(() => {
                 <h2 class="led up">時間到</h2>
                 <p class="sum two"><span><b class="pen">{{ g.save.trip.count }}</b> 隻</span><b class="pen">{{ jin(g.save.trip.g) }}</b></p>
                 <button class="btn red big wide" :disabled="short > 0" @click="renew">續一小時<Price :n="-RENEW_PRICE" /></button>
-                <p v-if="short > 0" class="short">差 {{ money(short) }}{{ g.save.net.length ? '，先去回蝦' : '' }}</p>
-                <button class="btn wide" :class="{ gold: short > 0 }" @click="leave"><Icon name="scale" />{{ g.save.net.length ? '去回蝦' : '回櫃台' }}</button>
+                <p v-if="short > 0" class="short"><Words :text="`差 ${money(short)}${g.save.net.length ? '，先去回蝦' : ''}`" /></p>
+                <button class="btn wide" :class="{ gold: short > 0 }" @click="leave"><Icon :name="g.save.net.length ? 'scale' : 'door'" />{{ g.save.net.length ? '去回蝦' : '回櫃台' }}</button>
             </template>
 
             <template v-else-if="m.kind === 'rankUp'">
                 <h2 class="title">第 {{ placeOf(m.rank) }} 名</h2>
                 <div class="faces"><img v-for="f in rivalFaces(m.rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
-                <p class="quote">{{ m.rival.line }}</p>
+                <p class="quote"><Words :text="m.rival.line" /></p>
                 <p class="cite"><span class="who">{{ g.save.me.name }}</span> 贏過{{ m.rival.name }}了</p>
                 <div class="loot">
                     <Price v-if="m.rival.reward.coins" :n="m.rival.reward.coins" />
@@ -87,7 +88,7 @@ const look = computed(() => {
             <template v-else>
                 <h2 class="title">{{ COOKED[m.stars] }}</h2>
                 <div class="stars"><Icon v-for="i in 3" :key="i" :name="i <= m.stars ? 'star' : 'starOff'" /></div>
-                <p v-if="m.stars">手穩了，這張單的線比較不容易斷。</p>
+                <p v-if="m.stars"><Words text="手穩了，這張單的線比較不容易斷。" /></p>
                 <p v-else>{{ m.burnt ? '焦掉的不算。' : '多放幾隻才吃得飽。' }}</p>
                 <button class="btn red big wide" @click="s.closeModal()">好</button>
             </template>

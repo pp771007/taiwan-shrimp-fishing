@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
 import { DUEL_ASK_MS, DUEL_GOAL } from '../engine/game.ts';
+import Words from './Words.vue';
 
 /** 隔壁的人下戰帖：不想比就繼續釣，他等一下就算了 */
 const s = useSession();
@@ -13,7 +14,7 @@ const left = computed(() => Math.max(0, (duel.value?.leftMs ?? 0) / DUEL_ASK_MS)
 <template>
     <div v-if="duel" class="dare solid">
         <img :src="s.face(duel.id)" alt="" />
-        <div class="say"><b>{{ dare }}</b><p>先釣到 {{ DUEL_GOAL }} 隻，贏一罐飲料</p></div>
+        <div class="say"><b><Words :text="dare" /></b><p><Words :text="`先釣到 ${DUEL_GOAL} 隻，贏一罐飲料`" /></p></div>
         <button class="btn red" @click="s.acceptDuel()">來比</button>
         <i class="wait" :style="{ scale: `${left} 1` }" />
     </div>

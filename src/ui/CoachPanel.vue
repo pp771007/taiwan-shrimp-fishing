@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useSession, type Hand } from '../app/session.ts';
 import Icon from './Icon.vue';
+import Words from './Words.vue';
 
 const s = useSession();
 const { coach, byKey } = s;
@@ -10,7 +11,7 @@ const KEYS: Record<Hand, string> = { drag: '方向鍵', tap: '空白鍵', hold: 
 
 <template>
     <div v-if="coach" class="coach">
-        <div class="say"><img :src="s.face('uncle')" alt="阿土伯" /><p role="status"><span v-for="(bit, i) in coach.text.split(/(?<=[，。！？])/)" :key="i">{{ bit }}</span></p></div>
+        <div class="say"><img :src="s.face('uncle')" alt="阿土伯" /><p role="status"><Words :text="coach.text" /></p></div>
         <div v-if="coach.hand" :key="coach.hand" class="hand" :class="coach.hand">
             <kbd v-if="byKey && KEYS[coach.hand]" class="icon">{{ KEYS[coach.hand] }}</kbd>
             <template v-else><i /><Icon name="hand" /></template>
@@ -22,8 +23,6 @@ const KEYS: Record<Hand, string> = { drag: '方向鍵', tap: '空白鍵', hold: 
 .say { position: absolute; top: calc(var(--edge-t) + 104px); left: 50%; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 28px); padding: 8px 20px 9px 10px; border: 3px solid var(--ink); border-radius: 30px 42px 34px 46px / 36px 30px 44px 32px; background: #fff; box-shadow: 0 5px 10px rgb(0 0 0 / 0.35); translate: -50% 0; animation: pop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .say img { width: 50px; height: 50px; flex: none; border-radius: 50%; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; }
 .say p { font-size: 21px; line-height: 1.3; }
-/* 放不下就整句換行，不要把一個詞拆成兩半 */
-.say span { display: inline-block; }
 .hand { position: absolute; top: 58%; left: 34%; }
 /* 拉扯的時候中間是「拉／放」，手讓到左邊 */
 .hand.hold, .hand.release { left: 9%; }

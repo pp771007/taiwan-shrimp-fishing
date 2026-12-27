@@ -3,6 +3,7 @@ import { onUnmounted, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { drinkOf } from '../engine/balance.ts';
 import Icon from './Icon.vue';
+import Words from './Words.vue';
 
 /** 不用按、自己會消失的東西：旁人講話、大字、小條、老闆請的飲料 */
 const { bubble, shout, notes, gift, world, onFrame } = useSession();
@@ -30,7 +31,7 @@ onUnmounted(() => onFrame.delete(follow));
 
 <template>
     <div class="over">
-        <div v-if="bubble" ref="box" class="bubble"><p :key="bubble.key">{{ bubble.text }}</p></div>
+        <div v-if="bubble" ref="box" class="bubble"><p :key="bubble.key"><Words :text="bubble.text" /></p></div>
 
         <Transition name="pop">
             <div v-if="shout" :key="shout.key" class="shout" :class="shout.tone" role="status"><b class="sign huge">{{ shout.text }}</b><span v-if="shout.sub">{{ shout.sub }}</span></div>

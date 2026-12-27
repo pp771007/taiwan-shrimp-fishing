@@ -4,6 +4,7 @@ import { useSession } from '../app/session.ts';
 import { NPC_NAMES } from '../app/lines.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
 import Icon from './Icon.vue';
+import Words from './Words.vue';
 
 const s = useSession();
 const { g, world, onFrame } = s;
@@ -51,7 +52,7 @@ const pick = (id: number) => {
         <button class="btn small green back" @click="s.toCounter()"><Icon name="door" />櫃台</button>
 
         <div class="paper foot" :class="{ hint: picked === null }">
-            <template v-if="picked === null"><p>挑一張空椅子。看誰一直中，就坐他旁邊。</p></template>
+            <template v-if="picked === null"><p><Words text="挑一張空椅子。看誰一直中，就坐他旁邊。" /></p></template>
             <template v-else>
                 <div class="which"><b class="sign">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tape">{{ t }}</span></div>
                 <button class="btn red big wide" @click="s.sit(picked)">坐這裡</button>

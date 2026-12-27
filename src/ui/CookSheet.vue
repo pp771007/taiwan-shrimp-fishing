@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { nameOf } from '../engine/balance.ts';
+import { nameBits } from '../engine/balance.ts';
 import { worthOf } from '../engine/game.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
+import Words from './Words.vue';
 
 const s = useSession();
 const { g } = s;
@@ -22,10 +23,10 @@ const toggle = (i: number) => {
 <template>
     <Paper title="鹽烤蝦" icon="grill" look="steel">
         <template #end><span class="pen">{{ pick.length }} / {{ ROOM }}</span></template>
-        <p class="why">吃飽手會穩，這張單的線比較不容易斷。</p>
+        <p class="why"><Words text="吃飽手會穩，這張單的線比較不容易斷。" /></p>
         <div class="grid">
             <button v-for="c in list" :key="c.i" class="one" :class="{ on: pick.includes(c.i) }" :aria-pressed="pick.includes(c.i)" :disabled="!pick.includes(c.i) && pick.length >= ROOM" @click="toggle(c.i)">
-                <img :src="s.photo(c.species, c.color)" alt="" /><span>{{ nameOf(c) }}</span><span class="pen">{{ c.g }} 克</span>
+                <img :src="s.photo(c.species, c.color)" alt="" /><span><Words :text="nameBits(c)" /></span><span class="pen">{{ c.g }} 克</span>
                 <Icon v-if="pick.includes(c.i)" name="check" />
             </button>
         </div>

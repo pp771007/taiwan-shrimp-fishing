@@ -72,7 +72,13 @@ export const COLOR_CHANCE = 1 / 24;
 export const colorOf = (id: ColorId) => COLORS.find((c) => c.id === id)!;
 /** 身上有東西的（彩帶、遙控器、金項鍊、蝦王）不變色 */
 export const COLORFUL: readonly SpeciesId[] = ['female', 'male', 'roe', 'soft', 'kuruma', 'blue'];
-export const nameOf = (c: { species: SpeciesId; color?: ColorId | undefined }) => (c.color ? colorOf(c.color).name : '') + speciesOf(c.species).name;
+interface Named {
+    species: SpeciesId;
+    color?: ColorId | undefined;
+}
+/** 顏色、蝦名分開，窄的地方才不會斷在中間 */
+export const nameBits = (c: Named) => (c.color ? [colorOf(c.color).name, speciesOf(c.species).name] : [speciesOf(c.species).name]);
+export const nameOf = (c: Named) => nameBits(c).join('');
 
 /** 尺寸章：在這一種的大小範圍裡排到哪。大約三隻有一隻大隻、七隻一隻特大、三十隻一隻巨無霸 */
 export const SIZES: readonly { name: string; from: number }[] = [{ name: '大隻', from: 0.55 }, { name: '特大', from: 0.8 }, { name: '巨無霸', from: 0.95 }];
@@ -172,8 +178,8 @@ export interface Rig {
 export const RIGS: readonly Rig[] = [
     { id: 'pair', name: '長短鉤', note: '訊號清楚', price: 0, fromRank: 0, mate: 0.5, clarity: 1, balance: false },
     { id: 'balance15', name: '天秤 15 公分', note: '容易雙弓，訊號小一點', price: 1200, fromRank: 2, mate: 0.6, clarity: 0.86, balance: true },
-    { id: 'balance22', name: '天秤 22 公分', note: '更開，更容易雙弓', price: 2800, fromRank: 4, mate: 0.7, clarity: 0.8, balance: true },
-    { id: 'balance30', name: '天秤 30 公分', note: '比賽上限', price: 6000, fromRank: 6, mate: 0.8, clarity: 0.76, balance: true },
+    { id: 'balance22', name: '天秤 22 公分', note: '更容易雙弓，訊號更小', price: 2800, fromRank: 4, mate: 0.7, clarity: 0.8, balance: true },
+    { id: 'balance30', name: '天秤 30 公分', note: '最容易雙弓，訊號最小', price: 6000, fromRank: 6, mate: 0.8, clarity: 0.76, balance: true },
 ];
 export const rigOf = (id: RigId): Rig => RIGS.find((r) => r.id === id)!;
 
@@ -238,8 +244,8 @@ export const RIVALS: readonly Rival[] = [
     { id: 'accountant', name: '陳會計', title: '報稅季剛結束', hourG: 1080, line: '你這個投資報酬率，不合理。', reward: { drinks: ['sarsaparilla', 'sport'] } },
     { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1360, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
     { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1660, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
-    { id: 'pro', name: '小高', title: '隊服上有五個贊助商', hourG: 1980, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
-    { id: 'uncle', name: '阿土伯', title: '這張椅子坐了三十年', hourG: 2220, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
+    { id: 'pro', name: '小高', title: '隊服五個贊助商', hourG: 1980, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
+    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 2220, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
 ];
 
 // ------ 蝦王賽

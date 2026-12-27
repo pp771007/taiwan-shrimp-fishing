@@ -97,6 +97,9 @@ img { -webkit-user-drag: none; }
 .btn.small { min-height: 44px; padding-inline: 0.8em; font-size: 17px; }
 .btn.wide { width: 100%; }
 
+/* 最窄的手機：圖跟字還是要在同一行 */
+@media (max-width: 350px) { .btn.big { padding-inline: 0.7em; font-size: 22px; } }
+
 /* 燈箱：米色鐵框、壓克力面、裡面一道黃線，跟牆上那塊同一家做的 */
 .btn:is(.red, .green) { filter: none; }
 .btn:is(.red, .green)::before {
@@ -241,7 +244,10 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
 /* 關閉鈕釘在右上角，字放大時右邊那塊換行也擠不掉它 */
 .sheet .paper > header { min-height: 44px; padding-right: 50px; }
 .paper > header h2 { font-family: 'Shrimp Sign', sans-serif; font-size: 25px; line-height: 1.2; white-space: nowrap; }
-.paper > header .icon { width: 34px; height: 34px; }
+.paper > header > .icon { width: 34px; height: 34px; }
+/* 切分頁的時候高度不要跟著跳 */
+.sheet.tall { height: min(74%, 660px); }
+.sheet.tall > .paper, .sheet.tall .body { flex: 1; }
 .paper > header .end { margin-left: auto; font-size: 22px; }
 .paper > .body {
     min-height: 0;

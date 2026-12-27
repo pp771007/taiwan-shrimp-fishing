@@ -4,6 +4,7 @@ import { useSession } from '../app/session.ts';
 import { MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS } from '../engine/balance.ts';
 import Paper from './Paper.vue';
 import Price from './Price.vue';
+import Words from './Words.vue';
 import { clock, money, rivalFaces } from './text.ts';
 
 const s = useSession();
@@ -14,7 +15,7 @@ const short = computed(() => MATCH_FEE - s.g.value.save.coins);
     <Paper title="蝦王賽" icon="trophy" look="poster">
         <template #end><span class="led">{{ clock(MATCH_MS) }}</span></template>
         <div class="foes"><figure v-for="r in MATCH_RIVALS" :key="r.id"><img :src="s.face(rivalFaces(r.id)[0]!)" alt="" /><figcaption>{{ r.name }}</figcaption></figure></div>
-        <p>釣最多隻的贏，同隻數比重量。位子用抽的。</p>
+        <p><Words text="釣最多隻的贏，同隻數比重量。位子用抽的。" /></p>
         <p class="prize">冠軍 <Price :n="MATCH_PRIZE" /></p>
         <template #footer>
             <button class="btn red big wide" :disabled="short > 0" @click="s.startMatch()">抽位子，開始<Price :n="-MATCH_FEE" /></button>
