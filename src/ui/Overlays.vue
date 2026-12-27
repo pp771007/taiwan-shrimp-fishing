@@ -18,10 +18,12 @@ const follow = () => {
     const x = at?.x ?? window.innerWidth / 2;
     const left = Math.min(window.innerWidth - w - MARGIN, Math.max(MARGIN, x - w / 2));
     const top = Math.max(66, (at?.y ?? 160) - el.offsetHeight - 14);
-    // 矮螢幕配大字時，櫃台的紙會頂到老闆頭上；沒地方放就不放，不要蓋住鈕
-    const desk = document.querySelector('.desk')?.getBoundingClientRect();
-    const hidden = desk && desk.left < left + w && desk.top < top + el.offsetHeight;
-    el.style.visibility = hidden ? 'hidden' : '';
+    // 矮螢幕的櫃台會頂到老闆頭上，橫著拿的大字會跟人頭同高；沒地方放就先不放，不要互相蓋住
+    const crowded = [...document.querySelectorAll('.desk, .shout > *, .gift')].some((other) => {
+        const r = other.getBoundingClientRect();
+        return r.left < left + w && r.right > left && r.top < top + el.offsetHeight && r.bottom > top;
+    });
+    el.style.visibility = crowded ? 'hidden' : '';
     el.style.transform = `translate(${left}px, ${top}px)`;
     el.style.setProperty('--tail', `${Math.min(w - 26, Math.max(26, x - left))}px`);
 };
@@ -44,7 +46,7 @@ onUnmounted(() => onFrame.delete(follow));
         <Transition name="pop">
             <div v-if="gift" :key="gift.key" class="gift">
                 <Icon :name="`drink:${gift.drink}`" />
-                <div><p>{{ gift.why }}</p><b>{{ drinkOf(gift.drink).name }}</b><p class="dim">{{ drinkOf(gift.drink).effect }}</p></div>
+                <div><p>{{ gift.why }}</p><b>{{ drinkOf(gift.drink).name }}</b><p class="dim"><Words :text="drinkOf(gift.drink).effect" /></p></div>
             </div>
         </Transition>
     </div>
@@ -58,7 +60,7 @@ onUnmounted(() => onFrame.delete(follow));
 .bubble p { text-wrap: pretty; animation: pop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1); }
 
 .shout { position: absolute; top: 27%; right: 0; left: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.shout b { --o: #3b2219; color: #fff; font-size: 52px; line-height: 1.05; rotate: -3deg; }
+.shout b { --o: #3b2219; color: #fff; font-size: min(52px, 13vw); line-height: 1.05; rotate: -3deg; }
 .shout.bad b { --o: #a3150f; }
 .shout.good b { --o: #126845; color: #ffe95a; }
 .shout.plain b { font-size: 38px; }

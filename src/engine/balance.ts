@@ -201,16 +201,17 @@ export type DrinkId = 'tea' | 'sarsaparilla' | 'sport' | 'energy' | 'ramune';
 export interface Drink {
     id: DrinkId;
     name: string;
-    effect: string;
+    /** 窄的地方從哪裡換行 */
+    effect: readonly string[];
     weight: number;
 }
 export const DRINK_MS = 90_000;
 export const DRINKS: readonly Drink[] = [
-    { id: 'tea', name: '冰紅茶', effect: '蝦子咬著不放比較久', weight: 30 },
-    { id: 'sarsaparilla', name: '沙士', effect: '蝦子來得更快', weight: 26 },
-    { id: 'sport', name: '運動飲料', effect: '蝦子比較沒力', weight: 20 },
-    { id: 'energy', name: '提神飲料', effect: '真的吃餌時浮標會發亮', weight: 14 },
-    { id: 'ramune', name: '彈珠汽水', effect: '每次都有第二隻靠過來', weight: 10 },
+    { id: 'tea', name: '冰紅茶', effect: ['蝦子咬著不放', '比較久'], weight: 30 },
+    { id: 'sarsaparilla', name: '沙士', effect: ['蝦子來得更快'], weight: 26 },
+    { id: 'sport', name: '運動飲料', effect: ['蝦子比較沒力'], weight: 20 },
+    { id: 'energy', name: '提神飲料', effect: ['真的吃餌時', '浮標會發亮'], weight: 14 },
+    { id: 'ramune', name: '彈珠汽水', effect: ['每次都有', '第二隻靠過來'], weight: 10 },
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 

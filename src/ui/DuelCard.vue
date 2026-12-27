@@ -27,5 +27,6 @@ img { width: 58px; height: 58px; flex: none; border-radius: 50%; background: #a9
 .say b { font-size: 21px; font-weight: 400; }
 .say p { color: var(--dim); font-size: 17px; }
 .wait { position: absolute; right: 22px; bottom: 5px; left: 22px; height: 4px; border-radius: 2px; background: var(--red); transform-origin: 0 50%; }
-@media (min-aspect-ratio: 1/1) { .dare { right: auto; bottom: var(--edge-b); left: 50%; width: 400px; translate: -50% 0; } }
+/* 擺中間，螢幕不夠寬就往右讓，左下角四個東西都要按得到 */
+@media (min-aspect-ratio: 1/1) { .dare { right: max(var(--edge-r), min(50% - 200px, 100% - 700px)); bottom: var(--edge-b); left: auto; width: min(400px, 100% - 310px); } }
 </style>

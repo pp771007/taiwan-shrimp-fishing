@@ -74,7 +74,7 @@ const look = computed(() => {
             </template>
 
             <template v-else-if="m.kind === 'elsewhere'">
-                <h2 class="title">另一個分頁在玩</h2>
+                <h2 class="title"><Words :text="['另一個', '分頁在玩']" /></h2>
                 <button class="btn red big wide" @click="reload">換到這裡玩</button>
             </template>
 
@@ -104,7 +104,7 @@ const look = computed(() => {
 .cite { font-family: 'Shrimp Hand', serif; font-size: 21px; }
 .sum { font-size: 21px; }
 .sum .pen { font-size: 38px; font-weight: 400; line-height: 1.1; }
-.sum.two { display: flex; align-items: baseline; gap: 22px; }
+.sum.two { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 22px; white-space: nowrap; }
 .faces { position: relative; display: flex; justify-content: center; }
 .faces .seal { right: -34px; }
 .faces img { width: 104px; height: 116px; border: 5px solid #fff; background: #a9cfe8; box-shadow: 0 2px 6px rgb(60 30 0 / 0.45); object-fit: cover; rotate: -2.5deg; }
@@ -131,8 +131,15 @@ const look = computed(() => {
 .king .seal { right: 4px; mix-blend-mode: normal; background: #fffaf0; }
 .stars { display: flex; gap: 6px; }
 .stars .icon { width: 62px; height: 62px; }
-@media (max-height: 440px) {
+/* 小手機：照片縮一點，獎品才不用捲 */
+@media (max-height: 620px) {
     .board { gap: 7px; }
+    .award .title { font-size: 34px; }
+    .faces img { width: 84px; height: 92px; }
+    .cup img { width: 88px; height: 88px; }
+    .cup .icon { width: 62px; height: 62px; }
+}
+@media (max-height: 440px) {
     .board .title { font-size: 30px; }
     .faces img { width: 70px; height: 78px; }
     .cup img { width: 72px; height: 72px; }
@@ -140,5 +147,25 @@ const look = computed(() => {
     .king img { max-height: 120px; }
     .up { padding: 6px 18px; font-size: 32px; }
     .quote { display: none; }
+    .table li { padding-block: 1px; }
+}
+/* 橫著拿：照片一欄、其他的一欄，獎品和名次才不會被按鈕蓋住 */
+@media (max-height: 440px) and (min-aspect-ratio: 1/1) {
+    .award { display: grid; grid-template-columns: auto minmax(0, 1fr); place-items: center; gap: 5px 14px; width: min(100%, 580px); padding-block: 0 4px; }
+    .award > * { grid-column: 2; }
+    .award > .title, .award > .btn.red { grid-column: 1 / -1; }
+    .award > .faces, .award > .cup, .award > .king { grid-column: 1; margin: 0 34px 10px 12px; }
+    .award > .faces, .award > .king { grid-row: 2 / span 3; }
+    .award > .king { width: 200px; }
+    .award > .cup { margin-inline: 46px 52px; }
+    .award > .table { grid-row: 2 / span 3; }
+    .award > .table ~ :not(.btn.red) { grid-column: 1; }
+}
+@media (max-width: 350px) {
+    .table li { gap: 0 5px; padding: 4px 2px; font-size: 16px; }
+    .table .pen { font-size: 17px; }
+    .table b { width: 14px; }
+    .table .w { min-width: 4.4em; }
+    .faces .seal { right: -12px; }
 }
 </style>

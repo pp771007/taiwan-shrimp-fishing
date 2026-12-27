@@ -16,7 +16,7 @@ const have = computed(() => DRINKS.filter((d) => (g.value.save.drinks[d.id] ?? 0
     <Paper title="飲料" icon="drink" look="fridge">
         <div v-for="d in have" :key="d.id" class="line">
             <Icon :name="`drink:${d.id}`" />
-            <div class="grow"><h3>{{ d.name }}<small v-if="g.save.drinks[d.id]"> ×{{ g.save.drinks[d.id] }}</small></h3><p class="dim">{{ d.effect }}</p></div>
+            <div class="grow"><h3>{{ d.name }}<small v-if="g.save.drinks[d.id]"> ×{{ g.save.drinks[d.id] }}</small></h3><p class="dim"><Words :text="d.effect" /></p></div>
             <span v-if="g.save.sip?.drink === d.id" class="led">{{ clock(g.save.sip.leftMs) }}</span>
             <button v-else class="btn small green" @click="s.drink(d.id)">喝</button>
         </div>
