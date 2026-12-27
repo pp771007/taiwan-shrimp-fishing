@@ -1,5 +1,5 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
-import { inject, ref, shallowReactive, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
+import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
 import { RIVALS, baitOf, colorOf, rigOf, sizeRank, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { Game, newSave, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
@@ -10,6 +10,7 @@ import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import { World } from '../world/world.ts';
 import { rivalFaces } from '../ui/text.ts';
+import { Darkroom } from './darkroom.ts';
 import { BOSS, LINES, NPC_NAMES, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
@@ -55,9 +56,6 @@ export interface Coach {
 }
 
 const PULSE_S = 0.2;
-/** 兩張照片隔多久洗；第一張等紙攤開的動畫跑完 */
-const WASH_GAP_S = 0.04;
-const WASH_WAIT_S = 0.24;
 const SAVE_EVERY_S = 12;
 const SHOUT_MS = 1700;
 const NOTE_MS = 3200;
@@ -128,12 +126,7 @@ export class Session {
     readonly onFrame = new Set<(dt: number) => void>();
 
     private readonly modals: Modal[] = [];
-    /** 洗好的照片。還沒好先空著，好了用到的畫面自己會換上 */
-    private readonly prints = shallowReactive(new Map<string, string>());
-    private readonly washing = new Map<string, Promise<string>>();
-    /** 排隊等洗的。捏一隻蝦要算十幾毫秒，慢的手機七十，所以沒人要看就不洗，要看的一次洗一張 */
-    private readonly darkroom: (() => void)[] = [];
-    private washIn = 0;
+    private readonly darkroom = new Darkroom();
     private last = 0;
     private pulse = 0;
     private sinceSave = 0;
@@ -183,10 +176,7 @@ export class Session {
         this.audio.tick(dt);
         this.fade(dt);
         for (const f of this.onFrame) f(dt);
-        if (this.darkroom.length && (this.washIn -= dt) <= 0) {
-            this.washIn = WASH_GAP_S;
-            this.darkroom.shift()!();
-        }
+        this.darkroom.tick(dt);
         this.pulse -= dt;
         if (this.pulse <= 0) {
             this.pulse = PULSE_S;
@@ -881,29 +871,19 @@ export class Session {
 
     photo(species: SpeciesId, color?: ColorId): string {
         const key = `${species}:${color ?? ''}`;
-        void this.wash(key, () => photograph(this.world.renderer, this.world.env, species, 360, color));
-        return this.prints.get(key) ?? BLANK;
+        void this.darkroom.wash(key, () => photograph(this.world.renderer, this.world.env, species, 360, color));
+        return this.darkroom.prints.get(key) ?? BLANK;
     }
     face(id: PersonId | 'me'): string {
         void this.pose(id);
-        return this.prints.get(this.faceKey(id)) ?? BLANK;
+        return this.darkroom.prints.get(this.faceKey(id)) ?? BLANK;
     }
     /** 換了造型就是另一張 */
     private faceKey(id: PersonId | 'me'): string {
         return id === 'me' ? JSON.stringify(this.game.save.me.look) : id;
     }
     private pose(id: PersonId | 'me', now = false): Promise<string> {
-        return this.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);
-    }
-    private wash(key: string, shoot: () => Promise<string>, now = false): Promise<string> {
-        const already = this.washing.get(key);
-        if (already) return already;
-        if (!this.darkroom.length) this.washIn = WASH_WAIT_S;
-        const job = now ? shoot() : new Promise<void>((turn) => this.darkroom.push(turn)).then(shoot);
-        this.washing.set(key, job);
-        // 顯示卡半路被收走：下次用到再洗
-        job.then((url) => this.prints.set(key, url), () => this.washing.delete(key));
-        return job;
+        return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);
     }
     /** 拉開鐵門之前先把每一類照片拍過一張，畫法準備好了後面才不會頓。眼前的對手一坐下就要露臉，也先拍 */
     async prepare(): Promise<void> {
@@ -912,7 +892,7 @@ export class Session {
         const rival = RIVALS[this.game.save.rank];
         await Promise.allSettled([
             ...(rival ? rivalFaces(rival.id) : ['uncle' as const]).map((id) => this.pose(id, true)),
-            ...(['female', 'soft'] as const).map((id) => this.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
+            ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
         ]);
         this.ready.value = true;
     }
