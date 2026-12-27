@@ -18,11 +18,19 @@ export const FLOAT_TOP = 0.2;
 /** `sink` 1 個單位，浮標下去多少公尺 */
 const SINK_M = 0.088;
 
+/** 線多緊直接看線：平常幾乎透明，拉的時候變白、變黃，快斷了是紅的 */
+const LINE = { idle: new THREE.Color('#e9f6f2'), easy: new THREE.Color('#ffffff'), tight: new THREE.Color('#ffd24a'), red: new THREE.Color('#ff2414') };
+const LINE_SWELL = { idle: 1, pull: 2.6, red: 4.8 } as const;
+/** 畫面比這個矮，線就要畫粗一點，不然看不出顏色 */
+const LINE_FULL_PX = 700;
+
 const ALONG = new THREE.Vector3(0, 0, -1);
 
 /** 中心線會變形的管子：每一格重算頂點 */
 class BentTube {
     readonly mesh: THREE.Mesh;
+    /** 整根變粗幾倍 */
+    swell = 1;
     private readonly pos: THREE.BufferAttribute;
     private readonly normal: THREE.BufferAttribute;
     private readonly radii: number[];
@@ -65,7 +73,7 @@ class BentTube {
             if (Math.abs(t.y) > 0.95) u.set(1, 0, 0);
             v.crossVectors(t, u).normalize();
             u.crossVectors(v, t).normalize();
-            const r = this.radii[i]!;
+            const r = this.radii[i]! * this.swell;
             for (let k = 0; k < sides; k++) {
                 const a = (k / sides) * Math.PI * 2;
                 const c = Math.cos(a);
@@ -136,6 +144,7 @@ export class Tackle {
     private mirror: THREE.Group;
     private rod: BentTube;
     private hook: THREE.Group;
+    private readonly lineMat = new THREE.MeshBasicMaterial({ color: LINE.idle.clone(), transparent: true, opacity: 0.78, toneMapped: false });
     private readonly line: BentTube;
     private readonly lower: BentTube;
     private readonly points = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
@@ -148,9 +157,8 @@ export class Tackle {
     constructor() {
         this.rod = this.makeRod('public');
         this.hook = hookModel('pair');
-        const lineMat = new THREE.MeshBasicMaterial({ color: '#e9f6f2', transparent: true, opacity: 0.78 });
-        this.line = new BentTube(Array.from({ length: 16 }, () => 0.0011), 4, lineMat);
-        this.lower = new BentTube(Array.from({ length: 6 }, () => 0.001), 4, lineMat);
+        this.line = new BentTube(Array.from({ length: 16 }, () => 0.0011), 4, this.lineMat);
+        this.lower = new BentTube(Array.from({ length: 6 }, () => 0.001), 4, this.lineMat);
         for (const m of [this.line.mesh, this.lower.mesh]) m.renderOrder = 4;
         // 水面上的倒影：同一支浮標上下顛倒、淡淡的
         this.mirror = this.float.clone(true);
@@ -226,14 +234,27 @@ export class Tackle {
         this.hand.hold(grip.clone().addScaledVector(out, len * 0.05), out, elbow);
     }
 
-    /** 竿尾到浮標那段線；`slack` 垂多少 */
-    string(to: THREE.Vector3, slack: number): void {
+    /** 竿尾到浮標那段線；`slack` 垂多少、`belly` 鬆的時候往哪邊飄、`hum` 繃到發抖的幅度 */
+    string(to: THREE.Vector3, slack: number, belly: THREE.Vector3 | null = null, hum = 0): void {
         const n = this.linePts.length;
         for (let i = 0; i < n; i++) {
             const s = i / (n - 1);
-            this.linePts[i]!.lerpVectors(this.tip, to, s).y -= Math.sin(s * Math.PI) * slack;
+            const p = this.linePts[i]!.lerpVectors(this.tip, to, s);
+            const mid = Math.sin(s * Math.PI);
+            p.y -= mid * slack;
+            if (belly) p.addScaledVector(belly, mid * slack + mid * hum * (i % 2 ? 1 : -1));
         }
         this.line.set(this.linePts);
+    }
+
+    /** `strain`：`null` 沒在拉，0 鬆的 … 1 快斷；`red` 該放手了；`tall` 畫面多高 */
+    dye(strain: number | null, red: boolean, tall: number): void {
+        const { color } = this.lineMat;
+        if (strain === null) color.copy(LINE.idle);
+        else if (red) color.copy(LINE.red);
+        else color.copy(LINE.easy).lerp(LINE.tight, strain);
+        this.lineMat.opacity = strain === null ? 0.78 : 1;
+        this.line.swell = this.lower.swell = strain === null ? LINE_SWELL.idle : (red ? LINE_SWELL.red : LINE_SWELL.pull) * Math.max(1, LINE_FULL_PX / tall);
     }
 
     /** 浮標站在水上：`sink` 沉多少、`slide` 左右滑多少由外面算進 x z */

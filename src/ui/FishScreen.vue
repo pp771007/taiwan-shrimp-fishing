@@ -4,15 +4,14 @@ import { useSession } from '../app/session.ts';
 import { HOUR_MS, RIVALS } from '../engine/balance.ts';
 import { DUEL_GOAL } from '../engine/game.ts';
 import CatchCard from './CatchCard.vue';
-import CoachPanel from './CoachPanel.vue';
 import DuelCard from './DuelCard.vue';
 import Coins from './Coins.vue';
-import FightGauge from './FightGauge.vue';
+import GuideHand from './GuideHand.vue';
 import Icon from './Icon.vue';
 import { clock, jin, rivalFaces } from './text.ts';
 
 const s = useSession();
-const { g, card, coach } = s;
+const { g, card } = s;
 const LOW_MS = 50_000;
 const left = computed(() => (g.value.match ? g.value.match.leftMs : g.value.save.ticketMs));
 const rival = computed(() => RIVALS[g.value.save.rank]);
@@ -25,12 +24,13 @@ const ranking = computed(() => {
     if (!m) return [];
     return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: g.value.save.me.name, count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
-/** 看戰利品、拉扯的時候，旁邊的鈕先收起來 */
-const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'fight');
+const fighting = computed(() => g.value.fishing.phase === 'fight');
+/** 線在水裡：眼睛只看浮標，其他的退到後面 */
+const watching = computed(() => g.value && s.watching);
 </script>
 
 <template>
-    <div class="fish">
+    <div class="fish" :class="{ watching, fighting }">
         <div class="top">
             <div class="row">
                 <button class="led" :class="{ low: left < LOW_MS }" :aria-label="`暫停，還剩 ${clock(left)}`" @click="s.sheet.value = 'time'"><i class="pause" />{{ clock(left) }}</button>
@@ -57,7 +57,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
         </div>
 
         <Transition name="fade">
-            <div v-if="!quiet" class="tools">
+            <div v-if="!card && !fighting" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
                 <button v-if="g.save.sip || drinks" class="cell" @click="s.sheet.value = 'drinks'">
@@ -69,9 +69,8 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
             </div>
         </Transition>
 
-        <FightGauge v-if="g.fishing.phase === 'fight'" />
-        <CoachPanel v-if="coach" />
-        <Transition name="rise"><DuelCard v-if="g.duel && !g.duel.on && !quiet && g.fishing.phase !== 'bite'" /></Transition>
+        <GuideHand />
+        <Transition name="rise"><DuelCard v-if="g.duel && !g.duel.on && g.fishing.phase === 'ready'" /></Transition>
         <Transition name="rise"><CatchCard v-if="card" :card="card" /></Transition>
         <span class="sr" role="status">{{ g.save.window.count }} 隻 {{ jin(g.save.window.g) }}，每 {{ HOUR_MS / 60000 }} 分鐘重算</span>
     </div>
@@ -80,6 +79,11 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 <style scoped>
 .fish { position: absolute; inset: 0; overflow: hidden; }
 .top { position: absolute; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.led:not(.low), .right, .goal, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
+/* 時間後面是跑馬燈和價目表，變透明會跟它們的字疊在一起，所以是變暗 */
+.watching .led:not(.low) { filter: brightness(0.45); }
+.watching :is(.duel, .score, .tools) { opacity: 0.4; }
+.watching :is(.right, .goal:not(.duel)), .fighting :is(.duel, .score) { opacity: 0; visibility: hidden; }
 .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; width: 100%; }
 .right { flex: 1 0 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .pause { flex: none; width: 13px; height: 17px; margin-right: 9px; border: solid currentColor; border-width: 0 4.5px; }

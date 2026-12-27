@@ -17,7 +17,7 @@ const STEPS = [
     ['首頁', () => {}],
     ['坐下', () => {
         const { game } = window.session;
-        Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'nibble', 'strike', 'fight', 'stow'] });
+        Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'strike', 'fight'] });
         game.save.me.name = '阿蝦';
         window.session.sit([1, 2, 3, 7, 10].find((i) => !game.npcs.some((n) => n.seat.id === i)));
     }],

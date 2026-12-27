@@ -12,7 +12,7 @@ interface Skill {
     react: readonly [number, number];
     /** 把試探、假動作看成吃餌的機率 */
     fooled: number;
-    /** 秤上的字變了（拉、放、撐住）之後多久照做 */
+    /** 線變紅、變回白之後多久才放開、再按 */
     letGo: readonly [number, number];
     /** 看得到水裡有蝦影、會往熱點下竿 */
     reads: number;
@@ -20,17 +20,13 @@ interface Skill {
     greedy: number;
     /** 等的時候看什麼：兩隻誰比較急、只看第一隻開始抖沒、什麼都不看 */
     heeds: 'both' | 'shake' | 'none';
-    /** 牠夾住池底，知道要撐著的機率 */
-    holds: number;
-    /** 牠往旁邊拖之後多久才帶對方向 */
-    leans: readonly [number, number];
     /** 兩竿之間的空檔 */
     idle: readonly [number, number];
 }
 const SKILLS: Skill[] = [
-    { name: '第一次玩', react: [500, 1300], fooled: 0.16, letGo: [420, 800], reads: 0.25, greedy: 0.3, heeds: 'shake', holds: 0.5, leans: [700, 1500], idle: [1500, 3500] },
-    { name: '看得懂浮標', react: [450, 900], fooled: 0.05, letGo: [320, 620], reads: 0.6, greedy: 0.6, heeds: 'both', holds: 0.85, leans: [400, 900], idle: [900, 2000] },
-    { name: '熟練', react: [350, 700], fooled: 0.02, letGo: [240, 440], reads: 0.9, greedy: 0.95, heeds: 'both', holds: 0.97, leans: [250, 550], idle: [600, 1300] },
+    { name: '第一次玩', react: [500, 1300], fooled: 0.16, letGo: [420, 800], reads: 0.25, greedy: 0.3, heeds: 'shake', idle: [1500, 3500] },
+    { name: '看得懂浮標', react: [450, 900], fooled: 0.05, letGo: [320, 620], reads: 0.6, greedy: 0.6, heeds: 'both', idle: [900, 2000] },
+    { name: '熟練', react: [350, 700], fooled: 0.02, letGo: [240, 440], reads: 0.9, greedy: 0.95, heeds: 'both', idle: [600, 1300] },
 ];
 
 const STEP = 25;
@@ -48,7 +44,7 @@ function awaits(f: Fishing, heeds: Skill['heeds']): boolean {
 }
 
 function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onStep?: () => void) {
-    let idle = 0, act = -1, fooledAt = false, release = 0, waits = false, minute = 0, grips = true, was: string | null = null;
+    let idle = 0, act = -1, fooledAt = false, release = 0, waits = false, minute = 0, was = false;
     let spot: { x: number; z: number } | null = null;
     const f = game.fishing;
     const until = game.save.playedMs + HOUR_MS;
@@ -93,19 +89,14 @@ function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onS
                 fooledAt = false;
             }
         } else if (f.phase === 'fight' && f.fight) {
-            // 秤上寫什麼就做什麼，只是慢半拍
-            const { call, dir } = f.fight;
-            const side = call === 'left' || call === 'right';
-            if (call !== was) {
-                was = call;
-                release = rng.range(...(side ? skill.leans : skill.letGo));
-                if (call === 'grip') grips = rng.chance(skill.holds);
+            // 線紅就放、不紅就拉，只是慢半拍
+            const { red } = f.fight;
+            if (red !== was) {
+                was = red;
+                release = rng.range(...skill.letGo);
             }
             release -= STEP;
-            if (release <= 0) {
-                f.setHold(call !== 'let' && (call !== 'grip' || grips));
-                if (side) f.lean = -dir;
-            }
+            if (release <= 0) f.setHold(!red);
         } else if (f.phase === 'landed') game.stow();
         game.tick(STEP);
         onStep?.();
@@ -211,9 +202,7 @@ function choices(gear: keyof typeof GEARS) {
         '死等第二隻': { greedy: 1, heeds: 'none' },
         '反應慢一倍': { react: [900, 1800] },
         '不看蝦影、不守點': { reads: 0 },
-        '彈了慢一倍才放手': { letGo: [640, 1240] },
-        '夾住就放手，不撐': { holds: 0 },
-        '拖線不帶方向': { leans: [9e9, 9e9] },
+        '線紅了慢一倍才放手': { letGo: [640, 1240] },
     };
     let first = 0;
     const rows = Object.entries(ways).map(([name, way]) => {

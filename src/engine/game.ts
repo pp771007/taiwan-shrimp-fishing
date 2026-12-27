@@ -175,7 +175,7 @@ const UNCLE_SEAT = 9;
 /** 下竿離別人的浮標這麼近會炒米粉 */
 const NOODLE_M = 0.42;
 /** 前幾隻最好釣，再釣這麼多隻之後全開 */
-const EASY_CAUGHT = 10;
+export const EASY_CAUGHT = 10;
 const SEASON_CAUGHT = 70;
 /** 會拉一隻了，才有第二隻來湊熱鬧 */
 const MATES_FROM = 3;
@@ -355,13 +355,13 @@ export class Game {
         if (this.save.bait === id) return true;
         this.save.bait = id;
         // 已經有蝦在吃的那一份不收回，換的餌從下一竿開始
-        if (this.fishing.phase === 'soak') this.fishing.strike();
+        this.fishing.reel();
         return true;
     }
     setDepth(depth: Depth): void {
         if (this.save.depth === depth) return;
         this.save.depth = depth;
-        if (this.fishing.phase === 'soak') this.fishing.strike();
+        this.fishing.reel();
     }
 
     drink(id: DrinkId): boolean {
@@ -442,11 +442,11 @@ export class Game {
         this.out.push({ type: 'duelAsk', id: this.duel.id });
     }
     private tickDuel(ms: number): void {
-        const calm = this.fishing.phase === 'ready' || this.fishing.phase === 'soak';
+        // 線在水裡的時候眼睛要看浮標，等他收竿了再來問
+        const calm = this.fishing.phase === 'ready';
         if (!this.duel && this.save.window.ms >= this.duelAt && calm && this.blackoutMs <= 0 && !this.fishing.stalked) this.askDuel();
         const { duel } = this;
         if (!duel) return;
-        // 還沒回他，蝦就來吃了：先顧蝦，他等一下
         if (duel.on || calm) duel.leftMs -= ms;
         // 時間到了但正在拉，讓他拉完
         if (duel.leftMs > 0 || (duel.on && this.finishing)) return;

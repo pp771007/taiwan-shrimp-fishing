@@ -112,16 +112,19 @@ async function hero() {
     await page.close();
 }
 
-/** 水面、浮標、手勢。`dip`：浮標沉下去多少 */
+/** 水面、浮標、手勢 */
 const pond = (inner) => `<svg class="pond" viewBox="0 0 270 168" preserveAspectRatio="xMidYMid slice"><defs><clipPath id="up"><path d="M0 0h270v77H0z"/></clipPath><linearGradient id="w" x2="0" y2="1"><stop stop-color="#2f9d80"/><stop offset="1" stop-color="#0f4f42"/></linearGradient></defs><rect width="270" height="168" fill="url(#w)"/><rect width="270" height="44" fill="#cfe5dc"/><path d="M0 0h270v28H0z" fill="#1f7f56"/><path d="M0 44q22-7 45 0t45 0 45 0 45 0 45 0 45 0" fill="none" stroke="#fff" stroke-width="3" opacity=".7"/>${inner}</svg>`;
 const float = (x, y, tilt = 0) => `<g transform="translate(${x} ${y}) rotate(${tilt})" stroke="#2a1d18" stroke-width="2.6"><path d="M0-60v-14" stroke-width="3"/><rect x="-7" y="-62" width="14" height="17" fill="#ff4a2c"/><rect x="-7" y="-45" width="14" height="13" fill="#fff6d8"/><rect x="-7" y="-32" width="14" height="13" fill="#ff9d2e"/><rect x="-7" y="-19" width="14" height="13" fill="#fff6d8"/><path d="M-7-6h14c4 16 1 30-7 38-8-8-11-22-7-38z" fill="#1c7a35"/></g>`;
 const ripple = (x, y, k = 1) => `<g fill="none" stroke="#fff" stroke-width="3"><ellipse cx="${x}" cy="${y}" rx="${22 * k}" ry="${7 * k}"/><ellipse cx="${x}" cy="${y}" rx="${38 * k}" ry="${12 * k}" opacity=".55"/></g>`;
 const arrow = (d, tip) => `<path d="${d}" fill="none" stroke="#2a1d18" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="${tip}" fill="none" stroke="#2a1d18" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#ffd94a" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="${tip}" fill="none" stroke="#ffd94a" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+/** 手指按著的那一圈；拉的時候從竿尾到水面的線，連著浮標 */
+const press = (x, y) => `<circle cx="${x}" cy="${y}" r="17" fill="none" stroke="#fff" stroke-width="5"/>`;
+const line = (x, color, w) => `<path d="M${x}-4v112" stroke="#2a1d18" stroke-width="${w + 5}"/><path d="M${x}-4v112" stroke="${color}" stroke-width="${w}"/><g transform="translate(${x} 72) scale(.72)">${float(0, 0)}</g>`;
 const STEPS = [
     ['丟下去', '拖到想釣的地方，放開', (hand) => `${ripple(176, 86)}<circle cx="176" cy="86" r="17" fill="none" stroke="#fff04d" stroke-width="4"/>${arrow('M92 140Q112 104 146 98', 'M130 88l17 10-11 15')}${hand(66, 104)}`],
     ['盯著浮標', '抖兩下是在試，沉下去停住才是真的吃了', () => `${float(92, 62, 7)}${ripple(92, 74)}<path d="M66 40l-9-7M118 38l9-8" stroke="#2a1d18" stroke-width="4" stroke-linecap="round"/><g opacity=".3">${float(196, 122)}</g><g clip-path="url(#up)">${float(196, 122)}</g>${ripple(196, 76, 1.15)}`],
-    ['往上滑', '慢了牠就跑了', (hand) => `${ripple(98, 110, 1.3)}${float(98, 96, -8)}${arrow('M190 132V66', 'M172 84l18-20 18 20')}${hand(178, 98)}`],
-    ['按住拉', '牠一彈，馬上放手', (hand, shrimp) => `${ripple(110, 100, 1.7)}<image href="${shrimp}" x="42" y="10" width="136" height="136"/>${hand(190, 88)}`],
+    ['沉下去就按住', '慢了牠就跑了', (hand) => `<g opacity=".3">${float(104, 122)}</g><g clip-path="url(#up)">${float(104, 122)}</g>${ripple(104, 76, 1.15)}${press(211, 90)}${hand(172, 80)}`],
+    ['線紅就放', '變白了再按住拉', (hand) => `${line(104, '#fff', 5)}${ripple(104, 108)}${press(41, 100)}${hand(2, 90)}${line(182, '#ff3b22', 9)}${ripple(182, 108)}${hand(190, 90)}`],
 ];
 
 async function panels() {

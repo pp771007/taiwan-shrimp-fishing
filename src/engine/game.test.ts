@@ -25,13 +25,9 @@ function run(game: Game, until: () => boolean, limitMs = 240_000): GameEvent[] {
     }
     throw new Error(`等不到（停在 ${game.fishing.phase}）`);
 }
-/** 用該有的手法把一隻拉上來：彈就放、夾住就撐、往旁邊跑就往反方向帶 */
+/** 用該有的手法把一隻拉上來：按著拉，線紅了就放 */
 function pull(f: Fishing): void {
-    if (f.phase !== 'fight') return;
-    const { move, next, warning, tension, breakAt, dir } = f.fight!;
-    const doing = move ?? (warning ? next : null);
-    f.lean = doing === 'run' ? -dir : 0;
-    f.setHold(doing !== 'flick' && tension < breakAt * (doing === 'grip' ? 0.9 : 0.6));
+    if (f.fight) f.setHold(!f.fight.red);
 }
 /** 正在吃、第二隻也靠過來了的那一刻 */
 function mated(seed: number): Game {
@@ -182,7 +178,7 @@ describe('釣', () => {
     it('蝦子在吃的時候換成免費的餌，照樣扣鉤子上那一份', () => {
         const game = seated({ bait: 'liver', baits: { liver: 5 } });
         game.cast(...ahead(game), 1000);
-        run(game, () => game.fishing.phase === 'bite');
+        run(game, () => game.fishing.phase === 'bite' && game.fishing.phaseT > 400);
         game.useBait('dry');
         game.fishing.strike();
         game.tick(20);
@@ -263,18 +259,18 @@ describe('釣', () => {
         expect(after(false)).toBeLessThan(0.3);
     });
 
-    it('拖著線跑：手指往反方向帶才拉得動', () => {
-        const after = (lean: number) => {
+    it('拖著線跑：硬拉會斷，線紅了放開就沒事', () => {
+        const after = (stubborn: boolean) => {
             const game = seated();
             fight(game);
-            Object.assign(game.fishing.fight!, { move: 'run', dir: 1, moveLeft: 1200, lift: 0.3, tension: 0.2, strength: 1 });
-            game.fishing.setHold(true);
-            game.fishing.lean = lean;
-            for (let t = 0; t < 600 && game.fishing.phase === 'fight'; t += 20) game.tick(20);
-            return game.fishing.fight?.tension ?? 1;
+            Object.assign(game.fishing.fight!, { move: 'run', dir: 1, moveLeft: 1400, lift: 0.3, tension: 0.35, strength: 1 });
+            for (let t = 0; t < 1400 && game.fishing.fight; t += 20) {
+                game.fishing.setHold(stubborn || !game.fishing.fight.red);
+                game.tick(20);
+            }
+            return game.fishing.phase;
         };
-        expect(after(-1)).toBeLessThan(0.45);
-        expect(after(1)).toBeGreaterThan(0.5);
+        expect([after(true), after(false)]).toEqual(['busy', 'fight']);
     });
 
     it('同一個點連續中，蝦子越聚越多；跑掉一隻就散光，換個地方也散光', () => {
@@ -303,7 +299,7 @@ describe('釣', () => {
         expect(game.drain().some((e) => e.type === 'scatter')).toBe(true);
     });
 
-    it('最爛的裝備、勾在嘴邊的蝦王，照著秤上的字也拉得上來', () => {
+    it('最爛的裝備、勾在嘴邊的蝦王，線紅就放、不紅就拉也拉得上來', () => {
         const took = Array.from({ length: 12 }, (_, i) => {
             const game = seated({}, i + 1);
             fight(game);
@@ -311,9 +307,7 @@ describe('釣', () => {
             Object.assign(f, { hooked: [speciesOf('king')] });
             Object.assign(f.fight!, { lead: speciesOf('king'), strength: 2.07, breakAt: 0.82 });
             for (let t = 0; t < 120_000; t += 20) {
-                const { call } = f.fight!;
-                f.setHold(call !== 'let');
-                f.lean = call === 'left' ? -1 : call === 'right' ? 1 : 0;
+                pull(f);
                 f.tick(20);
                 if (f.phase !== 'fight') return t;
             }
@@ -330,17 +324,15 @@ describe('釣', () => {
         expect(game.fishing.phase).toBe('soak');
     });
 
-    it('秤上寫什麼就做什麼，慢 0.3 秒也不會斷線', () => {
+    it('線紅就放、不紅就拉，慢 0.3 秒也不會斷線', () => {
         const lost = Array.from({ length: 60 }, (_, seed): number => {
             const game = seated({ stats: { ...newSave().stats, caught: 90 } }, seed);
             fight(game);
             const f = game.fishing;
-            const lag = Array<string>(15).fill('pull');
+            const lag = Array<boolean>(15).fill(false);
             while (f.fight) {
-                lag.push(f.fight.call);
-                const call = lag.shift()!;
-                f.setHold(call !== 'let');
-                if (call === 'left' || call === 'right') f.lean = call === 'left' ? -1 : 1;
+                lag.push(f.fight.red);
+                f.setHold(!lag.shift());
                 game.tick(20);
             }
             return f.phase === 'landed' ? 0 : 1;

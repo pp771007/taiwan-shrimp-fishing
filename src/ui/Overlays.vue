@@ -6,9 +6,23 @@ import Icon from './Icon.vue';
 import Words from './Words.vue';
 
 /** 不用按、自己會消失的東西：旁人講話、大字、小條、老闆請的飲料 */
-const { bubble, shout, notes, gift, world, onFrame } = useSession();
+const { bubble, shout, notes, gift, screen, world, onFrame } = useSession();
 const box = useTemplateRef<HTMLElement>('box');
+const words = useTemplateRef<HTMLElement>('words');
 const MARGIN = 12;
+/** 大字貼在浮標尖上面：眼睛本來就在看那裡 */
+const ABOVE_PX = 12;
+const TOP_PX = 60;
+const stick = () => {
+    const el = words.value;
+    if (!el || screen.value !== 'fish') return;
+    const { x, y } = world.where();
+    const half = el.offsetWidth / 2 + MARGIN;
+    el.style.left = `${Math.max(half, Math.min(window.innerWidth - half, x))}px`;
+    el.style.top = `${Math.max(TOP_PX, y - el.offsetHeight - ABOVE_PX)}px`;
+};
+onFrame.add(stick);
+onUnmounted(() => onFrame.delete(stick));
 const follow = () => {
     const el = box.value;
     const b = bubble.value;
@@ -36,7 +50,7 @@ onUnmounted(() => onFrame.delete(follow));
         <div v-if="bubble" ref="box" class="bubble"><p :key="bubble.key"><Words :text="bubble.text" /></p></div>
 
         <Transition name="pop">
-            <div v-if="shout" :key="shout.key" class="shout" :class="shout.tone" role="status"><b class="sign huge">{{ shout.text }}</b><span v-if="shout.sub">{{ shout.sub }}</span></div>
+            <div v-if="shout" ref="words" :key="shout.key" class="shout" :class="shout.tone" role="status"><b class="sign huge">{{ shout.text }}</b><span v-if="shout.sub">{{ shout.sub }}</span></div>
         </Transition>
 
         <TransitionGroup name="pop" tag="div" class="notes">
@@ -59,11 +73,11 @@ onUnmounted(() => onFrame.delete(follow));
 .bubble::after { border-width: 7px; border-top: 9px solid #fff; border-bottom: 0; }
 .bubble p { text-wrap: pretty; animation: pop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1); }
 
-.shout { position: absolute; top: 27%; right: 0; left: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.shout b { --o: #3b2219; color: #fff; font-size: min(52px, 13vw); line-height: 1.05; rotate: -3deg; }
+.shout { position: absolute; top: 27%; left: 50%; width: max-content; max-width: 100%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.shout b { --o: #3b2219; color: #fff; font-size: min(44px, 11vw); line-height: 1.05; rotate: -3deg; }
 .shout.bad b { --o: #a3150f; }
 .shout.good b { --o: #126845; color: #ffe95a; }
-.shout.plain b { font-size: 38px; }
+.shout.plain b { font-size: 34px; }
 .shout span { padding: 5px 18px 6px; background: var(--grain), #f8efd6; clip-path: var(--torn); font-size: 20px; line-height: 1.2; }
 
 .notes { position: absolute; top: calc(var(--edge-t) + 106px); right: 0; left: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -75,5 +89,5 @@ onUnmounted(() => onFrame.delete(follow));
 .gift b { color: var(--red); font-size: 28px; font-weight: 400; }
 .gift .dim { font-size: 18px; }
 @keyframes wobble { 25% { rotate: -9deg; } 75% { rotate: 9deg; } }
-@media (min-aspect-ratio: 1/1) { .notes { top: var(--edge-t); } .shout { top: 18%; } }
+@media (min-aspect-ratio: 1/1) { .notes { top: var(--edge-t); } }
 </style>

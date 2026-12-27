@@ -13,7 +13,7 @@ export const LIANG_PER_JIN = 16;
 export type SpeciesId =
     | 'female' | 'roe' | 'male' | 'blue' | 'soft' | 'kuruma' | 'ribbon' | 'remote' | 'bigbro' | 'king';
 
-/** 拉扯時會使的招：彈尾巴要放手、夾住池底要撐著、拖著線跑要往反方向帶 */
+/** 拉扯時會使的招：彈尾巴（線馬上就斷）、夾住池底（拉久一點才拔得開）、拖著線跑（線緊得快） */
 export type MoveKind = 'flick' | 'grip' | 'run';
 
 export interface Species {
@@ -39,7 +39,7 @@ export interface Species {
     /** 彈一下多久、一次連彈幾下 */
     flickFor: readonly [number, number];
     combo: readonly [number, number];
-    /** 殼多脆：1 一般；越大線緊得越快，要一下一下輕輕拉 */
+    /** 殼多脆：1 一般；越大線緊得越快，拉一下就得放 */
     frail: number;
     male: boolean;
     big: boolean;
@@ -49,7 +49,7 @@ export const SPECIES: readonly Species[] = [
     { id: 'female', name: '母蝦', note: '蝦場的基本盤，肉甜。', grams: [40, 66], pricePerJin: 240, weight: 40, fromRank: 0, cunning: 0.15, strength: 0.75, moves: { flick: 1 }, every: [1300, 2000], flickFor: [320, 480], combo: [1, 1], frail: 1, male: false, big: false },
     { id: 'male', name: '公蝦', note: '螯長力氣大，會夾住池底不放。', grams: [68, 118], pricePerJin: 260, weight: 30, fromRank: 0, cunning: 0.35, strength: 1, moves: { flick: 1, grip: 1.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
     { id: 'roe', name: '紅頭母蝦', note: '頭裡滿滿的膏。一次彈兩下。', grams: [50, 82], pricePerJin: 340, weight: 12, fromRank: 1, cunning: 0.3, strength: 0.85, moves: { flick: 1 }, every: [1200, 1900], flickFor: [260, 380], combo: [2, 2], frail: 1, male: false, big: false },
-    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。要輕輕拉。', grams: [45, 78], pricePerJin: 480, weight: 7, fromRank: 2, cunning: 0.25, strength: 0.9, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1.5, male: false, big: false },
+    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。線紅得快。', grams: [45, 78], pricePerJin: 480, weight: 7, fromRank: 2, cunning: 0.25, strength: 0.9, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1.5, male: false, big: false },
     { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一彈就是三下。', grams: [34, 60], pricePerJin: 540, weight: 7, fromRank: 3, cunning: 0.1, strength: 1, moves: { flick: 1 }, every: [1500, 2300], flickFor: [280, 400], combo: [3, 3], frail: 1, male: false, big: false },
     { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，會拖著線往旁邊跑。', grams: [130, 215], pricePerJin: 340, weight: 8, fromRank: 2, cunning: 0.6, strength: 1.3, moves: { flick: 0.5, run: 1.4 }, every: [900, 1500], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
     { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 260, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, moves: { flick: 1, grip: 0.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
