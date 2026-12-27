@@ -70,7 +70,7 @@ const traits = computed(() => {
             </div>
             <div v-else-if="place === 'grill' && !g.save.net.length" class="paper foot"><p><Words text="釣到蝦，再來烤。" /></p></div>
             <div v-else-if="place" class="paper foot"><button class="btn red big wide" @click="act" @pointerup="second($event, act)">{{ DO[place] }}</button></div>
-            <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子。看誰一直中，就坐他旁邊。" /></p></div>
+            <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子坐下" /></p></div>
         </Transition>
         <!-- 看不到畫面的人不用走過去 -->
         <div class="sr"><button v-for="x in free" :key="x.id" @click="s.sit(x.id)">坐 {{ x.id + 1 }} 號</button></div>
