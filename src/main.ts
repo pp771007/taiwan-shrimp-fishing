@@ -25,6 +25,7 @@ async function open(): Promise<void> {
     window.addEventListener('resize', () => session.world.resize());
     document.addEventListener('visibilitychange', () => {
         session.audio.pause(document.hidden);
+        if (document.hidden) session.away();
         // 回來的時候也寫一次：另一個分頁玩過的話，這裡馬上會知道
         session.persist();
     });

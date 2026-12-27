@@ -27,7 +27,7 @@ const teach = computed(() => s.game.save.stats.caught < 3);
                 <p v-if="c.fresh && !two" class="note"><Words :text="speciesOf(c.species).note" /></p>
             </section>
         </div>
-        <p v-if="teach" class="tape tip"><Icon name="hand" />點一下，收進網子</p>
+        <p v-if="teach" class="tape tip"><kbd v-if="s.byKey.value" class="icon">空白鍵</kbd><template v-else><Icon name="hand" />點一下，</template>收進網子</p>
     </div>
 </template>
 

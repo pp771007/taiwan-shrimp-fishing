@@ -191,6 +191,11 @@ export class Session {
         return this.world.lost || (this.screen.value === 'fish' && (this.sheet.value !== null || this.modal.value !== null));
     }
 
+    /** 接電話、切去別的程式：先暫停，回來才不會手還沒放好蝦就跑了 */
+    away(): void {
+        if (this.screen.value === 'fish' && !this.paused) this.sheet.value = 'time';
+    }
+
     /** 東西剛換位置就叫一次 */
     settle(ms = DOUBLE_TAP_MS): void {
         this.taps.hold(ms);

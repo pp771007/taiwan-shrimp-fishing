@@ -158,7 +158,7 @@ export interface Hook {
 export const HOOKS: readonly Hook[] = [
     { id: 'public', name: '公用鉤', note: '勾得到，也掉得掉', price: 0, fromRank: 0, hold: 1 },
     { id: 'sharp', name: '細尖鉤', note: '比較不會掉', price: 500, fromRank: 1, hold: 1.12 },
-    { id: 'master', name: '名匠鉤', note: '咬住就跑不掉', price: 3000, fromRank: 4, hold: 1.24 },
+    { id: 'master', name: '名匠鉤', note: '最不會掉', price: 3000, fromRank: 4, hold: 1.24 },
 ];
 export const hookOf = (id: HookId): Hook => HOOKS.find((h) => h.id === id)!;
 
