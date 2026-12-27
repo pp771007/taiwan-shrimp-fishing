@@ -52,14 +52,16 @@ const HANG_M = 0.42;
 const FIGHT_TIP_Y = 0.92;
 /** 剛勾到的蝦子連尾巴到多深 */
 const SHRIMP_DEEP_M = 0.45;
-/** 一秒六十格是順的；掉到五十六格以下，會動的字就看得出一頓一頓 */
 /** 要降就瞄快一點，一次降到夠，不要一階一階愈來愈糊 */
 const AIM_S = 1 / 66;
 const SLOW_S = 1 / 56;
-/** 量兩秒再決定 */
-const LAP_S = 2;
+/** 量這麼久就決定：再久的話，換一個畫面頭幾秒都是頓的 */
+const LAP_S = 1.2;
+/** 剛調完那一下一定會頓，不算 */
+const RETUNE_S = 0.4;
 const HICCUP_S = 0.05;
 /** 電腦螢幕最多降到四分之三，再低字就糊了 */
+/** 一秒六十格是順的；掉到五十六格以下，會動的字就看得出一頓一頓 */
 const LEAST_SHARP = 0.75;
 /** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
 const WARM = 4;
@@ -1014,22 +1016,20 @@ export class World {
         const { lap } = this;
         // 偶爾頓一下不算，要一直都慢才算
         if (this.quality !== 'auto' || this.settled || dt >= HICCUP_S) return;
-        lap.frames++;
         lap.secs += dt;
         if (lap.secs < LAP_S) return;
         const pace = lap.secs / lap.frames;
         lap.frames = lap.secs = 0;
-        // 少畫一堆點還是一樣慢，那是省電模式之類的在限速，不要白白變模糊
-        if (this.before && pace > this.before.pace * 0.97) {
+        if (pace < SLOW_S) return;
+        const least = Math.min(1, window.devicePixelRatio * LEAST_SHARP);
+        if (this.ratio > least) {
+            this.before ??= { ratio: this.ratio, pace };
+            this.ratio = Math.max(least, this.ratio * Math.max(0.7, Math.sqrt(AIM_S / pace)));
+        } else if (this.before && pace > this.before.pace * 0.97) {
+            // 降到底還是一樣慢，那是省電模式之類的在限速，不要白白變模糊。只降一階就下結論會被別的程式剛好在忙騙到
             this.ratio = this.before.ratio;
             this.settled = true;
-            this.resize();
-            return;
-        }
-        const least = Math.min(1, window.devicePixelRatio * LEAST_SHARP);
-        if (pace < SLOW_S || this.ratio <= least) return;
-        this.before = { ratio: this.ratio, pace };
-        this.ratio = Math.max(least, this.ratio * Math.max(0.7, Math.sqrt(AIM_S / pace)));
+        } else return;
         this.resize();
     }
 
@@ -1067,6 +1067,8 @@ export class World {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.018, 18).rotateX(-Math.PI / 2), mat);
         dot.renderOrder = 6;
         dash.add(dot);
+        if (lap.secs <= 0) return;
+        lap.frames++;
         const settle = new THREE.Mesh(new THREE.RingGeometry(0.142, 0.168, 48, 1, Math.PI / 2, -Math.PI * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
         settle.renderOrder = 6;
         g.add(dash, settle);
@@ -1082,6 +1084,7 @@ function makeBucket(): THREE.Group {
     const b = new Batch();
     b.add(lathe([[0.0, -0.24], [0.125, -0.24], [0.165, 0], [0.18, 0], [0.18, 0.018], [0.152, 0.018], [0.118, -0.222], [0, -0.222]], 26), '#2f7fd0', {}, 'plastic');
     b.add(cyl(0.148, 0.148, 0.01, 22), '#5d8f8c', { y: -0.03 }, 'plastic');
+        lap.secs = -RETUNE_S;
     b.add(ring(0.15, 0.0065, 26, Math.PI), '#dfe6e8', { y: 0.01, rx: 0.5 }, 'metal');
     const g = b.build();
     g.position.set(0, 0.2, 0.36);
