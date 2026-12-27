@@ -1,4 +1,4 @@
-// 每句話要怎麼念。台語照國字念會走音，所以另外寫台語用字和臺羅拼音；沒列在這裡的就照畫面上的字念國語。
+// 每句話要怎麼念、用什麼語氣。台語照國字念會走音，所以另外寫台語用字和臺羅拼音；沒列在這裡的就照畫面上的字念國語。
 //   npm run voice          列出還沒有錄音的句子
 //   npm run voice -- 全部   每一句都列
 import { existsSync } from 'node:fs';
@@ -94,6 +94,73 @@ const SAY: Record<string, Record<string, readonly [string, string]>> = {
     },
 };
 
+/** 講這種話的時候是什麼樣子：[說話方式, 情緒]。聲音是誰由參考錄音決定，這裡只管怎麼講 */
+const MANNER: Record<string, readonly [string, string]> = {
+    idle: ['跟隔壁的人閒聊，語調自然', '輕鬆'],
+    stock: ['提醒大家，語調上揚', '期待'],
+    dry: ['大聲抱怨，句尾拉長', '不滿但帶著笑'],
+    jeer: ['回嘴調侃，語調起伏明顯', '覺得好笑'],
+    own: ['得意地講出來，語調上揚', '開心'],
+    win: ['稱讚旁邊的人', '佩服'],
+    double: ['驚訝地喊出來，語調上揚', '驚喜'],
+    big: ['驚嘆，重點的字拉長', '驚喜'],
+    lose: ['安慰人，語調下沉', '惋惜'],
+    early: ['調侃，語調起伏明顯', '覺得好笑'],
+    dark: ['壓低聲音', '緊張又興奮'],
+    king: ['不敢相信，講得很慢', '震驚'],
+    dare: ['挑釁，語尾上揚', '很有自信'],
+    beaten: ['嘴硬、不甘願', '無奈'],
+    beat: ['得意，慢慢講給你聽', '驕傲'],
+    rival: ['比輸了還要講一句，不甘願', '無奈但帶著笑'],
+    // 同一件事，每個人的反應不一樣
+    'uncle.king': ['感嘆，講得很慢', '感動'],
+    'kid.dark': ['大叫', '害怕又興奮'],
+    'him.stock': ['大聲抱怨，句尾拉長', '不滿但帶著笑'],
+    'him.win': ['酸溜溜地講', '嫉妒'],
+    'him.double': ['小聲嘀咕', '吃醋'],
+    'him.dark': ['壓低聲音逞強', '緊張但裝沒事'],
+    'him.king': ['懷疑地問，語尾上揚', '不相信'],
+    'her.win': ['虧自己的男朋友，語調上揚', '覺得好笑'],
+    'her.double': ['虧自己的男朋友，語調上揚', '羨慕'],
+    'her.dark': ['壓低聲音抱怨', '嫌棄'],
+    'her.king': ['興奮地問，語尾上揚', '期待'],
+    'pro.idle': ['像教練在講解，語調平穩', '冷靜'],
+    'pro.dark': ['語調平穩', '冷靜'],
+    'pro.king': ['喃喃自語，講得很慢', '受到打擊'],
+    'rider.dark': ['語調輕快', '得意'],
+    'teacher.king': ['喊口令，短而有力', '激動'],
+    'boss.first': ['招呼第一次來的客人', '親切'],
+    'boss.welcome': ['跟熟客打招呼，語調上揚', '熱情'],
+    'boss.dry': ['理直氣壯地回嘴', '覺得好笑'],
+    'boss.ticket': ['催人快去，語調輕快', '熱情'],
+    'boss.net': ['好奇地問', '期待'],
+    'boss.bigNet': ['調侃，語調起伏明顯', '又驚訝又好笑'],
+    'boss.cheap': ['有點不好意思地解釋', '尷尬'],
+    'boss.broke': ['安慰人，語調溫和', '體貼'],
+    'boss.chore': ['稱讚完再趕人去玩', '滿意'],
+    'boss.remote': ['驚訝地喊出來', '又驚又喜'],
+    'boss.returned': ['鬆一口氣', '滿足'],
+    'boss.champion': ['大聲跟全場介紹', '很有面子'],
+    'boss.match': ['跟客人說明，語調平常', '輕鬆'],
+    'boss.sold': ['道謝', '開心'],
+    'pa.stock': ['賣場廣播，語調上揚，咬字清楚', '有精神'],
+    'pa.soon': ['賣場廣播，語調平穩，咬字清楚', '親切'],
+    'pa.double': ['賣場廣播，語調上揚，咬字清楚', '高興'],
+};
+const PACE: Record<string, string> = { uncle: '語速偏慢', rider: '語速偏快', kid: '語速稍快' };
+
+const HAN_BREAK = /[，。！？、…]+/;
+const TL_BREAK = /[,.!?]+\s*/;
+/** 模型吃的寫法：每一段漢字後面跟著它的臺羅。字數對不上就是我寫錯了 */
+function taigiInput(say: string, tl: string): string {
+    const han = say.split(HAN_BREAK).filter(Boolean);
+    const read = tl.split(TL_BREAK).filter(Boolean);
+    const marks = say.match(/[，。！？、…]+/g) ?? [];
+    const fits = han.length === read.length && han.every((h, i) => [...h].length === read[i]!.split(/[\s-]+/).filter(Boolean).length);
+    if (!fits) throw new Error(`「${say}」跟「${tl}」字數對不上`);
+    return `[台語]${han.map((h, i) => `[${h}]{台:${read[i]}}${marks[i] ?? ''}`).join('')}`;
+}
+
 export interface Take {
     who: string;
     text: string;
@@ -101,20 +168,33 @@ export interface Take {
     taigi: boolean;
     say: string;
     tl: string;
+    /** 直接貼進語音模型的字和描述 */
+    input: string;
+    style: string;
 }
-const spoken: Record<string, string[]> = {};
-for (const [who, cues] of Object.entries({ ...LINES, boss: BOSS, pa: PA })) spoken[who] = Object.values(cues).flat();
-for (const { id, line } of RIVALS) (spoken[RIVAL_VOICE[id] ?? id] ??= []).push(line);
-export const takes: Take[] = Object.entries(spoken).flatMap(([who, texts]) =>
-    [...new Set(texts)].map((text) => {
+const spoken: Record<string, Map<string, string>> = {};
+const add = (who: string, text: string, manner: string) => {
+    const lines = (spoken[who] ??= new Map());
+    if (!lines.has(text)) lines.set(text, manner);
+};
+for (const [who, cues] of Object.entries({ ...LINES, boss: BOSS, pa: PA })) {
+    for (const [cue, lines] of Object.entries(cues)) for (const line of lines) add(who, line, `${who}.${cue}` in MANNER ? `${who}.${cue}` : cue);
+}
+for (const { id, line } of RIVALS) add(RIVAL_VOICE[id] ?? id, line, 'rival');
+export const takes: Take[] = Object.entries(spoken).flatMap(([who, lines]) =>
+    [...lines].map(([text, manner]) => {
         const taigi = TAIGI_SPEAKERS.includes(who);
         const own = SAY[who]?.[text];
         if (taigi && !own) throw new Error(`${who}「${text}」還沒寫台語怎麼念`);
-        return { who, text, id: voiceId(who, text), taigi, say: own?.[0] ?? text, tl: own?.[1] ?? '' };
+        const [say, tl] = own ?? [text, ''];
+        const [way, mood] = MANNER[manner]!;
+        const input = taigi ? taigiInput(say, tl) : say.replaceAll('阿公', '[阿公]{台:a-kong}').replace('這馬放蝦仔', '[這馬放蝦仔]{台:Tsit-má pàng hê-á}');
+        const pace = way.includes('很慢') ? '' : `，${PACE[who] ?? '語速適中'}`;
+        return { who, text, id: voiceId(who, text), taigi, say, tl, input, style: `說話方式：${way}${pace}。情緒：${mood}。` };
     }));
 
 if (import.meta.main) {
     const all = process.argv.includes('全部');
     const has = (id: string) => existsSync(join(import.meta.dirname, '..', 'src', 'audio', 'voices', `${id}.mp3`));
-    for (const t of takes) if (all || !has(t.id)) console.log([t.id, t.taigi ? '台語' : '國語', t.text, t.say === t.text ? '' : t.say, t.tl].join('\t'));
+    for (const t of takes) if (all || !has(t.id)) console.log([t.id, t.taigi ? '台語' : '國語', t.text, t.input, t.style].join('\t'));
 }

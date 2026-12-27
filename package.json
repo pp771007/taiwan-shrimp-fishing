@@ -14,6 +14,7 @@
     "font": "node tools/build-fonts.mjs",
     "sim": "node --experimental-strip-types tools/simulate.ts",
     "voice": "node --experimental-strip-types tools/voice-lines.ts",
+    "voice:in": "node --experimental-strip-types tools/voice-import.mjs",
     "perf": "node tools/perf.mjs"
   },
   "dependencies": {
