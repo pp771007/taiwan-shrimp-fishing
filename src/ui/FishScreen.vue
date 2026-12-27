@@ -29,6 +29,7 @@ watch(total, (now, was) => {
     const to = num.value?.getBoundingClientRect();
     if (now <= was || !from || !to) {
         shown.value = now;
+        gain.value = null;
         return;
     }
     wait = FLY_MS / 1000;
