@@ -118,12 +118,12 @@ header .cut { position: static; margin-left: 8px; font-size: 18px; rotate: -3deg
 header .led { min-height: 42px; font-size: 24px; }
 /* 矮螢幕也要露出下一列的頭，不然看起來像只有一種 */
 .list { min-height: 3em; max-height: min(24vh, 100vh - 490px); }
-.list img { width: 44px; height: 36px; object-fit: contain; }
+.list img { width: 44px; height: 36px; margin: 0 -13px 0 -7px; object-fit: contain; }
 .line { flex-wrap: nowrap; padding-block: 0; }
 .line .grow { flex-basis: 2.3em; }
 .line .pen { font-size: 21px; }
 /* 估價單的直格線 */
-.many, .sum { align-self: stretch; display: grid; align-items: center; min-height: 44px; padding-left: 10px; border-left: 1px solid var(--rule); }
+.many, .sum { align-self: stretch; display: grid; align-items: center; min-height: 44px; padding-left: 8px; border-left: 1px solid var(--rule); }
 .sum { min-width: 2.7em; text-align: right; }
 /* 擺在桌上的計時器，旁邊就是回座位的鈕。要捲的時候黏在底下，一直按得到 */
 .meter { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 3px 2px 0; }

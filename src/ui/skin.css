@@ -263,6 +263,17 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
     scrollbar-width: thin;
     scrollbar-color: rgb(90 60 20 / 0.35) transparent;
 }
+/* 下面還有就淡出去，捲到底才變實。剛好切齊一整列的時候，沒有這個會以為只有這些；捲不動的紙不受影響 */
+@property --more { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes more { 0%, 85% { --more: 30px; } 100% { --more: 0px; } }
+@supports (animation-timeline: scroll()) {
+    .paper > .body {
+        -webkit-mask: linear-gradient(#000 calc(100% - var(--more)), #0000);
+        mask: linear-gradient(#000 calc(100% - var(--more)), #0000);
+        animation: more linear both;
+        animation-timeline: scroll(self);
+    }
+}
 .paper > footer { padding-top: 10px; }
 /* 紅圓貼紙，白筆畫一個叉 */
 .x {
