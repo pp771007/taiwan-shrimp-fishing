@@ -49,7 +49,9 @@ const SHORT_PX = 700;
 const CLEAR_BELOW = { tall: 0.34, short: 0.04 } as const;
 const HANG_M = 0.42;
 /** 拉的時候竿尾多高：竿尾、線、浮標要一起看得到 */
-const FIGHT_TIP_Y = 0.86;
+const FIGHT_TIP_Y = 0.92;
+/** 剛勾到的蝦子連尾巴到多深 */
+const SHRIMP_DEEP_M = 0.45;
 /** 一秒六十格是順的；掉到五十六格以下，會動的字就看得出一頓一頓 */
 /** 要降就瞄快一點，一次降到夠，不要一階一階愈來愈糊 */
 const AIM_S = 1 / 66;
@@ -412,11 +414,12 @@ export class World {
         const { bob, aim } = this;
         return this.toScreen(phase === 'ready' ? new THREE.Vector3(aim.x, 0, aim.z) : phase === 'fight' ? bob.clone() : new THREE.Vector3(bob.x, 0, bob.z));
     }
-    /** 剛剛下竿的地方，浮標尖的高度：講為什麼沒釣到的字貼在這裡 */
-    where(): { x: number; y: number } {
+    /** 講一句話的時候貼在哪：剛剛下竿的地方，浮標尖的上面。正在拉的時候要看線，改到水底下（`under`） */
+    where(): { x: number; y: number; under: boolean } {
         const { phase, spot } = this.game.fishing;
         const at = phase === 'ready' && !spot.x && !spot.z ? this.aim : spot;
-        return this.toScreen(new THREE.Vector3(at.x, FLOAT_TOP, at.z));
+        const under = phase === 'fight';
+        return { ...this.toScreen(new THREE.Vector3(at.x, under ? -SHRIMP_DEEP_M : FLOAT_TOP, at.z)), under };
     }
 
     toScreen(v: THREE.Vector3): { x: number; y: number } {
@@ -837,7 +840,7 @@ export class World {
         } else if (phase === 'fight') {
             // 按著是竿子抬起來拉，放開是讓下去
             this.heave = chase(this.heave, f.holding ? 1 : 0, 9, dt);
-            target.set(this.held.x - fx * 0.12 - rx * this.haul * 0.45, FIGHT_TIP_Y + this.held.y * 0.42 + this.heave * 0.1, this.held.z - fz * 0.12 - rz * this.haul * 0.45);
+            target.set(this.held.x - fx * 0.12 - rx * this.haul * 0.45, FIGHT_TIP_Y + this.held.y * 0.7 + this.heave * 0.1, this.held.z - fz * 0.12 - rz * this.haul * 0.45);
         } else {
             const ahead = SEAT_BACK + 0.62;
             const side = this.aiming || this.showing ? 0.35 : 0.2;
@@ -906,7 +909,7 @@ export class World {
             const free = 1 - smooth01(f.fight.lift * 1.5);
             const x = lerp(f.spot.x, seat.x + fx * reach, lift) + (rx * runX + runZ * fx) * free + rx * this.haul + Math.sin(t * 3.1) * 0.035 * still;
             const z = lerp(f.spot.z, seat.z + fz * reach, lift) + (rz * runX + runZ * fz) * free + rz * this.haul;
-            const y = -0.3 + f.fight.lift * 1.05 + (move === 'flick' ? Math.sin(t * 31) * 0.022 : 0);
+            const y = -0.3 + f.fight.lift * 0.8 + (move === 'flick' ? Math.sin(t * 31) * 0.022 : 0);
             this.held.lerp(new THREE.Vector3(x, y, z), 1 - Math.exp(-dt * 12));
             if (this.held.y < 0.06 && Math.random() < dt * (move === 'flick' || move === 'run' ? 16 : 6)) this.water.ripple(this.held.x, this.held.z, 0.16 + wild * 0.2);
             const top = this.held.clone();
@@ -915,7 +918,10 @@ export class World {
             tackle.hangFloat(this.bob, Math.sin(t * 8) * 0.08 * wild, Math.cos(t * 9) * 0.1 * wild, this.held);
             const strain = Math.min(1, f.fight.tension / f.fight.breakAt);
             tackle.dye(strain, f.fight.red, this.height);
-            tackle.string(new THREE.Vector3(this.bob.x, this.bob.y + 0.2, this.bob.z), 0.16 * Math.max(0, 1 - strain * 4) ** 2, new THREE.Vector3(rx, 0, rz), f.fight.red ? 0.006 : 0);
+            const eye = new THREE.Vector3(this.bob.x, this.bob.y + 0.2, this.bob.z);
+            // 紅的是牠正在扯，一定是直的；快拉到竿尾的時候線短，垂多了會打圈。鬆的時候往左飄，右邊是竿子
+            const loose = f.fight.red ? 0 : Math.max(0, 1 - strain * 4) ** 2;
+            tackle.string(eye, Math.min(0.16, eye.distanceTo(tackle.tip) * 0.35) * loose, new THREE.Vector3(-rx, 0, -rz), f.fight.red ? 0.006 : 0);
             return;
         }
         // 掛在竿尾下面晃

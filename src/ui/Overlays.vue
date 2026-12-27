@@ -16,10 +16,10 @@ const TOP_PX = 60;
 const stick = () => {
     const el = words.value;
     if (!el || screen.value !== 'fish') return;
-    const { x, y } = world.where();
+    const { x, y, under } = world.where();
     const half = el.offsetWidth / 2 + MARGIN;
     el.style.left = `${Math.max(half, Math.min(window.innerWidth - half, x))}px`;
-    el.style.top = `${Math.max(TOP_PX, y - el.offsetHeight - ABOVE_PX)}px`;
+    el.style.top = `${Math.max(TOP_PX, Math.min(window.innerHeight - el.offsetHeight - MARGIN, under ? y + ABOVE_PX : y - el.offsetHeight - ABOVE_PX))}px`;
 };
 onFrame.add(stick);
 onUnmounted(() => onFrame.delete(stick));

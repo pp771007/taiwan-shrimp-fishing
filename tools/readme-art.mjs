@@ -89,8 +89,8 @@ canvas, #app { visibility: hidden; }
 `;
 
 const browser = await chromium.launch({ args: ['--use-angle=d3d11'] });
-async function open(viewport, scale = SCALE) {
-    const page = await browser.newPage({ viewport, deviceScaleFactor: scale });
+async function open(viewport, scale = SCALE, more = {}) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: scale, ...more });
     page.on('pageerror', (e) => console.error('ERR', e.message));
     await page.route('**/__font/*', (r) => r.fulfill({ body: readFileSync(join(FONTS, r.request().url().split('/').pop())), contentType: 'font/ttf' }));
     await page.goto('http://localhost:5210/');
@@ -110,6 +110,68 @@ async function hero() {
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(import.meta.dirname, '..', 'public', 'og.jpg'), type: 'jpeg', quality: 84, scale: 'css' });
     await page.close();
+}
+
+// ------ 真的釣一隻。哪一隻來是指定的，其他都照規則玩
+async function play() {
+    const size = { width: 390, height: 844 };
+    const born = Date.now();
+    const page = await open(size, SCALE, { recordVideo: { dir: TMP, size } });
+    await page.evaluate(async () => {
+        const { COLOR_CHANCE, speciesOf } = await import('/src/engine/balance.ts');
+        const s = window.session;
+        const { save, fishing: f } = s.game;
+        save.me.name = '阿蝦';
+        s.syncMe();
+        Object.assign(save, { ticketMs: 9e5, coins: 2200, taught: ['cast', 'jig', 'strike', 'fight'] });
+        save.stats.caught = 30;
+        s.game.duelAt = s.game.blackoutAt = 1e12;
+        const { chance, weighted } = f.rng;
+        f.rng.chance = (p) => p === COLOR_CHANCE || chance.call(f.rng, p);
+        f.rng.weighted = (list, w) => list.find((x) => x.id === 'gold') ?? weighted.call(f.rng, list, w);
+        const bite = f.startBite.bind(f);
+        f.startBite = () => {
+            bite();
+            f.hooked = [speciesOf('female')];
+            f.second = null;
+            f.script = [{ kind: 'nibble', ms: 1100, amp: 1, dir: 1 }, { kind: 'rest', ms: 500, amp: 1, dir: 1 }, { kind: 'take', ms: 3000, amp: 1, dir: 1, edgy: 700 }];
+        };
+        const splash = f.splashDown.bind(f);
+        f.splashDown = () => {
+            splash();
+            f.waitLeft = 1200;
+        };
+        s.sit([1, 2, 3].find((i) => !s.game.npcs.some((n) => n.seat.id === i)) ?? 7);
+    });
+    await page.waitForTimeout(2200);
+    const from = (Date.now() - born) / 1000;
+    const { mouse } = page;
+    await mouse.move(150, 600);
+    await mouse.down();
+    await mouse.move(205, 565, { steps: 26 });
+    await page.waitForTimeout(400);
+    await mouse.up();
+    let down = false;
+    const hold = async (on) => {
+        if (on !== down) await (on ? mouse.down() : mouse.up());
+        down = on;
+    };
+    for (let phase = ''; phase !== 'landed'; await page.waitForTimeout(30)) {
+        const now = await page.evaluate(() => {
+            const { phase, beat, beatT, fight } = window.session.game.fishing;
+            return { phase, ate: beat?.kind === 'take' && beatT > 750, red: fight?.red };
+        });
+        ({ phase } = now);
+        if (phase === 'bite' && now.ate) await hold(true);
+        if (phase === 'fight') await hold(!now.red);
+        if (phase === 'busy') throw new Error('沒釣到，再跑一次');
+    }
+    await hold(false);
+    await page.waitForTimeout(1900);
+    const to = (Date.now() - born) / 1000;
+    const film = page.video();
+    await page.close();
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', String(from), '-to', String(to), '-i', await film.path(), '-vf', 'fps=14,scale=320:-2:flags=lanczos', '-loop', '0', '-c:v', 'libwebp_anim', '-quality', '62', '-compression_level', '6', join(OUT, 'play.webp')]);
 }
 
 /** 水面、浮標、手勢 */
@@ -189,5 +251,7 @@ async function panels() {
 }
 
 await Promise.all([wanted('hero') && hero(), panels()]);
+// 錄影的時候不要有別的畫面搶
+if (wanted('play')) await play();
 await browser.close();
 rmSync(TMP, { recursive: true });
