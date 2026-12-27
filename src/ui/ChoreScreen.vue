@@ -150,6 +150,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .shine { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.85) 50%, transparent 60%) 0 0 / 300% 100%; animation: shine 0.9s 0.2s both; }
 @keyframes shine { from { background-position: 110% 0; } to { background-position: -10% 0; } }
 .meter { position: absolute; top: calc(var(--edge-t) + 4px); left: 50%; display: flex; align-items: center; gap: 8px; width: min(76%, 320px); padding: 8px 20px 8px 12px; background: var(--grain), #f8efd6; clip-path: var(--torn); translate: -50% 0; pointer-events: none; }
-.meter span { flex: 1; height: 17px; background: repeating-linear-gradient(90deg, var(--ink) 0 1.4px, transparent 1.4px 10%) 0 100% / 100% 6px no-repeat, linear-gradient(var(--ink) 0 0) 0 100% / 100% 1.6px no-repeat; }
+.meter span { flex: 1; height: 17px; background: var(--ruler) 0 100% / 10% 17px repeat-x; }
 .meter i { display: block; height: 11px; background: #1f9a55; clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); }
 </style>

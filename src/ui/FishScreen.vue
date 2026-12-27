@@ -86,7 +86,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 /* 要贏的那個人：貼在紙膠帶上，釣多重畫在尺上 */
 .goal { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 15px 5px 5px; background: var(--grain), #f8efd6; clip-path: var(--torn); font-size: 17px; }
 .faces { display: flex; }
-.faces img { width: 34px; height: 34px; border-radius: 3px; background: #bfe3d3; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
+.faces img { width: 36px; height: 36px; border: 2.5px solid #fff; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
 .faces img + img { margin-left: -9px; rotate: 4deg; }
 .duel { gap: 9px; padding: 5px 12px 6px; background: var(--grain), var(--neon); }
 .duel img { width: 42px; height: 42px; border-radius: 3px; background: #a9cfe8; box-shadow: 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; }
@@ -95,7 +95,7 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 .pips i { width: 19px; height: 19px; border: 2.4px solid var(--ink); border-radius: 50%; background: #fffdf0; }
 .pips .got { background: var(--red); animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes pip { from { scale: 2.2; } }
-.bar { width: 64px; height: 15px; background: repeating-linear-gradient(90deg, var(--ink) 0 1.4px, transparent 1.4px 8px) 0 100% / 100% 5px no-repeat, linear-gradient(var(--ink) 0 0) 0 100% / 100% 1.6px no-repeat; }
+.bar { width: 64px; height: 15px; background: var(--ruler) 0 100% / 8px 15px repeat-x; }
 .bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); transition: width 0.5s; }
 .num { font-variant-numeric: tabular-nums; }
 .num small { margin-left: 1px; color: var(--dim); font-size: 15px; }
