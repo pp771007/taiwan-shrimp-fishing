@@ -842,6 +842,8 @@ export class Session {
             ...(rival ? rivalFaces(rival.id) : ['uncle' as const]).map((id) => this.pose(id, true)),
             ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
         ]);
+        // 剛洗好的大頭照也要在鐵門後面畫過一次
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         this.ready.value = true;
     }
 }
