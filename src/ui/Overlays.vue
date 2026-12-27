@@ -13,6 +13,8 @@ const MARGIN = 12;
 /** 大字貼在浮標尖上面：眼睛本來就在看那裡 */
 const ABOVE_PX = 12;
 const TOP_PX = 60;
+/** 剛釣到的蝦，頭的周圍留這麼多不准蓋 */
+const FACE_PX = 34;
 const stick = () => {
     const el = words.value;
     if (!el || screen.value !== 'fish') return;
@@ -33,10 +35,10 @@ const follow = () => {
     const left = Math.min(window.innerWidth - w - MARGIN, Math.max(MARGIN, x - w / 2));
     const top = Math.max(66, (at?.y ?? 160) - el.offsetHeight - 14);
     // 矮螢幕的櫃台會頂到老闆頭上，橫著拿的大字會跟人頭同高；沒地方放就先不放，不要互相蓋住
-    const crowded = [...document.querySelectorAll('.desk, .shout > *, .gift')].some((other) => {
-        const r = other.getBoundingClientRect();
-        return r.left < left + w && r.right > left && r.top < top + el.offsetHeight && r.bottom > top;
-    });
+    const taken = [...document.querySelectorAll('.desk, .shout > *, .gift, .card .sign, .card .streak')].map((other) => other.getBoundingClientRect());
+    const prize = world.prize();
+    if (prize) taken.push(new DOMRect(prize.x - FACE_PX, prize.y - FACE_PX, FACE_PX * 2, FACE_PX * 2));
+    const crowded = taken.some((r) => r.left < left + w && r.right > left && r.top < top + el.offsetHeight && r.bottom > top);
     el.style.visibility = crowded ? 'hidden' : '';
     el.style.transform = `translate(${left}px, ${top}px)`;
     el.style.setProperty('--tail', `${Math.min(w - 26, Math.max(26, x - left))}px`);

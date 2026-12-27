@@ -52,6 +52,18 @@
 - 第一人稱握竿：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
 - 揚竿的手腕：<https://www.youtube.com/watch?v=MA_Qy8Bcb1s>
 - 公竿怎麼拿：<https://www.youtube.com/watch?v=K29xvVrUK_A>
+- 拉的時候竿子怎麼彎（側面，3:50 起）：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
+- 揚竿那一下浮標和線怎麼離水（特寫，10:00 起）：<https://www.youtube.com/watch?v=tiiWlxMwMoo>
+- 竿尾對準浮標正上方拉、慢慢讓牠跳（4:00 起）：<https://www.youtube.com/watch?v=ppx5KMkuHQc>
+
+拉上來的時候，三支都一樣：
+
+- 線從竿尾到蝦是一條直線，蝦的重量把它拉直；沒有垂下來的弧，也看不出在抖。
+- 竿尾一直在蝦的正上方，牠往旁邊跑，線才斜一點。
+- 蝦竿沒有捲線器，線長不變：蝦上來多高，就是竿尾抬了多高。揚竿時浮標整支離水，跟著線往上走。
+- 竿子握把到中段是直的，只有尾端三分之一彎成勾，尾巴尖朝水平或朝下。蝦快上來時彎得少。
+- 蝦一彈，是竿尾往下點一下。
+- 最後竿子立起來，另一隻手捏住線，蝦掛在底下。
 
 只看到搜尋摘要：
 

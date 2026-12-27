@@ -24,7 +24,17 @@ const LINE_SWELL = { idle: 1, pull: 2.6, red: 4.8 } as const;
 /** 畫面比這個矮，線就要畫粗一點，不然看不出顏色 */
 const LINE_FULL_PX = 700;
 
+/** 竿子吃力時彎在哪：越大越只彎尾巴尖，越小越從中間就開始彎 */
+const ROD_CURL: Record<RodId, number> = { public: 2.3, soft: 1.5, hard: 3.8, carbon: 2.8 };
+/** 彎到底的時候，竿尾比握把多轉多少 */
+const CURL_MAX = 1.35;
+/** 線從哪裡穿過浮標：鉤子往上這麼遠是浮標的肚子 */
+export const FLOAT_ABOVE_HOOK = 0.36;
+/** 線的前幾格是竿尾到浮標，剩下的是浮標到蝦 */
+const UPPER = 10;
+
 const ALONG = new THREE.Vector3(0, 0, -1);
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** 中心線會變形的管子：每一格重算頂點 */
 class BentTube {
@@ -104,7 +114,8 @@ function floatModel(): THREE.Group {
     b.add(ball(0.0145, 16), '#ff3b1f', { y: FLOAT_TOP + 0.004 }, 'glow');
     b.add(lathe([[0, -0.1], [0.006, -0.095], [0.017, -0.05], [0.0205, -0.012], [0.0165, 0.012], [0.0098, 0.024], [0, 0.026]], 18), '#22392f', {}, 'plastic');
     b.add(cyl(0.0208, 0.0208, 0.006, 18), '#ffd23f', { y: -0.012 }, 'plastic');
-    b.add(cyl(0.0022, 0.0022, 0.09, 6), '#c8d2d2', { y: -0.14 }, 'metal');
+    // 比繃緊的線細，線穿過去才不會跟它搶著畫
+    b.add(cyl(0.0014, 0.0014, 0.09, 6), '#c8d2d2', { y: -0.14 }, 'metal');
     return b.build(false);
 }
 
@@ -148,6 +159,8 @@ export class Tackle {
     private readonly line: BentTube;
     private readonly lower: BentTube;
     private readonly points = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
+    /** 竿子自己彎的樣子，還沒轉到手上的方向 */
+    private readonly bent = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector2());
     private readonly linePts = Array.from({ length: 16 }, () => new THREE.Vector3());
     private readonly lowPts = Array.from({ length: 6 }, () => new THREE.Vector3());
     private readonly bulb: THREE.Sprite;
@@ -211,40 +224,87 @@ export class Tackle {
     }
 
     /**
-     * `grip` 握把在哪、`out` 竿子往哪個方向伸、`tip` 竿尾想在哪、`elbow` 手肘在哪；`load` 0 直的 … 1 彎到底。
-     * 竿尾被往下拉時，中段保持原本的方向，彎的是前半截
+     * `grip` 握把在哪、`tip` 竿尾在哪、`pull` 線把竿尾往哪個方向拉、`elbow` 手肘在哪；`load` 0 直的 … 1 彎到底。
+     * 手抬多高是算出來的：竿子照自己的硬度彎，彎完竿尾要剛好落在 `tip`
      */
-    bend(grip: THREE.Vector3, out: THREE.Vector3, tip: THREE.Vector3, load: number, elbow: THREE.Vector3): void {
-        const len = grip.distanceTo(tip) * (1 + load * 0.1);
-        for (let i = 0; i < ROD_SEGMENTS; i++) {
-            const s = i / (ROD_SEGMENTS - 1);
-            const p = this.points[i]!;
-            // 握把的尾巴穿過手掌，從手腕底下露出一小截
-            const straight = p.copy(grip).addScaledVector(out, i === 0 ? len * 0.05 - 0.098 : s * len);
-            if (i === 0) continue;
-            // 越靠近竿尾，越往實際的竿尾靠過去
-            const k = Math.pow(s, 2.1 - Math.min(0.5, load * 0.35));
-            straight.lerp(tip, k);
-            straight.y += Math.sin(s * Math.PI) * load * 0.07 * len;
+    bend(grip: THREE.Vector3, tip: THREE.Vector3, pull: THREE.Vector3, load: number, elbow: THREE.Vector3): void {
+        const chord = tip.clone().sub(grip);
+        const reach = chord.length();
+        chord.divideScalar(reach);
+        // 只在竿子跟線的那個平面上彎，往線的反方向拱
+        const back = pull.clone().addScaledVector(chord, -pull.dot(chord)).negate();
+        if (back.lengthSq() < 1e-6) back.copy(UP);
+        back.normalize();
+        const turn = Math.min(load * CURL_MAX, chord.angleTo(pull));
+        const { bent } = this;
+        let x = 0;
+        let y = 0;
+        for (let i = 1; i < ROD_SEGMENTS; i++) {
+            const a = turn * Math.pow((i - 0.5) / (ROD_SEGMENTS - 1), ROD_CURL[this.rodId]);
+            x += Math.cos(a);
+            y -= Math.sin(a);
+            bent[i]!.set(x, y);
         }
+        const len = reach / Math.hypot(x, y);
+        const rise = Math.atan2(-y, x);
+        const cos = Math.cos(rise);
+        const sin = Math.sin(rise);
+        for (let i = 1; i < ROD_SEGMENTS; i++) {
+            const b = bent[i]!;
+            this.points[i]!.copy(grip).addScaledVector(chord, (b.x * cos - b.y * sin) * len).addScaledVector(back, (b.x * sin + b.y * cos) * len);
+        }
+        const out = chord.multiplyScalar(cos).addScaledVector(back, sin);
+        const whole = len * (ROD_SEGMENTS - 1);
+        // 握把的尾巴穿過手掌，從手腕底下露出一小截
+        this.points[0]!.copy(grip).addScaledVector(out, whole * 0.05 - 0.098);
         this.rod.set(this.points);
         this.tip.copy(this.points[ROD_SEGMENTS - 1]!);
         this.plug.position.copy(this.points[0]!);
         this.plug.quaternion.setFromUnitVectors(ALONG, out);
-        this.hand.hold(grip.clone().addScaledVector(out, len * 0.05), out, elbow);
+        this.hand.hold(grip.clone().addScaledVector(out, whole * 0.05), out, elbow);
     }
 
-    /** 竿尾到浮標那段線；`slack` 垂多少、`belly` 鬆的時候往哪邊飄、`hum` 繃到發抖的幅度 */
-    string(to: THREE.Vector3, slack: number, belly: THREE.Vector3 | null = null, hum = 0): void {
+    /** 竿尾到浮標那段線；`slack` 垂多少 */
+    string(to: THREE.Vector3, slack: number): void {
         const n = this.linePts.length;
         for (let i = 0; i < n; i++) {
             const s = i / (n - 1);
-            const p = this.linePts[i]!.lerpVectors(this.tip, to, s);
-            const mid = Math.sin(s * Math.PI);
-            p.y -= mid * slack;
-            if (belly) p.addScaledVector(belly, mid * slack + mid * hum * (i % 2 ? 1 : -1));
+            this.linePts[i]!.lerpVectors(this.tip, to, s).y -= Math.sin(s * Math.PI) * slack;
         }
         this.line.set(this.linePts);
+    }
+
+    /**
+     * 鉤著蝦：從 `top` 穿過浮標到 `hook` 一條直線，蝦的重量把它拉直。
+     * `drift` 竿尾放太低，多出來的線往哪邊飄；`mouths` 一次兩隻的時候，各自的嘴在哪
+     */
+    haul(top: THREE.Vector3, hook: THREE.Vector3, drift: THREE.Vector3, mouths: readonly THREE.Vector3[]): void {
+        const up = top.clone().sub(hook).normalize();
+        const { float, mirror } = this;
+        float.visible = true;
+        float.position.copy(hook).addScaledVector(up, FLOAT_ABOVE_HOOK);
+        float.quaternion.setFromUnitVectors(UP, up);
+        mirror.visible = float.position.y < 0.06;
+        mirror.position.set(float.position.x, -float.position.y, float.position.z);
+        mirror.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-up.x, up.y, -up.z));
+        this.hook.visible = false;
+        const eye = float.position.clone().addScaledVector(up, FLOAT_TOP);
+        const last = this.linePts.length - 1;
+        for (let i = 0; i <= last; i++) {
+            const p = this.linePts[i]!;
+            if (i <= UPPER) p.lerpVectors(top, eye, i / UPPER).addScaledVector(drift, Math.sin((i / UPPER) * Math.PI));
+            else p.lerpVectors(eye, hook, (i - UPPER) / (last - UPPER));
+        }
+        this.line.set(this.linePts);
+        // 兩隻：從鉤子的位置往兩張嘴分開
+        const two = mouths.length > 1;
+        this.lower.mesh.visible = two;
+        if (!two) return;
+        for (const [i, p] of this.lowPts.entries()) {
+            const s = i / (this.lowPts.length - 1);
+            p.lerpVectors(s < 0.5 ? mouths[0]! : mouths[1]!, hook, 1 - Math.abs(s * 2 - 1));
+        }
+        this.lower.set(this.lowPts);
     }
 
     /** `strain`：`null` 沒在拉，0 鬆的 … 1 快斷；`red` 該放手了；`tall` 畫面多高 */
@@ -265,21 +325,21 @@ export class Tackle {
         this.float.rotation.set(tiltX, 0, tiltZ);
         this.mirror.visible = true;
         this.mirror.position.set(x, -y, z);
-        this.mirror.rotation.set(-tiltX, 0, tiltZ);
+        this.mirror.rotation.set(-tiltX, 0, -tiltZ);
         this.hook.visible = false;
         this.lower.mesh.visible = false;
     }
 
-    /** 掛在半空中（還沒下竿、飛出去、拉起來） */
-    hangFloat(at: THREE.Vector3, swingX: number, swingZ: number, hookAt: THREE.Vector3 | null): void {
+    /** 空鉤掛在半空中（還沒下竿、飛出去、收回來） */
+    hangFloat(at: THREE.Vector3, swingX: number, swingZ: number): void {
         this.float.visible = true;
         this.float.position.copy(at);
         this.float.rotation.set(swingX, 0, swingZ);
         this.mirror.visible = at.y < 0.06;
         this.mirror.position.set(at.x, -at.y, at.z);
-        this.mirror.rotation.set(-swingX, 0, swingZ);
-        const low = hookAt ?? at.clone().add(new THREE.Vector3(Math.sin(swingZ) * 0.3, -0.3, -Math.sin(swingX) * 0.3));
-        this.hook.visible = hookAt === null;
+        this.mirror.rotation.set(-swingX, 0, -swingZ);
+        const low = at.clone().add(new THREE.Vector3(Math.sin(swingZ) * 0.3, -0.3, -Math.sin(swingX) * 0.3));
+        this.hook.visible = true;
         this.hook.position.copy(low);
         this.hook.rotation.set(swingX * 1.4, 0, swingZ * 1.4);
         this.lower.mesh.visible = true;

@@ -72,4 +72,9 @@ strong { --o: #a3150f; color: #ffe95a; font-size: 62px; line-height: 1; animatio
 @media (min-aspect-ratio: 1/1) {
     .card { right: auto; left: 50%; width: 400px; bottom: 14px; translate: -50% 0; }
 }
+/* 手機橫放：紙擺右邊，蝦子掛在左邊，不要蓋住牠 */
+@media (min-aspect-ratio: 1/1) and (max-height: 440px) {
+    .card { right: max(6px, var(--edge-r)); left: auto; width: min(400px, 48%); translate: none; }
+    strong { position: absolute; right: calc(100% + 34px); bottom: 12px; font-size: 56px; white-space: nowrap; }
+}
 </style>

@@ -439,7 +439,7 @@ export class Fishing {
 
     /** 竿尾彎多少：真的吃進去了，竿尾會跟著點下去 */
     get load(): number {
-        if (this.phase === 'fight' && this.fight) return clamp(0.25 + (this.fight.tension / this.fight.breakAt) * 0.9, 0, 1.15);
+        if (this.phase === 'fight' && this.fight) return clamp(0.12 + (this.fight.tension / this.fight.breakAt) * 0.9, 0, 1);
         if (!this.eating) return 0;
         return this.beat!.kind === 'dive' ? 0.5 : (this.joined ? 0.4 : 0.22) * smooth(this.beatT / 720);
     }
