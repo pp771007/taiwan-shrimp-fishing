@@ -32,6 +32,9 @@ const CURL_MAX = 1.35;
 const ROD_GHOST = 0.28;
 /** 線被擋住這麼多，竿子就淡到底 */
 const HIDDEN_MUCH = 0.12;
+/** 雙弓的蝦身體多粗、從嘴巴往下看哪幾個地方有沒有被竿子擋住 */
+const PAIR_R = 0.02;
+const PAIR_DOWN = [0, 0.05, 0.1];
 /** 線從哪裡穿過浮標：鉤子往上這麼遠是浮標的肚子 */
 export const FLOAT_ABOVE_HOOK = 0.36;
 /** 線進到水裡這麼深就看不到了 */
@@ -125,28 +128,73 @@ function floatModel(): THREE.Group {
     return b.build(false);
 }
 
-function hookModel(rig: RigId): THREE.Group {
-    const b = new Batch();
-    const hook = (x: number, y: number) => {
-        b.add(tube([[x, y, 0], [x, y - 0.03, 0], [x + 0.004, y - 0.044, 0], [x + 0.016, y - 0.046, 0], [x + 0.021, y - 0.032, 0]], 0.0022, 16, 6), '#d9e2e4', {}, 'metal');
-        b.add(ball(0.011, 10), '#e7a07a', { x: x + 0.01, y: y - 0.042, s: [1.3, 0.9, 0.9] });
-    };
-    const arm = { pair: 0, balance15: 0.075, balance22: 0.11, balance30: 0.15 }[rig];
-    if (arm) {
-        b.add(tube([[-arm, -0.035, 0], [-arm * 0.6, 0.008, 0], [0, 0.02, 0], [arm * 0.6, 0.008, 0], [arm, -0.035, 0]], 0.0026, 28, 6), '#e4eaec', {}, 'metal');
-        b.add(ball(0.013, 12), '#ff7a1a', { y: 0.018 }, 'plastic');
-        for (const s of [-1, 1]) {
-            b.add(cyl(0.0012, 0.0012, 0.05, 4), '#dfeef0', { x: s * arm, y: -0.06 }, 'plastic');
-            hook(s * arm, -0.085);
-        }
-    } else {
-        b.add(pill(0.006, 0.014, 8), '#8f989a', { y: 0.01 }, 'metal');
-        b.add(cyl(0.0012, 0.0012, 0.08, 4), '#dfeef0', { x: -0.008, y: -0.03, rz: 0.15 }, 'plastic');
-        b.add(cyl(0.0012, 0.0012, 0.05, 4), '#dfeef0', { x: 0.008, y: -0.02, rz: -0.2 }, 'plastic');
-        hook(-0.014, -0.07);
-        hook(0.013, -0.045);
+/** `arm`：鉤子離中間多遠；`lines`：兩條子線多長 */
+const RIG_SHAPE: Record<RigId, { arm: number; lines: readonly [number, number] }> = {
+    pair: { arm: 0, lines: [0.075, 0.045] },
+    balance15: { arm: 0.075, lines: [0.09, 0.09] },
+    balance22: { arm: 0.11, lines: [0.09, 0.09] },
+    balance30: { arm: 0.15, lines: [0.09, 0.09] },
+};
+/** 先中的那一隻在右邊 */
+const SIDES = [1, -1] as const;
+/** 橫桿是弓形的，兩頭比中間低多少 */
+export const DROOP_M = 0.045;
+/** 長短鉤沒有橫桿，兩條子線自己張開一點 */
+const SPREAD = 0.16;
+const ACROSS = new THREE.Vector3(0, 0, 1);
+
+/** 線尾的釣組。長短鉤：兩條子線從同一點掛下去；天秤：兩支鉤子各在橫桿一頭，哪邊重就往哪邊斜 */
+class RigModel {
+    readonly root = new THREE.Group();
+    readonly arm: number;
+    readonly lines: readonly [number, number];
+    private readonly bar = new THREE.Group();
+    private readonly hooks: readonly THREE.Group[];
+
+    constructor(id: RigId) {
+        const { arm, lines } = RIG_SHAPE[id];
+        this.arm = arm;
+        this.lines = lines;
+        const b = new Batch();
+        if (arm) {
+            b.add(tube([[-arm, -DROOP_M, 0], [-arm * 0.6, -0.01, 0], [0, 0, 0], [arm * 0.6, -0.01, 0], [arm, -DROOP_M, 0]], 0.0028, 28, 6), '#e4eaec', {}, 'metal');
+            b.add(ball(0.013, 12), '#ff7a1a', {}, 'plastic');
+        } else b.add(pill(0.006, 0.014, 8), '#8f989a', { y: 0.01 }, 'metal');
+        this.bar.add(b.build(false));
+        this.hooks = SIDES.map((_, i) => {
+            const len = lines[i]!;
+            const h = new Batch();
+            h.add(cyl(0.0012, 0.0012, len, 4), '#dfeef0', { y: -len / 2 }, 'plastic');
+            h.add(tube([[0, -len, 0], [0, -len - 0.03, 0], [0.004, -len - 0.044, 0], [0.016, -len - 0.046, 0], [0.021, -len - 0.032, 0]], 0.0022, 16, 6), '#d9e2e4', {}, 'metal');
+            h.add(ball(0.011, 10), '#e7a07a', { x: 0.01, y: -len - 0.042, s: [1.3, 0.9, 0.9] });
+            const hook = h.build(false);
+            hook.position.copy(this.tied(i));
+            this.bar.add(hook);
+            return hook;
+        });
+        this.root.add(this.bar);
     }
-    return b.build(false);
+
+    private tied(i: number): THREE.Vector3 {
+        return new THREE.Vector3(SIDES[i]! * this.arm, this.arm ? -DROOP_M : 0, 0);
+    }
+    /** 第 `i` 條子線綁的地方，從線尾算起 */
+    offset(i: number): THREE.Vector3 {
+        return this.tied(i).applyAxisAngle(ACROSS, this.bar.rotation.z).applyAxisAngle(UP, this.root.rotation.y);
+    }
+    end(i: number): THREE.Vector3 {
+        return this.offset(i).add(this.root.position);
+    }
+
+    /** `yaw` 朝哪邊、`tilt` 橫桿斜多少、`swing` 空鉤子晃到哪；前 `taken` 支鉤子上有蝦 */
+    pose(yaw: number, tilt: number, swing: number, taken: number): void {
+        this.root.rotation.y = yaw;
+        this.bar.rotation.z = tilt;
+        this.hooks.forEach((h, i) => {
+            h.visible = i >= taken;
+            h.rotation.set(swing * 0.5, 0, swing - tilt + (this.arm ? 0 : SIDES[i]! * SPREAD));
+        });
+    }
 }
 
 
@@ -160,10 +208,11 @@ export class Tackle {
     readonly tip = new THREE.Vector3();
     private mirror: THREE.Group;
     private rod: BentTube;
-    private hook: THREE.Group;
+    rig: RigModel;
     private readonly lineMat = new THREE.MeshBasicMaterial({ color: LINE.idle.clone(), transparent: true, opacity: 0.78, toneMapped: false });
     private readonly line: BentTube;
-    private readonly lower: BentTube;
+    /** 鉤著蝦的子線，一隻一條；沒鉤的時候第一條是浮標到釣組那一段 */
+    private readonly lower: readonly BentTube[];
     private readonly points = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
     /** 竿子自己彎的樣子，還沒轉到手上的方向 */
     private readonly bent = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector2());
@@ -173,16 +222,18 @@ export class Tackle {
     private readonly seen = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
     private readonly linePts = Array.from({ length: 16 }, () => new THREE.Vector3());
     private readonly lowPts = Array.from({ length: 6 }, () => new THREE.Vector3());
+    /** 出水的兩隻在哪，一隻都不能被竿子擋住 */
+    private pair: readonly THREE.Vector3[] = [];
     private readonly bulb: THREE.Sprite;
     private rodId: RodId = 'public';
     private rigId: RigId = 'pair';
 
     constructor() {
         this.rod = this.makeRod('public');
-        this.hook = hookModel('pair');
+        this.rig = new RigModel('pair');
         this.line = new BentTube(Array.from({ length: 16 }, () => 0.0011), 4, this.lineMat);
-        this.lower = new BentTube(Array.from({ length: 6 }, () => 0.001), 4, this.lineMat);
-        for (const m of [this.line.mesh, this.lower.mesh]) m.renderOrder = 4;
+        this.lower = SIDES.map(() => new BentTube(Array.from({ length: 6 }, () => 0.001), 4, this.lineMat));
+        for (const tube of [this.line, ...this.lower]) tube.mesh.renderOrder = 4;
         // 水面上的倒影：同一支浮標上下顛倒、淡淡的
         this.mirror = this.float.clone(true);
         this.mirror.scale.y = -1;
@@ -201,7 +252,7 @@ export class Tackle {
         this.bulb.position.y = FLOAT_TOP;
         this.bulb.renderOrder = 6;
         this.float.add(this.bulb);
-        this.root.add(this.rod.mesh, this.line.mesh, this.lower.mesh, this.float, this.mirror, this.hook, this.hand.root, this.plug);
+        this.root.add(this.rod.mesh, this.line.mesh, ...this.lower.map((l) => l.mesh), this.float, this.mirror, this.rig.root, this.hand.root, this.plug);
     }
 
     private makeRod(id: RodId): BentTube {
@@ -222,15 +273,25 @@ export class Tackle {
 
     /** 顏色只畫在線上、咬餌只看浮標，被竿子擋住就等於沒有提示：擋到多少，竿子就淡多少。`on` 現在要不要看 */
     uncover(camera: THREE.Camera, on: 'line' | 'float' | null, dt: number): void {
-        const goal = on ? 1 - (1 - ROD_GHOST) * Math.min(1, this.hidden(camera, on) / HIDDEN_MUCH) : 1;
+        const goal = on ? 1 - (1 - ROD_GHOST) * Math.min(1, (on === 'line' ? this.lineHidden(camera) : this.floatHidden(camera)) / HIDDEN_MUCH) : 1;
         const { rodMat } = this;
         rodMat.opacity = chase(rodMat.opacity, goal, 14, dt);
         // 淡的時候不擋後面畫的東西
         rodMat.depthWrite = rodMat.opacity > 0.98;
     }
 
-    /** 線（或浮標）有幾成躲在竿子後面 */
-    private hidden(camera: THREE.Camera, what: 'line' | 'float'): number {
+    private lineHidden(camera: THREE.Camera): number {
+        // 線的頭本來就綁在竿尾上，不算
+        const line = this.hidden(camera, this.linePts.slice(1), this.line.radii[0]! * this.line.swell);
+        return this.pair.length ? Math.max(line, this.hidden(camera, this.pair, PAIR_R)) : line;
+    }
+    private floatHidden(camera: THREE.Camera): number {
+        const spots = Array.from({ length: 5 }, (_, i) => this.float.localToWorld(new THREE.Vector3(0, (FLOAT_TOP * i) / 4, 0)));
+        return this.hidden(camera, spots, 0.01);
+    }
+
+    /** 這幾個點有幾成躲在竿子後面 */
+    private hidden(camera: THREE.Camera, spots: readonly THREE.Vector3[], thick: number): number {
         const { seen, rod } = this;
         const flat = (p: THREE.Vector3) => {
             p.applyMatrix4(camera.matrixWorldInverse);
@@ -238,14 +299,9 @@ export class Tackle {
         };
         for (const [i, p] of this.points.entries()) flat(seen[i]!.copy(p));
         const at = new THREE.Vector3();
-        // 線的頭本來就綁在竿尾上，不算
-        const count = what === 'line' ? this.linePts.length - 1 : 5;
-        const thick = what === 'line' ? this.line.radii[0]! * this.line.swell : 0.01;
         let sum = 0;
-        for (let i = 0; i < count; i++) {
-            if (what === 'line') at.copy(this.linePts[i + 1]!);
-            else this.float.localToWorld(at.set(0, (FLOAT_TOP * i) / (count - 1), 0));
-            flat(at);
+        for (const spot of spots) {
+            flat(at.copy(spot));
             let most = 0;
             for (let k = 1; k < seen.length; k++) {
                 const a = seen[k - 1]!;
@@ -261,7 +317,7 @@ export class Tackle {
             }
             sum += Math.min(1, most);
         }
-        return sum / count;
+        return sum / spots.length;
     }
 
     equip(rod: RodId, rig: RigId): void {
@@ -274,9 +330,9 @@ export class Tackle {
         }
         if (rig !== this.rigId) {
             this.rigId = rig;
-            this.root.remove(this.hook);
-            this.hook = hookModel(rig);
-            this.root.add(this.hook);
+            this.root.remove(this.rig.root);
+            this.rig = new RigModel(rig);
+            this.root.add(this.rig.root);
         }
     }
 
@@ -332,8 +388,8 @@ export class Tackle {
     }
 
     /**
-     * 鉤著蝦：從 `top` 穿過浮標到 `hook` 一條直線，蝦的重量把它拉直。
-     * `drift` 竿尾放太低，多出來的線往哪邊飄；`mouths` 一次兩隻的時候，各自的嘴在哪
+     * 鉤著蝦：從 `top` 穿過浮標到釣組（`hook`）一條直線，蝦的重量把它拉直。
+     * `drift` 竿尾放太低，多出來的線往哪邊飄；`mouths` 每一隻的嘴在哪，各有一條子線
      */
     haul(top: THREE.Vector3, hook: THREE.Vector3, drift: THREE.Vector3, mouths: readonly THREE.Vector3[]): void {
         const up = top.clone().sub(hook).normalize();
@@ -344,7 +400,10 @@ export class Tackle {
         mirror.visible = float.position.y < 0.06;
         mirror.position.set(float.position.x, -float.position.y, float.position.z);
         mirror.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-up.x, up.y, -up.z));
-        this.hook.visible = false;
+        const { rig } = this;
+        rig.root.position.copy(hook);
+        // 翹起來的那一頭出水了才看得到
+        rig.root.visible = Math.max(hook.y, rig.end(0).y, rig.end(1).y) > 0;
         const eye = float.position.clone().addScaledVector(up, FLOAT_TOP);
         const end = hook.clone();
         if (hook.y < -LINE_SUNK_M && eye.y > 0) end.lerpVectors(eye, hook, (eye.y + LINE_SUNK_M) / (eye.y - hook.y));
@@ -355,15 +414,20 @@ export class Tackle {
             else p.lerpVectors(eye, end, (i - UPPER) / (last - UPPER));
         }
         this.line.set(this.linePts);
-        // 兩隻：從鉤子的位置往兩張嘴分開
-        const two = mouths.length > 1;
-        this.lower.mesh.visible = two;
-        if (!two) return;
-        for (const [i, p] of this.lowPts.entries()) {
-            const s = i / (this.lowPts.length - 1);
-            p.lerpVectors(s < 0.5 ? mouths[0]! : mouths[1]!, hook, 1 - Math.abs(s * 2 - 1));
-        }
-        this.lower.set(this.lowPts);
+        this.pair = mouths.length > 1 ? mouths.filter((m) => m.y > 0).flatMap((m) => PAIR_DOWN.map((d) => new THREE.Vector3(m.x, m.y - d, m.z))) : [];
+        this.lower.forEach((tube, i) => {
+            const mouth = mouths[i];
+            const from = rig.end(i);
+            tube.mesh.visible = mouth !== undefined && from.y > -LINE_SUNK_M;
+            if (!mouth || !tube.mesh.visible) return;
+            const to = mouth.y < -LINE_SUNK_M ? from.clone().lerp(mouth, (from.y + LINE_SUNK_M) / (from.y - mouth.y)) : mouth;
+            this.strand(tube, from, to);
+        });
+    }
+    private strand(tube: BentTube, from: THREE.Vector3, to: THREE.Vector3): void {
+        const { lowPts } = this;
+        lowPts.forEach((p, i) => p.lerpVectors(from, to, i / (lowPts.length - 1)));
+        tube.set(lowPts);
     }
 
     /** `strain`：`null` 沒在拉，0 鬆的 … 1 快斷；`red` 該放手了；`tall` 畫面多高 */
@@ -373,7 +437,8 @@ export class Tackle {
         else if (red) color.copy(LINE.red);
         else color.copy(LINE.easy).lerp(LINE.tight, strain);
         this.lineMat.opacity = strain === null ? 0.78 : 1;
-        this.line.swell = this.lower.swell = strain === null ? LINE_SWELL.idle : (red ? LINE_SWELL.red : LINE_SWELL.pull) * Math.max(1, LINE_FULL_PX / tall);
+        const swell = strain === null ? LINE_SWELL.idle : (red ? LINE_SWELL.red : LINE_SWELL.pull) * Math.max(1, LINE_FULL_PX / tall);
+        for (const tube of [this.line, ...this.lower]) tube.swell = swell;
     }
 
     /** 浮標站在水上：`sink` 沉多少、`slide` 左右滑多少由外面算進 x z */
@@ -385,12 +450,12 @@ export class Tackle {
         this.mirror.visible = true;
         this.mirror.position.set(x, -y, z);
         this.mirror.rotation.set(-tiltX, 0, -tiltZ);
-        this.hook.visible = false;
-        this.lower.mesh.visible = false;
+        this.rig.root.visible = false;
+        for (const tube of this.lower) tube.mesh.visible = false;
     }
 
-    /** 空鉤掛在半空中（還沒下竿、飛出去、收回來） */
-    hangFloat(at: THREE.Vector3, swingX: number, swingZ: number): void {
+    /** 空鉤掛在半空中（還沒下竿、飛出去、收回來）。`yaw`：天秤橫著對著人 */
+    hangFloat(at: THREE.Vector3, swingX: number, swingZ: number, yaw: number): void {
         this.float.visible = true;
         this.float.position.copy(at);
         this.float.rotation.set(swingX, 0, swingZ);
@@ -398,12 +463,13 @@ export class Tackle {
         this.mirror.position.set(at.x, -at.y, at.z);
         this.mirror.rotation.set(-swingX, 0, -swingZ);
         const low = at.clone().add(new THREE.Vector3(Math.sin(swingZ) * 0.3, -0.3, -Math.sin(swingX) * 0.3));
-        this.hook.visible = true;
-        this.hook.position.copy(low);
-        this.hook.rotation.set(swingX * 1.4, 0, swingZ * 1.4);
-        this.lower.mesh.visible = true;
-        for (let i = 0; i < this.lowPts.length; i++) this.lowPts[i]!.lerpVectors(at, low, i / (this.lowPts.length - 1)).y -= i === 0 ? 0.1 : 0;
-        this.lower.set(this.lowPts);
+        const { rig, lower } = this;
+        rig.root.visible = true;
+        rig.root.position.copy(low);
+        const across = swingZ * Math.cos(yaw) + swingX * Math.sin(yaw);
+        rig.pose(yaw, across * 1.8, across * 1.2, 0);
+        lower.forEach((tube, i) => (tube.mesh.visible = i === 0));
+        this.strand(lower[0]!, new THREE.Vector3(at.x, at.y - 0.1, at.z), low);
     }
 
     set glow(v: number) {

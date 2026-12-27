@@ -16,7 +16,7 @@ import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, kingPhoto } from './signs.ts';
 import { Mirror } from './mirror.ts';
 import { Stroll, type Place } from './stroll.ts';
-import { FLOAT_ABOVE_HOOK, FLOAT_TOP, Tackle } from './tackle.ts';
+import { DROOP_M, FLOAT_ABOVE_HOOK, FLOAT_TOP, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
 export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
@@ -74,6 +74,10 @@ const LIFT_TOP_M = 0.4;
 const LIFT_FROM_M = -0.3;
 /** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
 const SECOND_LOWER_M = 0.11;
+/** 天秤的橫桿斜幾弧度：一隻的時候最少、最多，每多幾克多一弧度；兩隻的時候差很多也只斜一點；`held` 提到眼前看時收斜一點，翹起來那頭才不會跑出畫面 */
+const LEAN = { least: 0.55, most: 1.05, perG: 330, two: 0.28, held: 0.45 };
+/** 橫桿繞著線來回轉幾弧度。照真的天秤雙弓影片：出水時幾乎側著，一秒多張開到最寬；`away` 只有一隻時，提到眼前空的那頭往後轉，才留在畫面裡 */
+const TWIRL = { start: 1.35, wide: 0.9, alone: 0.2, held: 0.08, away: 0.6, speed: 1.9 };
 /** 頭頂到下巴 */
 const HEAD_M = 0.32;
 /** 拉炮離眼睛多遠：蝦子提在眼前，紙花要噴在牠前後左右 */
@@ -239,6 +243,11 @@ export class World {
     private hooked: Shrimp[] = [];
     /** 兩隻分開多少：0 只看得到一隻 … 1 各掛各的 */
     private split = 0;
+    /** 天秤的橫桿斜多少、正在往哪邊盪 */
+    private tilt = 0;
+    private tiltV = 0;
+    /** 橫桿繞著線轉：轉了多久、轉多大 */
+    private twirl = { t: 0, wide: 0 };
     /** 第二隻剛出水，鏡頭湊近看，還剩幾秒 */
     private awe = 0;
     private hookedFor: readonly Catch[] | null = null;
@@ -1007,14 +1016,14 @@ export class World {
         const tip = this.tip.clone();
         let load = this.load;
         if (fighting) {
-            const hook = this.hookAt();
+            const hook = this.knot();
             const across = Math.min(LINE_M * 0.7, Math.hypot(tip.x - hook.x, tip.z - hook.z));
             tip.y = this.tip.y = hook.y + Math.sqrt(LINE_M ** 2 - across ** 2) - this.loose * SLACK_M;
             // 快斷的時候整條線跟竿尾一起發抖
             if (f.fight!.red) tip.addScaledVector(right, Math.sin(t * 74) * 0.004);
             load += this.heave * 0.16 + this.tug * 3 + this.whip * 0.3;
         } else tip.y -= load * 0.2;
-        const pull = fighting ? this.hookAt().sub(tip) : inWater ? this.bob.clone().sub(tip) : new THREE.Vector3(0, -1, 0);
+        const pull = fighting ? this.knot().sub(tip) : inWater ? this.bob.clone().sub(tip) : new THREE.Vector3(0, -1, 0);
         // 手肘在鏡頭外的右下角
         const elbow = this.camera.position.clone().addScaledVector(fwd, 0.16).addScaledVector(right, 0.24).addScaledVector(up, -0.4);
         this.tackle.bend(grip, tip, pull.normalize(), load, elbow);
@@ -1039,6 +1048,30 @@ export class World {
         const at = this.held.clone();
         at.y -= this.tug;
         return at;
+    }
+
+    /** 橫桿停下來會斜多少：只有一隻就往那邊掉，越重越斜；兩隻看哪隻重 */
+    private lean(list: readonly Catch[]): number {
+        if (!this.tackle.rig.arm) return 0;
+        const [a, b] = [list[0]!.g, list[1]?.g];
+        return b === undefined ? -Math.min(LEAN.most, LEAN.least + a / LEAN.perG) : Math.max(-LEAN.two, Math.min(LEAN.two, (b - a) / LEAN.perG));
+    }
+
+    /** 線尾綁釣組的那一點。蝦在它底下一截，出水以後多提一點，蝦才整隻離開水面 */
+    private knot(): THREE.Vector3 {
+        const { catches, lift } = this.game.fishing.fight!;
+        const { rig } = this.tackle;
+        const at = this.hookAt();
+        const below = rig.lines[0] + (rig.arm ? DROOP_M + rig.arm * Math.sin(-Math.min(0, this.lean(catches))) : 0);
+        at.y += below * smooth01((lift - 0.5) / 0.4);
+        return at;
+    }
+
+    /** 蝦一彈橫桿就跟著抖，盪過頭再盪回來 */
+    private sway(dt: number, to: number): void {
+        const step = Math.min(dt, 0.04);
+        this.tiltV += ((to - this.tilt) * 70 - this.tiltV * 4.5) * step;
+        this.tilt += this.tiltV * step;
     }
 
     /** 鉤到的蝦在水裡怎麼動 */
@@ -1089,13 +1122,13 @@ export class World {
         }
         tackle.glow = this.game.blackoutMs > 0 ? 0.5 : 0;
         this.sink = 0;
-        const mouths = this.hooked.map((s) => s.root.parent!).filter((h) => h.visible).map((h) => h.position);
+        const mouths = this.hooked.map((s) => s.root.parent!.position);
         if (f.phase === 'fight' && f.fight) {
             tackle.dye(Math.min(1, f.fight.tension / f.fight.breakAt), f.fight.red, this.height);
             // 線多出來 d，中間就會往旁邊飄 √(3/8 × 長度 × d)；右邊是竿子，往左飄
             const upper = LINE_M - FLOAT_ABOVE_HOOK - FLOAT_TOP;
             const drift = Math.sqrt(0.375 * upper * this.loose * SLACK_M);
-            tackle.haul(tackle.tip, this.hookAt(), new THREE.Vector3(-rx, 0, -rz).multiplyScalar(drift), mouths);
+            tackle.haul(tackle.tip, this.knot(), new THREE.Vector3(-rx, 0, -rz).multiplyScalar(drift), mouths);
             this.bob.copy(tackle.float.position);
             return;
         }
@@ -1104,8 +1137,12 @@ export class World {
         if (f.phase === 'landed' && mouths.length > 0) {
             // 拉上來之後是另一隻手捏著線，提到眼前看
             this.held.set(0, 0, 0);
-            for (const m of mouths) this.held.addScaledVector(m, 1 / mouths.length);
-            if (mouths.length > 1) this.held.y += 0.1;
+            mouths.forEach((m, i) => {
+                const knot = m.clone().sub(tackle.rig.offset(i));
+                knot.y += tackle.rig.lines[i]!;
+                this.held.addScaledVector(knot, 1 / mouths.length);
+            });
+            if (mouths.length > 1 && !tackle.rig.arm) this.held.y += 0.06;
             const pinch = this.held.clone();
             pinch.y += LINE_M;
             tackle.haul(pinch, this.held, new THREE.Vector3(), mouths);
@@ -1130,7 +1167,7 @@ export class World {
         this.swing.addScaledVector(this.swingV, dt * 6);
         const sx = this.swing.y + Math.sin(t * 2.3) * 0.05;
         const sz = this.swing.x + Math.cos(t * 1.9) * 0.05;
-        tackle.hangFloat(this.bob, sx, sz);
+        tackle.hangFloat(this.bob, sx, sz, this.game.seat!.yaw);
         tackle.string(new THREE.Vector3(this.bob.x - Math.sin(sz) * 0.2, this.bob.y + 0.2, this.bob.z + Math.sin(sx) * 0.2), 0.012);
     }
 
@@ -1144,6 +1181,9 @@ export class World {
                 this.dropHooked();
                 this.hookedFor = list;
                 this.split = 0;
+                this.tilt = list ? this.lean(list) : 0;
+                this.tiltV = 0;
+                this.twirl = { t: 0, wide: TWIRL.start };
                 for (const c of list ?? []) {
                     const s = new Shrimp(c.species, c.g, c.color);
                     const holder = new THREE.Group();
@@ -1161,6 +1201,17 @@ export class World {
         this.split = chase(this.split, both ? 1 : 0, 9, dt);
         const wild = landed ? 0.16 * Math.max(0, Math.sin(t * 2.3)) + Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.move === 'flick' ? 1 : f.fight!.move === 'run' ? 0.7 : f.fight!.warning ? 0.5 : 0.12;
         const face = Math.atan2(-fwd.x, -fwd.z);
+        const { rig } = this.tackle;
+        const flicking = !landed && f.fight!.move === 'flick';
+        this.sway(dt, this.lean(list) * (landed && list.length === 1 ? LEAN.held : 1) + (rig.arm ? Math.sin(t * (flicking ? 31 : 5.3)) * (flicking ? 0.5 : 0.05 + wild * 0.12) : 0));
+        // 剛出水時兩隻疊在一起，橫桿一轉就張開，再互相繞；提到眼前要對正，不然一前一後
+        const { twirl } = this;
+        if (both) twirl.t += dt;
+        twirl.wide = chase(twirl.wide, !landed ? TWIRL.wide : list.length > 1 ? TWIRL.held : TWIRL.alone, landed ? 5 : 0.6, dt);
+        // 只有一隻就讓牠在左邊：右邊是竿子，會擋住
+        const yaw = face + Math.cos(twirl.t * TWIRL.speed) * twirl.wide + (list.length > 1 ? 0 : Math.PI - (landed ? TWIRL.away : 0));
+        rig.pose(yaw, this.tilt, Math.sin(t * 3.7) * 0.14 - this.tiltV * 0.12, list.length);
+        const knot = landed ? null : this.knot();
         this.hooked.forEach((s, i) => {
             const holder = s.root.parent!;
             // 第二隻掛左邊：右邊是握竿的手，會擋住
@@ -1174,22 +1225,26 @@ export class World {
                 // 手機橫放的時候成績單在右邊，蝦子就掛左邊、放低一點
                 const beside = this.width > this.height && this.height <= SIDEWAYS_PX;
                 const across = two * Math.min(0.3, this.camera.aspect * 0.46) - (beside ? this.camera.aspect * 0.24 : 0);
-                const want = this.camera.position.clone().addScaledVector(fwd, dist).addScaledVector(up, half * (beside ? 0.2 : 0.52)).addScaledVector(right, half * across);
+                // 天秤：放低一點、往旁邊讓一點，整支橫桿連空鉤都看得到
+                const spare = two || beside ? 0 : rig.arm * 0.65;
+                const want = this.camera.position.clone().addScaledVector(fwd, dist).addScaledVector(up, half * (beside ? 0.2 : rig.arm ? 0.34 : 0.52) + two * rig.arm * Math.sin(this.tilt)).addScaledVector(right, half * across - spare);
                 holder.position.lerp(want, 1 - Math.exp(-dt * 9));
                 holder.rotation.y = face + Math.PI / 2 * (two > 0 ? -1 : 1) + Math.sin(t * 0.8 + i) * 0.6;
                 holder.rotation.z = Math.sin(t * 2.1 + i) * 0.05;
             } else {
                 // 還沒出水之前只給看一隻，第二隻是驚喜
                 holder.visible = both || i === 0;
-                holder.position.copy(this.hookAt()).addScaledVector(right, two * 0.07 * this.split);
-                if (two) holder.position.y -= (0.06 + i * SECOND_LOWER_M) * this.split;
+                holder.position.copy(knot!).add(rig.offset(i));
+                holder.position.y -= rig.lines[i]!;
+                // 長短鉤的兩隻掛在同一點，要自己分開，一高一低
+                if (two && !rig.arm) holder.position.addScaledVector(right, two * 0.07 * this.split).y -= (0.03 + i * SECOND_LOWER_M) * this.split;
                 holder.rotation.y = face + Math.PI / 2 + Math.sin(t * 1.7 + i * 2) * 1.1;
                 holder.rotation.z = Math.sin(t * 9 + i) * 0.16 * wild;
             }
             s.root.rotation.x = -Math.PI / 2;
             // 鉤在嘴上：嘴巴對齊掛著的點
             s.root.position.set(0, -0.52 * size, 0);
-            s.tick(dt, t + i * 1.3, wild, landed ? 0 : 1 - smooth01((this.held.y + 0.04) / 0.1));
+            s.tick(dt, t + i * 1.3, wild, landed ? 0 : 1 - smooth01((holder.position.y + 0.04) / 0.1));
         });
     }
 
