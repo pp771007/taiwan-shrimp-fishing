@@ -2,7 +2,7 @@
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
-import { EASY_CAUGHT, Game, featOf, newSave, type Feat, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
+import { EASY_CAUGHT, Game, featOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import type { Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
@@ -19,7 +19,8 @@ import { TapGuard } from './tap-guard.ts';
 export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
 export type Sheet = 'gear' | 'dex' | 'board' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
 export type Modal =
-    | { kind: 'ticketEnd' }
+    | { kind: 'ticketEnd'; hour: HourResult }
+    | { kind: 'hour'; hour: HourResult }
     | { kind: 'rankUp'; rival: Rival; rank: number }
     | { kind: 'matchEnd'; match: Match }
     | { kind: 'king'; g: number }
@@ -153,6 +154,8 @@ export class Session {
     readonly onFrame = new Set<(dt: number) => void>();
 
     private readonly modals: Modal[] = [];
+    /** 老闆寫好的磅單，還沒遞出去 */
+    private hourSlip: HourResult | null = null;
     private readonly darkroom = new Darkroom();
     private last = 0;
     private pulse = 0;
@@ -295,6 +298,7 @@ export class Session {
         // 後面這些是有東西入帳、規則變了：被獎狀或紙蓋住的時候不倒數，不然等他關掉已經不見了
         if (this.paused) return;
         this.weigh(ms);
+        this.handSlip();
         const stale = this.notes.value.filter((n) => (n.left -= ms) <= 0);
         if (stale.length) this.notes.value = this.notes.value.filter((n) => !stale.includes(n));
         if (this.gift.value && (this.giftLeft -= ms) <= 0) this.nextGift();
@@ -328,6 +332,21 @@ export class Session {
         if (card.items.length > 1) return;
         const huge = card.items[0]!.size === SIZES.length || card.items[0]!.top;
         if (!(huge && this.talk('big', 1))) this.talk('win', 1);
+    }
+
+    /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿 */
+    private handSlip(): void {
+        const { hourSlip: hour, game } = this;
+        if (!hour || this.screen.value !== 'fish' || game.fishing.phase !== 'ready' || this.world.aiming || game.duel) return;
+        this.hourSlip = null;
+        this.push({ kind: 'hour', hour });
+    }
+    /** 磅單上的數字跳完，比以前都多 */
+    bestHour(g: number): void {
+        this.audio.play('record');
+        buzz([30, 40, 90]);
+        this.world.cheer(false);
+        this.world.hall.ticker.say(`${this.seatNo} 號 一小時 ${g} 克 最好的一次`, '#ffd23f');
     }
 
     private nextGift(): void {
@@ -456,10 +475,11 @@ export class Session {
             case 'ticketEnd':
                 audio.play('bell');
                 this.world.hall.ticker.say(`${this.seatNo} 號 時間到`, '#ffd23f');
-                this.push({ kind: 'ticketEnd' });
+                this.hourSlip = null;
+                this.push({ kind: 'ticketEnd', hour: e.hour });
                 this.persist();
                 break;
-            case 'hourOver': this.note('下一小時，重新秤重', 'scale'); break;
+            case 'hourOver': this.hourSlip = e.hour; break;
             case 'baitOut': this.note('餌用完了，換回乾蝦米', 'bait'); break;
             case 'sipEnd': this.note('飲料退了', 'drink'); break;
             case 'omen':
@@ -666,6 +686,7 @@ export class Session {
 
     private go(screen: Screen): void {
         this.screen.value = screen;
+        this.hourSlip = null;
         this.sheet.value = null;
         this.bubble.value = null;
         this.shout.value = null;

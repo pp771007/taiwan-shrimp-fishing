@@ -3,7 +3,7 @@ import {
     BAITS, COLORFUL, COLORS, DEPTHS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
-import { SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
+import { HOURS_KEPT, SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 
 const KEY = 'taiwan-shrimp-fishing/save';
@@ -49,13 +49,13 @@ export function cleanSave(raw: unknown): Save | null {
         const colors = COLORFUL.includes(id) && Array.isArray(e.colors) ? COLORS.map((c) => c.id).filter((c) => (e.colors as unknown[]).includes(c)) : [];
         if (count > 0) dex[id] = { count, bestG: num(e.bestG, 0), ...(colors.length && { colors }) };
     }
-    const net: Save['net'] = [];
-    for (const c of Array.isArray(s.net) ? s.net : []) {
+    const caught = (c: unknown): Save['net'] => {
         const species = known<SpeciesId>(SPECIES, obj(c).species);
         const g = num(obj(c).g, 0, 0, 5000);
         const color = species && COLORFUL.includes(species) ? known(COLORS, obj(c).color) : undefined;
-        if (species && g > 0) net.push({ species, g: Math.round(g), ...(color && { color }) });
-    }
+        return species && g > 0 ? [{ species, g: Math.round(g), ...(color && { color }) }] : [];
+    };
+    const net = Array.isArray(s.net) ? s.net.flatMap(caught) : [];
     return {
         version: SAVE_VERSION,
         coins: Math.floor(num(s.coins, base.coins)),
@@ -75,7 +75,8 @@ export function cleanSave(raw: unknown): Save | null {
         fullness: Math.floor(num(s.fullness, 0, 0, 3)),
         dex,
         trip: { g: num(trip.g, 0), count: num(trip.count, 0) },
-        window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0), ribbons: Math.floor(num(window.ribbons, 0, 0, 3)) },
+        window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0), ribbons: Math.floor(num(window.ribbons, 0, 0, 3)), top: caught(window.top)[0] ?? null, before: num(window.before, num(best.g, 0)) },
+        hours: Array.isArray(s.hours) ? s.hours.map((n) => num(n, 0)).slice(-HOURS_KEPT) : [],
         best: { g: num(best.g, 0), count: num(best.count, 0) },
         rank: Math.floor(num(s.rank, 0, 0, RIVALS.length)),
         soldG: num(s.soldG, 0),

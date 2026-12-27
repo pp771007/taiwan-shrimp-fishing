@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
 import { MATCH_PRIZE, RENEW_PRICE, drinkOf } from '../engine/balance.ts';
+import HourSlip from './HourSlip.vue';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
 import WonWear from './WonWear.vue';
@@ -31,7 +32,7 @@ const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
 /** 贏了給獎狀，算帳給單子，其他老闆寫一張海報 */
 const look = computed(() => {
     const it = m.value;
-    if (it?.kind === 'ticketEnd') return 'slip';
+    if (it?.kind === 'ticketEnd' || it?.kind === 'hour') return 'slip';
     if (it?.kind === 'rankUp' || it?.kind === 'king') return 'award';
     if (it?.kind === 'matchEnd') return it.match.won ? 'award' : 'slip';
     return 'pop';
@@ -43,10 +44,17 @@ const look = computed(() => {
         <div :key="page" class="board" :class="look" role="dialog" aria-modal="true">
             <template v-if="m.kind === 'ticketEnd'">
                 <h2 class="led up">時間到</h2>
-                <p class="sum two"><span><b class="pen">{{ g.save.trip.count }}</b> 隻</span><b class="pen">{{ jin(g.save.trip.g) }}</b></p>
+                <HourSlip :hour="m.hour" />
+                <p v-if="g.save.trip.count > m.hour.count" class="trip">這張單 {{ g.save.trip.count }} 隻，{{ jin(g.save.trip.g) }}</p>
                 <button class="btn red big wide" :disabled="short > 0" @click="renew">續一小時<Price :n="-RENEW_PRICE" /></button>
                 <p v-if="short > 0" class="short"><Words :text="`差 ${money(short)}${g.save.net.length ? '，先去回蝦' : ''}`" /></p>
                 <button class="btn wide" :class="{ gold: short > 0 }" @click="leave"><Icon :name="g.save.net.length ? 'scale' : 'door'" />{{ g.save.net.length ? '去回蝦' : '回櫃台' }}</button>
+            </template>
+
+            <template v-else-if="m.kind === 'hour'">
+                <h2 class="title">這一小時</h2>
+                <HourSlip :hour="m.hour" />
+                <button class="btn red big wide" @click="s.closeModal()">繼續釣</button>
             </template>
 
             <template v-else-if="m.kind === 'rankUp'">
@@ -99,12 +107,12 @@ const look = computed(() => {
 </template>
 
 <style scoped>
-.up { padding: 12px 24px; font-size: 48px; }
+.up { flex: none; padding: 12px 24px; font-size: 48px; }
 .slip .title { color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 32px; line-height: 1.15; }
 .cite { font-family: 'Shrimp Hand', serif; font-size: 21px; }
 .sum { font-size: 21px; }
 .sum .pen { font-size: 38px; font-weight: 400; line-height: 1.1; }
-.sum.two { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 22px; white-space: nowrap; }
+.trip { font-size: 18px; }
 .faces { position: relative; display: flex; justify-content: center; }
 .faces .seal { right: -34px; }
 .faces img { width: 104px; height: 116px; border: 5px solid #fff; background: #a9cfe8; box-shadow: 0 2px 6px rgb(60 30 0 / 0.45); object-fit: cover; rotate: -2.5deg; }
@@ -131,6 +139,11 @@ const look = computed(() => {
 .king .seal { right: 4px; mix-blend-mode: normal; background: #fffaf0; }
 .stars { display: flex; gap: 6px; }
 .stars .icon { width: 62px; height: 62px; }
+/* 矮的手機：兩顆按鈕都要看得到，整張單的合計就不寫了 */
+@media (max-height: 660px) {
+    .slip .up { padding: 6px 18px; font-size: 30px; }
+    .trip { display: none; }
+}
 /* 小手機：照片縮一點，獎品才不用捲 */
 @media (max-height: 620px) {
     .board { gap: 7px; }
@@ -145,12 +158,14 @@ const look = computed(() => {
     .cup img { width: 72px; height: 72px; }
     .cup .icon { width: 52px; height: 52px; }
     .king img { max-height: 120px; }
-    .up { padding: 6px 18px; font-size: 32px; }
+    .slip .up { padding: 3px 14px; font-size: 24px; }
     .quote { display: none; }
     .table li { padding-block: 1px; }
 }
 /* 橫著拿：照片一欄、其他的一欄，獎品和名次才不會被按鈕蓋住 */
 @media (max-height: 440px) and (min-aspect-ratio: 1/1) {
+    .slip { display: grid; grid-template-columns: 1fr 1fr; place-items: center; gap: 4px 12px; width: min(100%, 580px); padding-top: 24px; padding-bottom: 10px; }
+    .slip > :not(.btn), .slip > .btn:only-of-type { grid-column: 1 / -1; }
     .award { display: grid; grid-template-columns: auto minmax(0, 1fr); place-items: center; gap: 5px 14px; width: min(100%, 580px); padding-block: 0 4px; }
     .award > * { grid-column: 2; }
     .award > .title, .award > .btn.red { grid-column: 1 / -1; }

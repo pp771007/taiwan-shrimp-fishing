@@ -80,12 +80,24 @@ describe('錢與時間', () => {
     it('整數小時的單，超時拉上來的那隻算在這一小時', () => {
         const game = seated();
         fight(game);
-        game.save.window = { ms: HOUR_MS - 20, g: 230, count: 4, ribbons: 0 };
+        Object.assign(game.save.window, { ms: HOUR_MS - 20, g: 230, count: 4 });
         game.save.ticketMs = 20;
         game.tick(20);
         landed(game, ['male', 100]);
         game.stow();
         expect(game.save.rank).toBe(1);
+    });
+
+    it('每小時給一張成績：幾克、最重哪隻、跟以前最好的比；下一小時從零秤起', () => {
+        const game = seated({ ticketMs: 3 * HOUR_MS });
+        const hour = (...list: [SpeciesId, number][]) => {
+            landed(game, ...list);
+            game.stow();
+            game.save.window.ms = HOUR_MS - 20;
+            return run(game, () => game.save.window.count === 0).flatMap((e) => (e.type === 'hourOver' ? [e.hour] : []))[0];
+        };
+        expect(hour(['female', 50], ['male', 90])).toEqual({ g: 140, count: 2, top: { species: 'male', g: 90 }, before: 0, recent: [140] });
+        expect(hour(['female', 60])).toMatchObject({ g: 60, top: { g: 60 }, before: 140, recent: [140, 60] });
     });
 
     it('拉到時間歸零才離開座位，這張單就算結束，吃飽也跟著退', () => {

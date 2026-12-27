@@ -41,8 +41,10 @@ export interface Save {
     dex: Partial<Record<SpeciesId, DexEntry>>;
     /** 這張單從開始到現在釣了多少 */
     trip: { g: number; count: number };
-    /** 這一小時釣了多少，還有幾隻彩帶蝦在池子裡 */
-    window: { ms: number; g: number; count: number; ribbons: number };
+    /** 這一小時釣了多少、最重的是哪隻，還有幾隻彩帶蝦在池子裡。`before`：開始之前最好的一小時幾克 */
+    window: { ms: number; g: number; count: number; ribbons: number; top: Catch | null; before: number };
+    /** 最近幾個小時各釣幾克，新的在後面 */
+    hours: number[];
     best: { g: number; count: number };
     /** 蝦王榜贏過幾個人 */
     rank: number;
@@ -87,7 +89,18 @@ export function featOf({ dex, stats }: Save, c: Catch): Feat {
     };
 }
 
-const freshWindow = (): Save['window'] => ({ ms: 0, g: 0, count: 0, ribbons: 0 });
+const freshWindow = (before: number): Save['window'] => ({ ms: 0, g: 0, count: 0, ribbons: 0, top: null, before });
+/** 磅單上畫幾個小時 */
+export const HOURS_KEPT = 7;
+/** 一小時秤一次的成績 */
+export interface HourResult {
+    g: number;
+    count: number;
+    top: Catch | null;
+    before: number;
+    /** 最近幾小時各幾克，最後一個是這一次 */
+    recent: readonly number[];
+}
 
 export function newSave(): Save {
     return {
@@ -105,7 +118,8 @@ export function newSave(): Save {
         fullness: 0,
         dex: {},
         trip: { g: 0, count: 0 },
-        window: freshWindow(),
+        window: freshWindow(0),
+        hours: [],
         best: { g: 0, count: 0 },
         rank: 0,
         soldG: 0,
@@ -138,9 +152,11 @@ export type GameEvent =
     | { type: 'stock'; ribbons: number }
     /** 新手期過了，蝦子開始有花招 */
     | { type: 'grown' }
-    | { type: 'timeWarning' | 'ticketEnd' | 'baitOut' | 'sipEnd' | 'omen' | 'matchEnd' | 'matchHalf' }
+    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'omen' | 'matchEnd' | 'matchHalf' }
     /** 一小時滿了，榜上比的重量從頭算 */
-    | { type: 'hourOver' }
+    /** 一小時到了，或整張單的時間到了 */
+    | { type: 'hourOver'; hour: HourResult }
+    | { type: 'ticketEnd'; hour: HourResult }
     | { type: 'kingCaught'; g: number }
     | { type: 'gift'; drink: DrinkId; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'prize'; coins: number }
@@ -515,6 +531,7 @@ export class Game {
             save.net.push(c);
             if (++save.stats.caught === EASY_CAUGHT) out.push({ type: 'grown' });
             save.stats.biggestG = Math.max(save.stats.biggestG, c.g);
+            if (!match && c.g > (save.window.top?.g ?? 0)) save.window.top = c;
             for (const tally of match ? [match] : [save.window, save.trip]) {
                 tally.g += c.g;
                 tally.count++;
@@ -640,16 +657,25 @@ export class Game {
         return true;
     }
 
+    /** 這一小時結帳，重新開始秤 */
+    private weighIn(): HourResult {
+        const { save } = this;
+        const { g, count, top, before } = save.window;
+        if (count) save.hours = [...save.hours, g].slice(-HOURS_KEPT);
+        save.window = freshWindow(save.best.g);
+        return { g, count, top, before, recent: save.hours };
+    }
+
     private freshTicket(): void {
-        this.save.window = freshWindow();
+        this.save.window = freshWindow(this.save.best.g);
         this.save.trip = { g: 0, count: 0 };
         this.seatNpcs();
     }
-    private closeTicket(): void {
+    private closeTicket(): HourResult {
         this.running = false;
         this.save.fullness = 0;
-        this.save.window = freshWindow();
         this.fishing.reset();
+        return this.weighIn();
     }
 
     private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon' | 'duel'): void {
@@ -686,8 +712,8 @@ export class Game {
         save.ticketMs = Math.max(0, save.ticketMs - ms);
         save.window.ms += ms;
         if (save.window.ms >= HOUR_MS && save.ticketMs > SAME_END_MS) {
-            if (save.window.g > 0) this.out.push({ type: 'hourOver' });
-            save.window = freshWindow();
+            const hour = this.weighIn();
+            if (hour.count) this.out.push({ type: 'hourOver', hour });
         }
         if (!this.warned && save.ticketMs <= WARN_MS && save.ticketMs > 0) {
             this.warned = true;
@@ -696,8 +722,7 @@ export class Game {
         if (save.ticketMs <= 0 && !this.finishing) {
             if (this.duel?.on) this.settleDuel(true);
             this.duel = null;
-            this.closeTicket();
-            this.out.push({ type: 'ticketEnd' });
+            this.out.push({ type: 'ticketEnd', hour: this.closeTicket() });
         }
     }
 
