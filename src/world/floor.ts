@@ -128,3 +128,17 @@ export function backoff(x: number, z: number, dx: number, dz: number): number {
     for (const s of SOLIDS) if (s.tall) t = Math.min(t, hit(s, 0.12, x, z, dx, dz));
     return Math.max(0, t);
 }
+
+/** 轉一弧度，鏡頭最多拉近幾公尺。再小的話，沿著走道看出去也會被兩旁的牆拉近 */
+const SQUEEZE = 2.5;
+const PEEK_STEP = 0.05;
+/** 朝 `yaw` 那邊最多退幾公尺。會先看兩旁：快轉到牆邊就先慢慢靠近，轉到了才縮的話，人會突然變大 */
+export function retreat(x: number, z: number, yaw: number, far: number): number {
+    const free = (a: number) => far * backoff(x, z, Math.sin(a) * far, Math.cos(a) * far);
+    let best = free(yaw);
+    const peek = Math.ceil(far / SQUEEZE / PEEK_STEP);
+    // 看的角度是固定的格子，不跟著鏡頭轉：跟著轉的話，掃過櫃子邊邊時距離會一跳一跳
+    const here = Math.round(yaw / PEEK_STEP);
+    for (let i = here - peek; i <= here + peek; i++) best = Math.min(best, free(i * PEEK_STEP) + SQUEEZE * Math.abs(i * PEEK_STEP - yaw));
+    return best;
+}

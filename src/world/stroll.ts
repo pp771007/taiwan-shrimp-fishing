@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
 import { POOL, SEATS, type Seat } from '../engine/pool.ts';
-import { START, backoff, clear, route, standBehind, type Spot } from './floor.ts';
+import { START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
 import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
 import { FLOOR_Y, GRILL, MIRROR, RIM_TOP, RIM_W, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
@@ -15,11 +15,15 @@ const HOME = { pitch: 17 * DEG, dist: 3.1 };
 const PITCH = { min: -24 * DEG, up: -52 * DEG, max: 58 * DEG };
 /** 拉到最近就是從自己的眼睛看出去，牆上的字才湊得過去看 */
 const DIST = { min: 0.15, max: 4.8 };
-/** 手指滑過整個畫面高度，鏡頭轉多少 */
-const TURN_PER_SCREEN = Math.PI * 1.1;
-/** 鏡頭跟著人走、拉近拉遠的快慢 */
-const FOLLOW_RATE = 6;
+/** 手指滑一點，畫面正中央的景物移幾點。照景物算，直拿、橫拿、電腦轉起來才一樣快；照螢幕高度算的話，直拿只有橫拿的一半 */
+const SCENE_PER_FINGER = 4;
+/** 上下轉得比左右慢（Roblox 的觸控也差不多這個比例）：拇指是斜著滑的，不要左右轉的時候一直帶到抬頭低頭 */
+const PITCH_SHARE = 0.65;
+/** 鏡頭跟著人走的快慢。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
+const FOLLOW_RATE = 12;
 const EASE_RATE = 14;
+/** 離開擋住鏡頭的東西以後，退回去的快慢 */
+const BACK_RATE = 9;
 const WHEEL_STEP = 0.0012;
 /** 一秒走幾公尺：從櫃台到最遠的椅子五秒左右 */
 const PACE = 2.3;
@@ -27,6 +31,8 @@ const FACE_RATE = 13;
 /** 看著自己的胸口；拉近了就換成眼睛的高度 */
 const CHEST_Y = FLOOR_Y + 0.84;
 const EYE_Y = FLOOR_Y + 1.16;
+/** 背後是牆、鏡頭退不開的時候，抬高這麼多從頭頂上看出去。走道窄，面向池子走都是這樣，不抬高的話整個畫面都是後腦勺 */
+const OVER_M = 0.34;
 /** 鏡頭離自己這麼近就不畫自己，不然整個畫面都是後腦勺 */
 const HIDE_M = 0.8;
 /** 鏡頭最低、最高到哪裡：不鑽地板、退到池子上方時不泡進水裡、不撞日光燈 */
@@ -34,7 +40,8 @@ const LENS_Y = { min: FLOOR_Y + 0.2, water: RIM_TOP + 0.22, max: 2.3 };
 /** 這麼近就坐得到 */
 const REACH_M = 0.66;
 const PLACE_REACH_M = 0.8;
-const FOV = { tall: 62, wide: 50 };
+/** 直拿的左右本來就窄，上下要開大一點，走路才看得到旁邊 */
+const FOV = { tall: 70, wide: 50 };
 /** 號碼牌：多大、離椅面多高 */
 const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
 const MARK_S = { drop: 0.18, fade: 0.18, least: 0.45 };
@@ -198,6 +205,7 @@ export class Stroll {
     private wantDist = HOME.dist;
     /** 被牆擋住之後實際退多遠：靠過去馬上到，離開牆慢慢退 */
     private back = HOME.dist;
+    private fov = FOV.tall;
     private readonly focus = { ...START };
 
     constructor() {
@@ -261,9 +269,9 @@ export class Stroll {
 
     /** 手指按著時畫面緊跟著手指，不緩衝：慢半拍的話，來回轉的時候看起來就像轉反了 */
     turn(dx: number, dy: number, height: number): void {
-        const k = TURN_PER_SCREEN / height;
+        const k = (SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2);
         this.yaw -= dx * k;
-        this.pitch = Math.max(this.lowest, Math.min(PITCH.max, this.pitch + dy * k));
+        this.pitch = Math.max(this.lowest, Math.min(PITCH.max, this.pitch + dy * k * PITCH_SHARE));
     }
     private get lowest(): number {
         return lerp(PITCH.up, PITCH.min, smooth01((this.back - 0.5) / 1.2));
@@ -403,16 +411,17 @@ export class Stroll {
         this.pitch = Math.max(this.pitch, this.lowest);
         const flat = Math.cos(this.pitch);
         const [dx, dz] = [Math.sin(this.yaw) * flat, Math.cos(this.yaw) * flat];
-        const room = this.dist * backoff(focus.x, focus.z, dx * this.dist, dz * this.dist);
-        this.back = room < this.back ? room : chase(this.back, room, FOLLOW_RATE, dt);
-        const y = CHEST_Y + (EYE_Y - CHEST_Y) * smooth01((1.7 - this.back) / 1.2);
+        const room = retreat(focus.x, focus.z, this.yaw, this.dist * flat) / flat;
+        this.back = room < this.back ? room : chase(this.back, room, BACK_RATE, dt);
+        const over = smooth01((this.back - 0.35) / 0.4) * smooth01(2 - this.back);
+        const y = CHEST_Y + (EYE_Y - CHEST_Y) * smooth01((1.7 - this.back) / 1.2) + OVER_M * over;
         want.look.set(focus.x, y, focus.z);
         const [x, z] = [focus.x + dx * this.back, focus.z + dz * this.back];
         // 池邊有寬度，慢慢抬高：到了水面上才抬的話會跳一下
         const rise = smooth01((Math.max(Math.abs(x) - POOL.x, Math.abs(z) - POOL.z) - RIM_W) / -RIM_W + 1);
         const least = LENS_Y.min + (LENS_Y.water - LENS_Y.min) * rise;
         want.pos.set(x, Math.max(least, Math.min(LENS_Y.max, y + Math.sin(this.pitch) * this.back)), z);
-        want.fov = tall ? FOV.tall : FOV.wide;
+        want.fov = this.fov = tall ? FOV.tall : FOV.wide;
         if (this.me) this.me.root.visible = this.shade.visible = this.back > HIDE_M;
     }
 }
