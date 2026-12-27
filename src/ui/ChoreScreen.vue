@@ -67,6 +67,17 @@ const lay = () => {
     g.globalCompositeOperation = 'destination-out';
 };
 
+/** 手機把遊戲放到背後會收走畫布的內容：青苔重鋪一次，刷過的地方照樣是乾淨的 */
+const relay = () => {
+    const was = grime;
+    lay();
+    grime = was;
+    const cell = board.value!.width / COLS;
+    grime.forEach((dirty, i) => {
+        if (!dirty) g.clearRect((i % COLS) * cell, Math.floor(i / COLS) * cell, cell + 1, cell + 1);
+    });
+};
+
 /** 刷子移到這裡（畫面上的位置）；`wet` 是有壓在牆上 */
 const rub = (atX: number, atY: number, wet: boolean) => {
     if (done.value) return;
@@ -167,7 +178,7 @@ onMounted(lay);
 <template>
     <div class="chore solid">
         <div class="wall" :class="{ done }">
-            <canvas ref="board" @pointerdown="down" @pointermove="scrub" @pointerup="lift" @pointercancel="lift" />
+            <canvas ref="board" @contextrestored="relay" @pointerdown="down" @pointermove="scrub" @pointerup="lift" @pointercancel="lift" />
             <div ref="brush" class="brush"><Icon name="brush" /></div>
             <i v-if="done" class="shine" />
         </div>

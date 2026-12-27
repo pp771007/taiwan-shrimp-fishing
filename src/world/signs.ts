@@ -1,7 +1,7 @@
 /** 店裡看得到字的東西：招牌、手寫價目表、海報、跑馬燈、電視、時鐘 */
 import * as THREE from 'three';
 import { RENEW_PRICE, TICKETS } from '../engine/balance.ts';
-import { canvasTexture, scatter } from './kit.ts';
+import { canvasTexture, penOf, scatter } from './kit.ts';
 import { MARK, drawMark } from './mark.ts';
 
 export const FONT = { ui: '"Shrimp UI"', hand: '"Shrimp Hand"', sign: '"Shrimp Sign"', led: '"Shrimp LED"' };
@@ -220,7 +220,7 @@ export class Ticker {
         const strip = document.createElement('canvas');
         strip.width = STRIP_W;
         strip.height = LED_H;
-        this.sg = strip.getContext('2d')!;
+        this.sg = penOf(strip);
         this.texture = new THREE.CanvasTexture(strip);
         this.texture.colorSpace = THREE.SRGBColorSpace;
         this.texture.anisotropy = 4;
@@ -291,7 +291,7 @@ export class Television {
         const canvas = document.createElement('canvas');
         canvas.width = 256;
         canvas.height = 192;
-        this.g = canvas.getContext('2d')!;
+        this.g = penOf(canvas);
         this.texture = new THREE.CanvasTexture(canvas);
         this.texture.colorSpace = THREE.SRGBColorSpace;
         const rnd = scatter(77);

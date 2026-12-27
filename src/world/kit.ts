@@ -126,12 +126,18 @@ export const lathe = (points: readonly (readonly [number, number])[], seg = 24) 
 export const tube = (points: readonly (readonly [number, number, number])[], r: number, seg = 20, radial = 8) =>
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, radial);
 
+/**
+ * 要貼到 3D 上的畫布一律從這裡拿筆。手機把遊戲放到背後一陣子，會把顯示卡的記憶體收走，
+ * 畫布的內容放在那裡的話就變空白，回來時招牌全黑、每個人都沒有臉。`willReadFrequently` 讓它留在一般記憶體
+ */
+export const penOf = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => canvas.getContext('2d', { willReadFrequently: true })!;
+
 /** 畫布貼圖 */
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: readonly [number, number]): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
-    draw(canvas.getContext('2d')!);
+    draw(penOf(canvas));
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
@@ -196,7 +202,7 @@ export async function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene
 
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    const g = canvas.getContext('2d')!;
+    const g = penOf(canvas);
     const image = g.createImageData(size, size);
     for (let y = 0; y < size; y++) image.data.set(pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     // 邊緣的顏色已經乘過透明度，要除回來

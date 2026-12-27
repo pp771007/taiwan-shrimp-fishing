@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { EYE_COLORS, PLAIN, type BrowId, type EyeId, type Look } from '../engine/look.ts';
-import { Batch, ball } from './kit.ts';
+import { Batch, ball, penOf } from './kit.ts';
 import { Skull } from './skull.ts';
 
 export type Features = Pick<
@@ -440,7 +440,7 @@ export class Face {
     paint(f: Features): void {
         const { cells, px, skin, hair } = this;
         const canvas = this.map.image;
-        const g = canvas.getContext('2d')!;
+        const g = penOf(canvas);
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, canvas.width, canvas.height);
         const dusk = mix(skin, '#8c2f1e', 0.42);
