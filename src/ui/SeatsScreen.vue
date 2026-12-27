@@ -82,12 +82,16 @@ const pick = (id: number) => {
 .plate.on span { scale: 1.46; background: var(--red); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 3.2px #ffd23f, 0 0 0 2px var(--cream), 0 5px 9px rgb(0 0 0 / 0.55); color: #fffdf0; }
 .back { position: absolute; top: var(--edge-t); left: var(--edge-l); }
 /* 牆上那種黃底紅框的告示 */
-.foot { position: absolute; inset: auto 10px max(12px, env(safe-area-inset-bottom)); padding: 20px 20px 18px; background: var(--grain), var(--yellow); box-shadow: 0 5px 12px rgb(0 0 0 / 0.45); clip-path: var(--cut); }
+.foot { z-index: 2; position: absolute; inset: auto 10px max(12px, env(safe-area-inset-bottom)); padding: 20px 20px 18px; background: var(--grain), var(--yellow); box-shadow: 0 5px 12px rgb(0 0 0 / 0.45); clip-path: var(--cut); }
 .foot::before { content: ''; position: absolute; inset: 7px; border: 2.4px solid var(--red); border-radius: 180px 8px 220px 9px / 9px 160px 8px 180px; pointer-events: none; }
 .foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
 .which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
 .which b { --o: #fffbe0; margin-right: 6px; color: var(--red); font-size: 36px; line-height: 1.1; }
 @media (min-aspect-ratio: 1/1) {
     .foot { inset: auto auto 14px 50%; width: min(420px, 60%); translate: -50% 0; }
+}
+/* 橫著拿的手機：紙放右邊，池子往左讓（world.ts 的 liftView），前排的椅子才看得到 */
+@media (min-aspect-ratio: 1/1) and (max-height: 440px) {
+    .foot { inset: auto var(--edge-r) 14px auto; width: 230px; translate: none; }
 }
 </style>

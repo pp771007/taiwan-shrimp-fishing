@@ -51,7 +51,7 @@ const look = (x: Species) => {
                 <i v-if="size(x)" class="seal flat">{{ SIZES[size(x) - 1]!.name }}</i>
                 <span v-if="g.save.dex[x.id]">{{ x.name }}</span>
                 <span v-if="g.save.dex[x.id] && colorsOf(x).length" class="dots"><i v-for="c in colorsOf(x)" :key="c.id" :class="[c.id, { not: !has(x, c.id) }]" /></span>
-                <span v-if="!g.save.dex[x.id]" class="dim"><Icon v-if="x.fromRank > g.save.rank" name="lock" /><template v-else>？</template></span>
+                <span v-if="!g.save.dex[x.id]" class="dim"><Icon v-if="x.id === 'king' ? !g.save.champion : x.fromRank > g.save.rank" name="lock" /><template v-else>？</template></span>
             </button>
         </div>
     </Paper>

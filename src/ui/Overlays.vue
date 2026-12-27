@@ -54,7 +54,7 @@ onUnmounted(() => onFrame.delete(follow));
 
 <style scoped>
 .over { position: absolute; inset: 0; overflow: hidden; }
-.bubble { position: absolute; top: 0; left: 0; max-width: min(78%, 300px); padding: 9px 16px 10px; border: 3px solid var(--ink); border-radius: 26px 18px 30px 20px / 20px 28px 18px 26px; background: #fff; box-shadow: 0 4px 8px rgb(0 0 0 / 0.3); font-size: 20px; line-height: 1.3; }
+.bubble { position: absolute; top: 0; left: 0; max-width: min(100% - 24px, 300px); padding: 9px 16px 10px; border: 3px solid var(--ink); border-radius: 26px 18px 30px 20px / 20px 28px 18px 26px; background: #fff; box-shadow: 0 4px 8px rgb(0 0 0 / 0.3); font-size: 20px; line-height: 1.3; }
 .bubble::before, .bubble::after { content: ''; position: absolute; top: 100%; left: var(--tail, 50%); border: 11px solid transparent; border-top: 13px solid var(--ink); border-bottom: 0; translate: -50% 0; }
 .bubble::after { border-width: 7px; border-top: 9px solid #fff; border-bottom: 0; }
 .bubble p { text-wrap: pretty; animation: pop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1); }

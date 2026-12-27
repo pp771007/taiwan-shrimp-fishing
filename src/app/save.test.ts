@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newSave } from '../engine/game.ts';
+import { cleanName } from '../engine/look.ts';
 import { cleanSave, fromCode, readSave, toCode, writeSave } from './save.ts';
 
 describe('兩個分頁', () => {
@@ -35,6 +36,12 @@ describe('帶走與放入存檔', () => {
     it('捏臉還沒有臉型、鼻子的時候存的造型，讀進來照舊', () => {
         const old = { skin: 4, hairColor: 5, topColor: 1, faceW: 0.3, faceH: 0.5, eyeSize: 0.9, eyeGap: 0.5, eyes: 'fierce', brow: 'angry', mouth: 'grin', beard: 'full', hair: 'twin', glasses: 'none', hat: 'cap', top: 'vest' };
         expect(cleanSave({ ...newSave(), me: { name: '阿蝦', look: old } })?.me.look).toMatchObject({ ...old, shape: 'round', nose: 'button', eyeTilt: 0.5 });
+    });
+
+    it('名字：看不見的字不算，一家人的表情算一個字', () => {
+        const kin = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+        const unseen = String.fromCodePoint(0x200b, 0x3164, 0x2800);
+        expect([cleanName(unseen), cleanName(`${unseen}阿 ${unseen} 蝦`), cleanName(kin.repeat(9))]).toEqual(['', '阿 蝦', kin.repeat(6)]);
     });
 
     it('欄位壞掉的存檔不會讓金幣變成怪數字', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, type SpeciesId } from './balance.ts';
+import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
 import { Game, newSave, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
@@ -303,6 +303,33 @@ describe('釣', () => {
         expect(game.drain().some((e) => e.type === 'scatter')).toBe(true);
     });
 
+    it('最爛的裝備、勾在嘴邊的蝦王，照著秤上的字也拉得上來', () => {
+        const took = Array.from({ length: 12 }, (_, i) => {
+            const game = seated({}, i + 1);
+            fight(game);
+            const f = game.fishing;
+            Object.assign(f, { hooked: [speciesOf('king')] });
+            Object.assign(f.fight!, { lead: speciesOf('king'), strength: 2.07, breakAt: 0.82 });
+            for (let t = 0; t < 120_000; t += 20) {
+                const { call } = f.fight!;
+                f.setHold(call !== 'let');
+                f.lean = call === 'left' ? -1 : call === 'right' ? 1 : 0;
+                f.tick(20);
+                if (f.phase !== 'fight') return t;
+            }
+            return Infinity;
+        });
+        expect(Math.max(...took)).toBeLessThan(75_000);
+    });
+
+    it('再按一次已經選著的深度，不會把線收回來', () => {
+        const game = seated();
+        game.cast(...ahead(game), 1000);
+        run(game, () => game.fishing.phase === 'soak');
+        game.setDepth(game.save.depth);
+        expect(game.fishing.phase).toBe('soak');
+    });
+
     it('秤上寫什麼就做什麼，慢 0.3 秒也不會斷線', () => {
         const lost = Array.from({ length: 60 }, (_, seed): number => {
             const game = seated({ stats: { ...newSave().stats, caught: 90 } }, seed);
@@ -455,6 +482,17 @@ describe('鄰座的戰帖', () => {
         run(game, () => game.duel !== null, 20 * HOUR_MS);
         return game;
     };
+    it('還沒回他蝦就來吃，他會等你忙完', () => {
+        const game = asked();
+        game.cast(...ahead(game), 1000);
+        run(game, () => game.fishing.phase === 'soak');
+        Object.assign(game.fishing, { waitLeft: 1 });
+        run(game, () => game.fishing.phase === 'bite');
+        const { leftMs } = game.duel!;
+        run(game, () => game.fishing.phase !== 'bite');
+        expect(game.duel?.leftMs).toBe(leftMs);
+    });
+
     it('不理他就算了，什麼都不會少', () => {
         const game = asked();
         const before = JSON.stringify([game.save.coins, game.save.drinks, game.save.net]);

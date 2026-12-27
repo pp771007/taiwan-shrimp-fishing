@@ -4,6 +4,7 @@
  */
 import { rigOf } from '../engine/balance.ts';
 import { LEAN_ENOUGH, doingOf } from '../engine/fishing.ts';
+import { stepBack } from './back.ts';
 import type { Session } from './session.ts';
 
 /** 按超過這麼久算「按住」。Android 的長按是 400–500 毫秒，這裡只要跟快點分得開，手感要快 */
@@ -146,14 +147,17 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     });
     stage.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    /** 剛用 Tab 選到一個按鈕，接下來那一下是要按它，不是要下竿 */
+    let picking = false;
     window.addEventListener('keydown', (e) => {
+        const picked = picking && e.target instanceof HTMLButtonElement;
+        picking = e.key === 'Tab' || (picking && e.key === 'Shift');
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
         if (e.key === 'Escape') {
-            if (session.sheet.value) session.sheet.value = null;
-            else if (session.screen.value === 'fish' && !session.modal.value) session.sheet.value = 'time';
+            stepBack(session);
             return;
         }
-        if (!playing()) return;
+        if (!playing() || (picked && (e.key === ' ' || e.key === 'Enter'))) return;
         if (e.key.startsWith('Arrow') || e.key === ' ') session.byKey.value = true;
         if (e.key.startsWith('Arrow')) {
             e.preventDefault();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
-import { DRINKS } from '../engine/balance.ts';
+import { DRINKS, DRINK_MS } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
 import Words from './Words.vue';
@@ -14,6 +14,7 @@ const have = computed(() => DRINKS.filter((d) => (g.value.save.drinks[d.id] ?? 0
 
 <template>
     <Paper title="飲料" icon="drink" look="fridge">
+        <template #end><span class="dim">一罐 {{ clock(DRINK_MS) }}</span></template>
         <div v-for="d in have" :key="d.id" class="line">
             <Icon :name="`drink:${d.id}`" />
             <div class="grow"><h3>{{ d.name }}<small v-if="g.save.drinks[d.id]"> ×{{ g.save.drinks[d.id] }}</small></h3><p class="dim"><Words :text="d.effect" /></p></div>

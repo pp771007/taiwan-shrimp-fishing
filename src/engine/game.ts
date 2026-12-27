@@ -112,7 +112,10 @@ export type GameEvent =
     | { type: 'stock'; ribbons: number }
     /** 新手期過了，蝦子開始有花招 */
     | { type: 'grown' }
-    | { type: 'timeWarning' | 'ticketEnd' | 'baitOut' | 'sipEnd' | 'omen' | 'kingCaught' | 'matchEnd' | 'matchHalf' }
+    | { type: 'timeWarning' | 'ticketEnd' | 'baitOut' | 'sipEnd' | 'omen' | 'matchEnd' | 'matchHalf' }
+    /** 一小時滿了，榜上比的重量從頭算 */
+    | { type: 'hourOver' }
+    | { type: 'kingCaught'; g: number }
     | { type: 'gift'; drink: DrinkId; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'prize'; coins: number }
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
@@ -356,6 +359,7 @@ export class Game {
         return true;
     }
     setDepth(depth: Depth): void {
+        if (this.save.depth === depth) return;
         this.save.depth = depth;
         if (this.fishing.phase === 'soak') this.fishing.strike();
     }
@@ -442,7 +446,8 @@ export class Game {
         if (!this.duel && this.save.window.ms >= this.duelAt && calm && this.blackoutMs <= 0 && !this.fishing.stalked) this.askDuel();
         const { duel } = this;
         if (!duel) return;
-        duel.leftMs -= ms;
+        // 還沒回他，蝦就來吃了：先顧蝦，他等一下
+        if (duel.on || calm) duel.leftMs -= ms;
         // 時間到了但正在拉，讓他拉完
         if (duel.leftMs > 0 || (duel.on && this.finishing)) return;
         if (duel.on) this.settleDuel(true);
@@ -497,7 +502,7 @@ export class Game {
             if (c.species === 'remote' && save.remote === 'lost') save.remote = 'held';
             if (c.species === 'king') {
                 save.kingAt = save.playedMs;
-                out.push({ type: 'kingCaught' });
+                out.push({ type: 'kingCaught', g: c.g });
             }
         }
         if (got.length > 1) {
@@ -656,7 +661,10 @@ export class Game {
         this.tickDuel(ms);
         save.ticketMs = Math.max(0, save.ticketMs - ms);
         save.window.ms += ms;
-        if (save.window.ms >= HOUR_MS && save.ticketMs > SAME_END_MS) save.window = freshWindow();
+        if (save.window.ms >= HOUR_MS && save.ticketMs > SAME_END_MS) {
+            if (save.window.g > 0) this.out.push({ type: 'hourOver' });
+            save.window = freshWindow();
+        }
         if (!this.warned && save.ticketMs <= WARN_MS && save.ticketMs > 0) {
             this.warned = true;
             this.out.push({ type: 'timeWarning' });

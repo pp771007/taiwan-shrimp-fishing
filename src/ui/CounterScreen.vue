@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
-import { TICKETS, nameOf } from '../engine/balance.ts';
+import { TICKETS, nameBits } from '../engine/balance.ts';
+import Words from './Words.vue';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
@@ -42,7 +43,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                     <div class="body list">
                         <div v-for="l in quote.lines" :key="`${l.species}:${l.color}`" class="line">
                             <img :src="s.photo(l.species, l.color)" alt="" />
-                            <span class="grow">{{ nameOf(l) }}</span>
+                            <span class="grow"><Words :text="nameBits(l)" /></span>
                             <span class="pen many">{{ l.count }} 隻</span>
                             <span class="pen sum">{{ money(l.coins) }}</span>
                         </div>
@@ -115,7 +116,8 @@ header { margin-bottom: 6px; }
 header .end { font-size: 25px; }
 header .cut { position: static; margin-left: 8px; font-size: 18px; rotate: -3deg; }
 header .led { min-height: 42px; font-size: 24px; }
-.list { min-height: 3em; max-height: min(24vh, 100vh - 520px); }
+/* 矮螢幕也要露出下一列的頭，不然看起來像只有一種 */
+.list { min-height: 3em; max-height: min(24vh, 100vh - 490px); }
 .list img { width: 44px; height: 36px; object-fit: contain; }
 .line { flex-wrap: nowrap; padding-block: 0; }
 .line .grow { flex-basis: 2.3em; }

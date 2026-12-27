@@ -34,4 +34,6 @@ img { display: block; width: 100%; border: 3px solid #fff; background: #ff8a2b; 
 p { font-size: 19px; text-align: center; }
 .prize { margin-top: 10px; color: #ffcf33; font-family: 'Shrimp Sign', sans-serif; font-size: 28px; }
 .short { color: #ffb9a8; }
+/* 橫著拿：照片縮一點，獎金才不會被按鈕切到 */
+@media (max-height: 440px) { .foes { margin-bottom: 8px; } img { height: 58px; } p { font-size: 17px; line-height: 1.3; } .prize { margin-top: 4px; font-size: 24px; } }
 </style>

@@ -23,7 +23,7 @@ export type Modal =
     | { kind: 'rankUp'; rival: Rival; rank: number }
     | { kind: 'matchEnd'; match: Match }
     | { kind: 'king'; g: number }
-    | { kind: 'cooked'; stars: number; burnt: number }
+    | { kind: 'cooked'; stars: number; why: Uneaten }
     | { kind: 'elsewhere' };
 export interface Card {
     /** `size`：蓋第幾級的尺寸章，0 是沒有 */
@@ -38,10 +38,18 @@ export interface Shout {
     tone: 'good' | 'bad' | 'plain';
     key: number;
 }
+/** 沒什麼吃到的原因：焦了、沒熟、放太少隻 */
+export type Uneaten = 'burnt' | 'raw' | 'few';
+interface Gift {
+    drink: DrinkId;
+    why: string;
+    key: number;
+}
 export interface Note {
     text: string;
     icon: string;
     key: number;
+    left: number;
 }
 export interface Bubble {
     who: NpcId | 'boss';
@@ -111,7 +119,9 @@ export class Session {
     readonly card = shallowRef<Card | null>(null);
     readonly shout = shallowRef<Shout | null>(null);
     readonly notes = shallowRef<Note[]>([]);
-    readonly gift = shallowRef<{ drink: DrinkId; why: string; key: number } | null>(null);
+    readonly gift = shallowRef<Gift | null>(null);
+    /** 一次拿到兩罐的時候，一罐一罐來 */
+    private readonly gifts: Gift[] = [];
     /** 下戰帖的人說的那句 */
     readonly dare = ref('');
     readonly bubble = shallowRef<Bubble | null>(null);
@@ -251,8 +261,17 @@ export class Session {
         const ms = dt * 1000;
         if (this.bubble.value && (this.bubbleLeft -= ms) <= 0) this.bubble.value = null;
         if (this.shout.value && (this.shoutLeft -= ms) <= 0) this.shout.value = null;
-        if (this.gift.value && (this.giftLeft -= ms) <= 0) this.gift.value = null;
+        // 後面這些是有東西入帳、規則變了：被獎狀或紙蓋住的時候不倒數，不然等他關掉已經不見了
+        if (this.paused) return;
+        const stale = this.notes.value.filter((n) => (n.left -= ms) <= 0);
+        if (stale.length) this.notes.value = this.notes.value.filter((n) => !stale.includes(n));
+        if (this.gift.value && (this.giftLeft -= ms) <= 0) this.nextGift();
         if (this.tip && (this.tipLeft -= ms) <= 0) this.tip = null;
+    }
+
+    private nextGift(): void {
+        this.gift.value = this.gifts.shift() ?? null;
+        this.giftLeft = NOTE_MS;
     }
 
     /** 規則那邊的東西變了，叫畫面重讀 */
@@ -329,6 +348,10 @@ export class Session {
                 audio.play('run');
                 buzz([40, 20, 40, 20, 40]);
                 break;
+            case 'tired':
+                audio.play('free');
+                this.yell('牠沒力了', 'good');
+                break;
             case 'landed': this.land(e.catches); break;
             case 'lose':
                 audio.play(e.why);
@@ -368,23 +391,22 @@ export class Session {
                 this.push({ kind: 'ticketEnd' });
                 this.persist();
                 break;
+            case 'hourOver': this.note('下一小時，重新秤重', 'scale'); break;
             case 'baitOut': this.note('餌用完了，換回乾蝦米', 'bait'); break;
             case 'sipEnd': this.note('飲料退了', 'drink'); break;
             case 'omen':
                 audio.play('omen');
                 buzz([200, 100, 400]);
                 break;
-            case 'kingCaught': {
+            case 'kingCaught':
                 audio.play('king');
-                const g = Math.max(0, ...game.save.net.filter((c) => c.species === 'king').map((c) => c.g));
                 this.world.hall.ticker.say(`${this.seatNo} 號 釣到蝦王！！！`, '#ff5a5a');
-                this.push({ kind: 'king', g });
+                this.push({ kind: 'king', g: e.g });
                 break;
-            }
             case 'gift':
                 audio.play('gift');
-                this.gift.value = { drink: e.drink, why: { double: '老闆請你', ribbon: '彩帶蝦換到', duel: '你贏了' }[e.why], key: ++this.key };
-                this.giftLeft = NOTE_MS;
+                this.gifts.push({ drink: e.drink, why: { double: '老闆請你', ribbon: '彩帶蝦換到', duel: '你贏了' }[e.why], key: ++this.key });
+                if (!this.gift.value) this.nextGift();
                 break;
             case 'duelAsk':
                 this.dare.value = this.lineOf(e.id, 'dare');
@@ -504,9 +526,7 @@ export class Session {
     }
 
     note(text: string, icon: string): void {
-        const n = { text, icon, key: ++this.key };
-        this.notes.value = [...this.notes.value.slice(-1), n];
-        window.setTimeout(() => (this.notes.value = this.notes.value.filter((x) => x !== n)), NOTE_MS);
+        this.notes.value = [...this.notes.value.slice(-1), { text, icon, key: ++this.key, left: NOTE_MS }];
     }
 
     /** 挑一個看得到的人開口。`sees` 只算鏡頭方向，不知道中間隔著布簾或號碼牌，所以先看人在哪個畫面 */
@@ -530,7 +550,8 @@ export class Session {
 
     boss(cue: BossCue): void {
         const lines = BOSS[cue];
-        this.speak('boss', lines[Math.floor(Math.random() * lines.length)]!.replace('{name}', this.game.save.me.name));
+        // 用函式給：直接給字串的話，名字裡的 $ 會被當成取代的記號
+        this.speak('boss', lines[Math.floor(Math.random() * lines.length)]!.replace('{name}', () => this.game.save.me.name));
         this.bubbleLeft = Infinity;
     }
 
@@ -829,20 +850,23 @@ export class Session {
         this.world.layGrill(list);
         this.audio.sizzle(1);
     }
-    finishGrill(done: readonly number[], burnt: number): void {
+    finishGrill(done: readonly number[], why: Uneaten): void {
         const stars = this.game.eat(this.grillPick, done);
         this.audio.sizzle(0);
         this.audio.play('done');
         this.world.clearGrill();
         this.toCounter();
-        this.push({ kind: 'cooked', stars, burnt });
+        this.push({ kind: 'cooked', stars, why });
     }
     toChore(): void {
         this.go('chore');
     }
-    finishChore(): void {
+    /** 刷乾淨的那一刻就算數，收尾的動畫還沒跑完就按返回也不會白刷 */
+    chored(): void {
         this.game.doChore();
         this.persist();
+    }
+    leaveChore(): void {
         this.go('counter');
         this.boss('chore');
     }

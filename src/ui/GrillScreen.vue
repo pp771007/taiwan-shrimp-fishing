@@ -21,7 +21,6 @@ const list = reactive(
     }),
 );
 const over = ref(false);
-let smoked = 0;
 
 /** 一面烤得多好 0–1 */
 const score = (h: number) => (h < GOOD[0] ? Math.max(0, (h - 0.25) / (GOOD[0] - 0.25)) : h <= GOOD[1] ? 1 : Math.max(0, 1 - (h - GOOD[1]) / (BURN - GOOD[1])));
@@ -46,7 +45,6 @@ const cook = (dt: number) => {
         }
         if (was < BURN && now >= BURN) {
             s.audio.play('burnt');
-            smoked++;
         }
     });
 };
@@ -57,7 +55,7 @@ const poke = (i: number) => {
     const x = list[i]!;
     if (x.done || over.value) return;
     const q = score(x.heat[x.side as 0 | 1]);
-    x.note = x.heat[x.side as 0 | 1] > GOOD[1] ? '焦了' : q >= 1 ? '剛好' : '還生';
+    x.note = q >= 1 ? '剛好' : x.heat[x.side as 0 | 1] < GOOD[0] ? '還生' : q > 0 ? '有點焦' : '焦了';
     buzz(20);
     if (x.side === 0) {
         x.side = 1;
@@ -71,7 +69,10 @@ const poke = (i: number) => {
     s.audio.sizzle(list.filter((y) => !y.done).length / list.length);
     if (list.every((y) => y.done)) {
         over.value = true;
-        window.setTimeout(() => s.finishGrill(list.map((y) => (Math.max(...y.heat) >= BURN ? 0 : (score(y.heat[0]) + score(y.heat[1])) / 2)), smoked), 700);
+        const burnt = list.filter((y) => Math.max(...y.heat) >= BURN).length;
+        const raw = list.filter((y) => Math.min(...y.heat) < GOOD[0]).length;
+        const why = burnt && burnt >= raw ? 'burnt' : raw ? 'raw' : 'few';
+        window.setTimeout(() => s.finishGrill(list.map((y) => (Math.max(...y.heat) >= BURN ? 0 : (score(y.heat[0]) + score(y.heat[1])) / 2)), why), 700);
     }
 };
 const R = 40;

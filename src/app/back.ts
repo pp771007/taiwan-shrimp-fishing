@@ -1,9 +1,19 @@
-/** 手機的返回鍵：先關紙，再一層一層往外走，在標題才真的離開 */
+/** 手機的返回鍵、鍵盤的 Esc：先關紙，再一層一層往外走，在標題才真的離開 */
 import { watch } from 'vue';
 import type { Session } from './session.ts';
 
-export function attachBack(session: Session): void {
+export function stepBack(session: Session): void {
     const { screen, sheet, modal } = session;
+    if (modal.value) return;
+    if (sheet.value) sheet.value = null;
+    else if (screen.value === 'fish') sheet.value = 'time';
+    else if (screen.value === 'seats' || screen.value === 'chore') session.toCounter();
+    else if (screen.value === 'counter') session.toTitle();
+    else if (screen.value === 'look') session.leaveLook();
+}
+
+export function attachBack(session: Session): void {
+    const { screen, sheet } = session;
     let guarded = false;
     // 玩家點了東西才墊一層：一開網頁就墊的，瀏覽器按返回時會直接跳過
     const guard = () => {
@@ -14,13 +24,7 @@ export function attachBack(session: Session): void {
     watch([screen, sheet], guard, { flush: 'sync' });
     window.addEventListener('popstate', () => {
         guarded = false;
-        if (!modal.value) {
-            if (sheet.value) sheet.value = null;
-            else if (screen.value === 'fish') sheet.value = 'time';
-            else if (screen.value === 'seats') session.toCounter();
-            else if (screen.value === 'counter') session.toTitle();
-            else if (screen.value === 'look') session.leaveLook();
-        }
+        stepBack(session);
         guard();
     });
 }

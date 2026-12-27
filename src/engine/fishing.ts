@@ -49,6 +49,8 @@ export type FishEvent =
     | { type: 'scatter' }
     /** 一直落空，這一隻特別老實 */
     | { type: 'mercy' }
+    /** 拉很久了，牠開始沒力 */
+    | { type: 'tired' }
     | { type: 'beat'; kind: BeatKind }
     | { type: 'miss'; why: MissWhy }
     | { type: 'hooked'; grade: Grade; double: boolean; color: ColorId | null }
@@ -178,6 +180,13 @@ const PULL = {
     led: { hold: [0.16, 0.3], loose: [-0.6, -0.06] },
 } as const;
 const SLIP_MS = 1500;
+/**
+ * 拉超過這麼久牠就累了，力氣每秒剩下這麼多、最多掉到這裡。
+ * 沒有這一條的話，大隻配爛裝備會剛好抵銷：照著字拉十分鐘也上不來
+ */
+const TIRED_MS = 15_000;
+const TIRED_KEEP = 0.94;
+const TIRED_LEAST = 0.6;
 /** 連續落空超過幾次，接下來的都老實一點，到釣上一隻為止 */
 const MERCY_AFTER = 2;
 /** 新手的便宜（咬久一點、力氣小一點）在熟到這個程度之前慢慢收掉 */
@@ -722,7 +731,9 @@ export class Fishing {
         const env = this.env!;
         const dt = ms / 1000;
         const calm = 1 - 0.09 * env.fullness;
+        if (f.ms <= TIRED_MS && f.ms + ms > TIRED_MS) this.events.push({ type: 'tired' });
         f.ms += ms;
+        if (f.ms > TIRED_MS) f.strength = Math.min(f.strength, Math.max(TIRED_LEAST, f.strength * TIRED_KEEP ** dt));
 
         if (f.move) {
             f.moveLeft -= ms;

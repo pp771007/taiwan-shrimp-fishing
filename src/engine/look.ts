@@ -137,8 +137,18 @@ export function randomLook(mine: (kind: WearKind, item: Wear) => boolean, rnd: (
     };
 }
 
-/** 空白收掉、太長的切掉。用字切，不會把一個字切成兩半 */
-export const cleanName = (raw: unknown): string => (typeof raw === 'string' ? [...raw.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, NAME_MAX).join('') : '');
+/** 看起來是一個字的算一個：一家人那種表情符號其實是好幾個接起來的。舊的 Firefox 沒有這個功能 */
+const letters = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-Hant') : null;
+const lettersOf = (s: string): string[] => (letters ? Array.from(letters.segment(s), (x) => x.segment) : [...s]);
+/** 看不見的字：控制字元、零寬、韓文填充、點字空格 */
+const UNSEEN = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/** 看不見的、多的空白收掉，太長的切掉 */
+export const cleanName = (raw: unknown): string => {
+    if (typeof raw !== 'string') return '';
+    const seen = lettersOf(raw).map((x) => (/\p{Extended_Pictographic}/u.test(x) ? x : x.replace(/\s/g, ' ').replace(UNSEEN, '')));
+    return lettersOf(seen.join('').replace(/ +/g, ' ').trim()).slice(0, NAME_MAX).join('').trim();
+};
 
 export function cleanMe(raw: unknown): Me {
     const from = (v: unknown) => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});

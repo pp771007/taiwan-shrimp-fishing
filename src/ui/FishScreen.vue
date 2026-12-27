@@ -16,6 +16,7 @@ const { g, card, coach } = s;
 const LOW_MS = 50_000;
 const left = computed(() => (g.value.match ? g.value.match.leftMs : g.value.save.ticketMs));
 const rival = computed(() => RIVALS[g.value.save.rank]);
+const hour = computed(() => Math.max(0, 1 - g.value.save.window.ms / HOUR_MS));
 const progress = computed(() => Math.min(1, g.value.save.window.g / (rival.value?.hourG ?? 1)));
 const drinks = computed(() => Object.values(g.value.save.drinks).reduce((a, b) => a + b, 0));
 const uses = computed(() => g.value.save.baits[g.value.save.bait]);
@@ -50,6 +51,8 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <span class="bar"><i :style="{ width: `${progress * 100}%` }" /></span>
                 <span class="num">{{ g.save.window.g }}<small>/{{ rival.hourG }}g</small></span>
+                <!-- 這一小時還剩多少：轉完就重新秤 -->
+                <svg class="dial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.4" /><circle cx="12" cy="12" r="4.2" pathLength="100" :stroke-dasharray="`${hour * 100} 100`" transform="rotate(-90 12 12)" class="rest" /></svg>
             </div>
         </div>
 
@@ -99,6 +102,9 @@ const quiet = computed(() => card.value !== null || g.value.fishing.phase === 'f
 .bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); transition: width 0.5s; }
 .num { font-variant-numeric: tabular-nums; }
 .num small { margin-left: 1px; color: var(--dim); font-size: 15px; }
+.dial { flex: none; width: 25px; height: 25px; fill: #fffdf0; stroke: var(--ink); stroke-width: 2.4; }
+.dial .rest { fill: none; stroke: var(--red); stroke-width: 8.4; }
+@media (max-width: 350px) { .bar { width: 44px; } }
 
 /* 比賽的計分看板 */
 .score { display: grid; gap: 1px; min-width: 138px; margin: 0; padding: 7px 8px; border: 4px solid; border-color: #b9bcbd #8d9193 #6f7375 #a3a7a9; border-radius: 4px; background: radial-gradient(circle, transparent 0.9px, rgb(0 0 0 / 0.5) 1.4px) 0 0 / 3px 3px, #160705; box-shadow: 0 4px 8px rgb(0 0 0 / 0.42); color: #ffb13b; font-family: 'Shrimp LED', 'Shrimp UI', monospace; font-size: 17px; text-shadow: 0 0 7px currentcolor; list-style: none; }

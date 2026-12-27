@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { buzz } from '../app/settings.ts';
 import Icon from './Icon.vue';
@@ -67,15 +67,16 @@ const lay = () => {
     g.globalCompositeOperation = 'destination-out';
 };
 
-const scrub = (e: PointerEvent) => {
+/** 刷子移到這裡（畫面上的位置）；`wet` 是有壓在牆上 */
+const rub = (atX: number, atY: number, wet: boolean) => {
     if (done.value) return;
     const el = board.value!;
     const box = el.getBoundingClientRect();
     // 網址列收放、轉向會改變大小；青苔不重鋪，只換算比例
-    const x = ((e.clientX - box.left) * el.width) / box.width;
-    const y = ((e.clientY - box.top) * el.height) / box.height;
-    if (brush.value) brush.value.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px) translate(-24%, -78%)`;
-    if (e.buttons === 0 && e.pointerType === 'mouse') {
+    const x = ((atX - box.left) * el.width) / box.width;
+    const y = ((atY - box.top) * el.height) / box.height;
+    if (brush.value) brush.value.style.transform = `translate(${atX - box.left}px, ${atY - box.top}px) translate(-24%, -78%)`;
+    if (!wet) {
         last = null;
         return;
     }
@@ -114,11 +115,46 @@ const scrub = (e: PointerEvent) => {
     left.value = grime.filter(Boolean).length / grime.length;
     if (left.value < ENOUGH) finish();
 };
+let timer = 0;
 const finish = () => {
     done.value = true;
     s.audio.play('fresh');
-    window.setTimeout(() => s.finishChore(), 1300);
+    s.chored();
+    timer = window.setTimeout(() => s.leaveChore(), 1300);
 };
+const scrub = (e: PointerEvent) => rub(e.clientX, e.clientY, e.buttons > 0 || e.pointerType !== 'mouse');
+
+/** 用鍵盤的人：方向鍵推著刷子走，一秒刷過整個畫面的寬 */
+const keys = new Set<string>();
+const hand = { x: window.innerWidth * 0.42, y: window.innerHeight * 0.52 };
+const axis = (less: string, more: string) => (keys.has(more) ? 1 : 0) - (keys.has(less) ? 1 : 0);
+const push = (dt: number) => {
+    const dx = axis('ArrowLeft', 'ArrowRight');
+    const dy = axis('ArrowUp', 'ArrowDown');
+    if (!dx && !dy) return;
+    const { innerWidth: w, innerHeight: h } = window;
+    const step = Math.max(w, h) * dt;
+    hand.x = Math.max(0, Math.min(w, hand.x + dx * step));
+    hand.y = Math.max(0, Math.min(h, hand.y + dy * step));
+    rub(hand.x, hand.y, true);
+};
+const key = (e: KeyboardEvent) => {
+    if (e.type === 'keyup') keys.delete(e.key);
+    else if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        if (!keys.size) last = null;
+        keys.add(e.key);
+    }
+};
+s.onFrame.add(push);
+window.addEventListener('keydown', key);
+window.addEventListener('keyup', key);
+onUnmounted(() => {
+    s.onFrame.delete(push);
+    window.removeEventListener('keydown', key);
+    window.removeEventListener('keyup', key);
+    window.clearTimeout(timer);
+});
 const down = (e: PointerEvent) => {
     board.value!.setPointerCapture(e.pointerId);
     last = null;

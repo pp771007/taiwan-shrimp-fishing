@@ -91,7 +91,7 @@ const look = computed(() => {
                 <h2 class="title">{{ COOKED[m.stars] }}</h2>
                 <div class="stars"><Icon v-for="i in 3" :key="i" :name="i <= m.stars ? 'star' : 'starOff'" /></div>
                 <p v-if="m.stars"><Words text="手穩了，這張單的線比較不容易斷。" /></p>
-                <p v-else>{{ m.burnt ? '焦掉的不算。' : '多放幾隻才吃得飽。' }}</p>
+                <p v-else>{{ { burnt: '焦掉的不算。', raw: '沒烤熟的不算。', few: '多放幾隻才吃得飽。' }[m.why] }}</p>
                 <button class="btn red big wide" @click="s.closeModal()">好</button>
             </template>
         </div>
