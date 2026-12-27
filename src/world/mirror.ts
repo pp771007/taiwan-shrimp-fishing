@@ -5,8 +5,10 @@ import { MIRROR } from './layout.ts';
 import { FONT } from './signs.ts';
 
 const EDGE = 0.055;
-/** 走進店裡，鏡子從一片白亮變成照得到東西的快慢 */
+/** 走近鏡子，從一片白亮變成照得到東西的快慢 */
 const CLEAR_RATE = 5;
+/** 鏡頭離鏡子這麼近才照：倒影要把店裡多畫一遍，再遠鏡子只剩一小條，看不出照了什麼 */
+const NEAR_M = 4;
 
 /** 燙在鏡子上的紅字，和玻璃上斜斜的反光 */
 function print(): THREE.CanvasTexture {
@@ -32,7 +34,7 @@ function print(): THREE.CanvasTexture {
 
 export class Mirror {
     readonly root = new THREE.Group();
-    /** 照得到東西嗎：只有在店裡走的時候才照，要多畫一遍 */
+    /** 可以照嗎：只有在店裡走的時候才照 */
     on = false;
 
     /** 這一格真的多畫了一遍 */
@@ -73,9 +75,10 @@ export class Mirror {
         this.root.position.set(MIRROR.x, MIRROR.y, MIRROR.z);
     }
 
-    tick(dt: number): void {
+    tick(dt: number, eye: THREE.Vector3): void {
         const { material } = this.glass;
-        material.opacity = chase(material.opacity, this.on ? 0 : 1, CLEAR_RATE, dt);
+        const near = this.on && eye.distanceTo(this.root.position) < NEAR_M;
+        material.opacity = chase(material.opacity, near ? 0 : 1, CLEAR_RATE, dt);
         this.glass.visible = material.opacity > 0.01;
     }
 

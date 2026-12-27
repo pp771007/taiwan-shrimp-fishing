@@ -47,15 +47,18 @@ for (const { name, slow, look } of SCREENS) {
     const page = await (await browser.newContext(look)).newPage();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+    const opened = () => page.waitForFunction('window.session && !document.getElementById("shutter")', null, { timeout: 60_000 });
     await page.goto('http://localhost:5231/');
-    await page.waitForFunction('window.session && !document.getElementById("shutter")', null, { timeout: 60_000 });
-    // 有名字、有買時間的老客人
+    await opened();
+    // 有名字、有買時間的老客人，下次再來
     await page.evaluate(() => {
-        const { game, world } = window.session;
+        const { game } = window.session;
         Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'strike', 'fight'] });
         game.save.me.name = '阿蝦';
-        world.setMe(game.save.me.look);
+        window.session.persist();
     });
+    await page.reload();
+    await opened();
     for (const [step, act] of STEPS) {
         const watching = page.evaluate(async (ms) => {
             const sharpness = () => window.session.world.renderer.getPixelRatio();

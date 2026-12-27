@@ -10,7 +10,7 @@ import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
-import { honors, rivalFaces } from '../ui/text.ts';
+import { honors } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
 import { BOSS, LINES, NPC_NAMES, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
@@ -534,7 +534,7 @@ export class Session {
                 audio.play('rank');
                 this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 登上蝦王榜第 ${RIVALS.length + 1 - e.rank} 名`, '#ffd23f');
                 this.push({ kind: 'rankUp', rival: e.rival, rank: e.rank });
-                this.syncRoll();
+                void this.syncRoll();
                 break;
             case 'npc':
                 audio.play('plop');
@@ -731,7 +731,7 @@ export class Session {
     }
     /** 沒報過名的人還不能到櫃台 */
     leaveLook(): void {
-        this.syncRoll();
+        void this.syncRoll();
         if (this.byMirror) this.go('seats');
         else if (this.game.save.me.name) this.toCounter();
         else this.toTitle();
@@ -759,14 +759,14 @@ export class Session {
 
     private rollKey = '';
     /** 牆上的蝦王榜：名次、成績、長相有變才重寫 */
-    private syncRoll(): void {
+    private async syncRoll(): Promise<void> {
         const { save } = this.game;
         const rows = honors(save);
         const key = JSON.stringify([rows, save.me.look]);
         if (key === this.rollKey) return;
         this.rollKey = key;
         // 顯示卡半路被收走：下次再寫
-        this.world.hangRoll(rows.map((r) => ({ ...r, shots: r.faces.map((id) => this.pose(id)) }))).catch(() => (this.rollKey = ''));
+        await this.world.hangRoll(rows.map((r) => ({ ...r, shots: r.faces.map((id) => this.pose(id)) }))).catch(() => (this.rollKey = ''));
     }
 
     toTitle(): void {
@@ -777,7 +777,7 @@ export class Session {
         if (this.game.match) this.game.endMatch();
         else this.game.leaveSeat();
         this.go('counter');
-        this.syncRoll();
+        void this.syncRoll();
         this.persist();
         this.greet();
     }
@@ -805,7 +805,7 @@ export class Session {
         }
         this.game.leaveSeat();
         this.go('seats');
-        this.syncRoll();
+        void this.syncRoll();
     }
 
     sit(id: number): void {
@@ -979,19 +979,18 @@ export class Session {
     private pose(id: PersonId | 'me', now = false): Promise<string> {
         return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);
     }
-    /** 拉開鐵門之前先把每一類照片拍過一張，畫法準備好了後面才不會頓。眼前的對手一坐下就要露臉，也先拍 */
+    /** 拉開鐵門之前先把每一類照片拍過一張，畫法準備好了後面才不會頓。榜上的人都要先拍：捏一個人要花一點時間，進店以後才做會頓 */
     async prepare(): Promise<void> {
         await this.world.warmUp();
         const { renderer, env } = this.world;
-        const rival = RIVALS[this.game.save.rank];
         await Promise.allSettled([
-            ...(rival ? rivalFaces(rival.id) : ['uncle' as const]).map((id) => this.pose(id, true)),
+            ...honors(this.game.save).flatMap((r) => r.faces).map((id) => this.pose(id, true)),
             ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
         ]);
+        await this.syncRoll();
         // 剛洗好的大頭照也要在鐵門後面畫過一次
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         this.ready.value = true;
-        this.syncRoll();
     }
 }
 

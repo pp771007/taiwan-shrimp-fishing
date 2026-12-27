@@ -183,6 +183,8 @@ export class World {
     /** 牆上的蝦王榜 */
     private readonly roll = texturedPlane(ROLL.w, ROLL.h, honorRoll([]));
     private rollOf: unknown = null;
+    /** 開店前的準備做完了 */
+    private rehearsed = false;
     /** 選位子時在店裡走 */
     readonly stroll = new Stroll();
     private readonly mirror = new Mirror();
@@ -346,7 +348,7 @@ export class World {
         await Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.booth.scene, this.booth.camera)]);
         this.rehearse(this.scene, this.camera);
         this.rehearse(this.booth.scene, this.booth.camera);
-        this.resize();
+        this.rehearsed = true;
     }
 
     /** 還沒輪到出場的也先真的畫一次，畫在一個點上。只編不畫的話，貼圖、只露一半的倒影還是會等到出場那一刻才準備 */
@@ -361,6 +363,7 @@ export class World {
         for (const o of culled) o.frustumCulled = false;
         this.renderer.setViewport(0, 0, 1, 1);
         this.renderer.render(scene, camera);
+        this.renderer.setViewport(0, 0, this.width, this.height);
         for (const o of hidden) o.visible = false;
         for (const o of culled) o.frustumCulled = true;
     }
@@ -380,6 +383,8 @@ export class World {
         this.tackle.hand.tint(SKINS[look.skin]!);
         this.scene.add(this.me.root);
         this.seatMe(this.view === 'title' ? this.farSeat : null);
+        // 新的身體趁換畫面的時候先畫過，不然站起來走的那一刻會頓
+        if (this.rehearsed) this.rehearse(this.scene, this.camera);
     }
 
     /** 把蝦王的照片掛上牆；`null` 是還沒當上 */
@@ -774,7 +779,7 @@ export class World {
             this.tackle.hand.tell(now);
         }
         this.mirror.on = this.view === 'seats' && this.quality !== 'low' && !this.dull;
-        this.mirror.tick(dt);
+        this.mirror.tick(dt, this.camera.position);
         this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs);
     }
 

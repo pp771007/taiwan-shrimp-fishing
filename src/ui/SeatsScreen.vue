@@ -13,7 +13,9 @@ const s = useSession();
 const { g, world, onFrame } = s;
 /** 走這麼遠就是會走了，不用再講 */
 const LEARNED_M = 1.5;
-const picked = ref<number | null>(null);
+/** 鐵門還關著的那一次是先攤開來畫的（見 App.vue），字最多、有紅鈕的那張紙也要畫到 */
+const rehearsal = !s.ready.value;
+const picked = ref<number | null>(rehearsal ? 0 : null);
 const place = ref<Place | null>(null);
 const DO: Record<Place, string> = { mirror: '改名、換造型', grill: '烤蝦', board: '看榜' };
 const walking = ref(false);
@@ -33,7 +35,7 @@ const second = (e: PointerEvent, press: () => void) => {
     if (!e.isPrimary && e.pointerType === 'touch') press();
 };
 const key = (e: KeyboardEvent) => {
-    if (s.sheet.value || e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target instanceof HTMLButtonElement) return;
+    if (rehearsal || s.sheet.value || e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target instanceof HTMLButtonElement) return;
     e.preventDefault();
     act();
 };
@@ -81,7 +83,9 @@ const traits = computed(() => {
 .walk { position: absolute; bottom: calc(var(--edge-b) + 6px); left: calc(var(--edge-l) + 4px); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* 牆上那種黃底紅框的告示，貼在搖桿右邊 */
-.foot { z-index: 2; position: absolute; inset: auto var(--edge-r) var(--edge-b) calc(var(--edge-l) + 132px); padding: 20px 20px 18px; background: var(--grain), var(--yellow); box-shadow: 0 5px 12px rgb(0 0 0 / 0.45); clip-path: var(--cut); }
+.foot { z-index: 2; position: absolute; inset: auto var(--edge-r) var(--edge-b) calc(var(--edge-l) + 132px); padding: 20px 20px 18px; }
+/* 只剪這張紙，不剪上面的鈕：鈕也跟著剪的話，瀏覽器第一次畫要多準備十幾種畫法，走到一半會頓 */
+.foot::after { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--grain), var(--yellow); clip-path: var(--cut); }
 .foot::before { content: ''; position: absolute; inset: 7px; border: 2.4px solid var(--red); border-radius: 180px 8px 220px 9px / 9px 160px 8px 180px; pointer-events: none; }
 .foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
 .which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
