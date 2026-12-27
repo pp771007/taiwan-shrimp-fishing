@@ -49,20 +49,28 @@ const clampZ = (v: number) => Math.max(-EDGE.z, Math.min(EDGE.z, v));
 
 export const blocked = (x: number, z: number): boolean => Math.abs(x) > EDGE.x + EPS || Math.abs(z) > EDGE.z + EPS || SOLIDS.some((s) => within(s, x, z, BODY_M));
 
-/** 走進東西裡面的，推到最近的邊上：貼著牆走就會順著滑過去 */
+const LINES_X = [-EDGE.x, EDGE.x, ...SOLIDS.flatMap((s) => [s.x - s.hx - BODY_M, s.x + s.hx + BODY_M])];
+const LINES_Z = [-EDGE.z, EDGE.z, ...SOLIDS.flatMap((s) => [s.z - s.hz - BODY_M, s.z + s.hz + BODY_M])];
+
+/**
+ * 走進東西裡面的，挪到最近的空地：貼著牆走就會順著滑過去。
+ * 東西都是正正的方塊，最近的空地一定在某兩條邊線的交叉口，或是筆直退到某一條邊上，全部比一遍就好。
+ * 不要一塊一塊往外推：兩樣東西靠很近的時候會推來推去，人就卡在裡面，之後點哪裡都走不了
+ */
 export function clear(x: number, z: number): Spot {
-    let [px, pz] = [clampX(x), clampZ(z)];
-    for (let i = 0; i < 6 && blocked(px, pz); i++) {
-        for (const s of SOLIDS) {
-            if (!within(s, px, pz, BODY_M)) continue;
-            const [hx, hz] = [s.hx + BODY_M, s.hz + BODY_M];
-            const outs = [{ x: s.x - hx, z: pz }, { x: s.x + hx, z: pz }, { x: px, z: s.z - hz }, { x: px, z: s.z + hz }];
-            const far = (p: Spot) => Math.hypot(p.x - px, p.z - pz) + (Math.abs(p.x) > EDGE.x || Math.abs(p.z) > EDGE.z ? 99 : 0);
-            ({ x: px, z: pz } = outs.reduce((a, b) => (far(b) < far(a) ? b : a)));
+    let best = { x: clampX(x), z: clampZ(z) };
+    if (!blocked(best.x, best.z)) return best;
+    const at = best;
+    let least = Infinity;
+    for (const px of [at.x, ...LINES_X]) {
+        for (const pz of [at.z, ...LINES_Z]) {
+            const far = Math.hypot(px - at.x, pz - at.z);
+            if (far >= least || blocked(px, pz)) continue;
+            least = far;
+            best = { x: px, z: pz };
         }
-        [px, pz] = [clampX(px), clampZ(pz)];
     }
-    return { x: px, z: pz };
+    return best;
 }
 
 /** 線段從 `a` 往 `b` 走，走到幾成會撞進這塊；撞不到是 1 */
