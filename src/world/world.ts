@@ -24,6 +24,9 @@ const SEATS_PANEL_PX = 120;
 /** 橫著拿的手機高度到這裡為止，紙放旁邊（SeatsScreen.vue 的 @media），池子往左讓這麼多 */
 const SIDEWAYS_PX = 440;
 const SEATS_ASIDE_PX = 126;
+/** 十四張椅子的牌子攤開來，寬是畫面高的幾倍；剩下的地方放不下就縮小 */
+const SEATS_WIDE = 1.32;
+const PLATE_PX = 48;
 /** 櫃台的紙蓋到畫面的幾成以內，老闆的臉都還看得到 */
 const DESK_SHARE = 0.56;
 /** 再往上推，頭就出畫面了 */
@@ -176,6 +179,7 @@ export class World {
     lost = false;
     private lifted = 0;
     private aside = 0;
+    private shrunk = 1;
     /** 櫃台上的紙有多高（直拿的時候），太高就把老闆往上推 */
     deskPx = 0;
     private raised = 0;
@@ -776,16 +780,17 @@ export class World {
     /** 底下有紙蓋著的時候讓開：選位子整個往上縮，前排的號碼才看得到；櫃台整個往上推，老闆的臉才看得到 */
     private liftView(dt: number): void {
         const { camera, width: w, height: h } = this;
-        const beside = w > h && h <= SIDEWAYS_PX;
+        const beside = this.view === 'seats' && w > h && h <= SIDEWAYS_PX;
         this.lifted = chase(this.lifted, this.view === 'seats' && !beside ? Math.min(SEATS_PANEL_PX, h * 0.17) : 0, 6, dt);
-        this.aside = chase(this.aside, this.view === 'seats' && beside ? SEATS_ASIDE_PX : 0, 6, dt);
+        this.aside = chase(this.aside, beside ? SEATS_ASIDE_PX : 0, 6, dt);
+        this.shrunk = chase(this.shrunk, beside ? Math.max(1, (h * SEATS_WIDE) / (w - SEATS_ASIDE_PX * 2 - PLATE_PX)) : 1, 6, dt);
         this.raised = chase(this.raised, this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
         if (this.lifted < 0.5 && this.raised < 0.5 && this.aside < 0.5) {
             if (camera.view) camera.clearViewOffset();
             return;
         }
-        const grow = h / (h - this.lifted);
-        camera.setViewOffset(w, h, (w - w * grow) / 2 + this.aside, this.raised, w * grow, h * grow);
+        const grow = (h / (h - this.lifted)) * this.shrunk;
+        camera.setViewOffset(w, h, (w - w * grow) / 2 + this.aside * grow, this.raised + (h - h * this.shrunk) / 2, w * grow, h * grow);
     }
 
     /** 竿子、線、浮標、鉤子上的蝦 */
