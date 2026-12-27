@@ -6,12 +6,13 @@ import type { Game, GameEvent } from '../engine/game.ts';
 import { SKINS, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
-import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Stocking, Swarm, type Scout } from './fx.ts';
+import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
-import { Batch, chase, cyl, lathe, lerp, onWall, ring, scatter, smooth01, texturedPlane } from './kit.ts';
+import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
-import { backoff } from './floor.ts';
+import { POUR_SPOTS, backoff, type PourSpot } from './floor.ts';
 import { Dog, Person } from './people.ts';
+import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { Mirror } from './mirror.ts';
@@ -65,6 +66,12 @@ const RUN_M = 0.4;
 const CHASE = { left: 0.5, right: 0.8 } as const;
 /** 盯著浮標看的時候拉多近：直的、橫的螢幕 */
 const GAZE_FOV = { tall: 47, wide: 34 } as const;
+/** 坐著、還沒盯著浮標的時候看多寬 */
+const LOUNGE_FOV = { tall: 66, wide: 50 } as const;
+/** 老闆甩蝦最多偏幾弧度 */
+const POUR_LEAN = 0.35;
+/** 看老闆倒蝦，頭抬到看水面上多高的地方 */
+const LOOK_UP_Y = 0.42;
 /** 聚過來的蝦只站在畫面這個高度以下（-1 … 1），再上去會被左上角的時間和對面的人擋到。矮的螢幕佔得比較多 */
 const SHORT_PX = 700;
 const CLEAR_BELOW = { tall: 0.34, short: 0.04 } as const;
@@ -156,8 +163,6 @@ export class World {
     nudge = 0;
     /** 天秤按了多久 */
     aimHeld = 0;
-    /** 放蝦時每一聲撲通 */
-    onSplash: () => void = () => {};
 
     private readonly water = new Water();
     private readonly drops = new Drops();
@@ -172,12 +177,12 @@ export class World {
     private readonly gazer = new THREE.PerspectiveCamera();
     private readonly markerMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
     private readonly crumbs = new Crumbs();
-    private readonly stocking = new Stocking();
+    /** 老闆出來放蝦 */
+    private readonly pour = new Pour();
     private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
     private readonly tackle = new Tackle();
     private readonly neighbours: Neighbours;
     private readonly boss = new Person('boss', 'stand');
-    private readonly bucket: THREE.Group;
     private readonly dog = new Dog();
     /** 挑造型的地方 */
     readonly booth: Booth;
@@ -320,8 +325,7 @@ export class World {
         this.roll.position.set(ROLL.x, ROLL.y, ROLL.z);
         this.roll.receiveShadow = true;
         this.hall.group.add(this.roll);
-        this.bucket = makeBucket();
-        this.boss.root.add(this.bucket);
+        this.boss.root.position.set(COUNTER.x + 0.02, 0.32, COUNTER.z - 0.56);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
         this.neighbours = new Neighbours(this.tackle.float);
@@ -329,7 +333,7 @@ export class World {
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
-            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.stocking.mesh, this.smoke.root,
+            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
         );
         this.tackle.root.visible = false;
@@ -438,6 +442,8 @@ export class World {
         else this.stroll.leave();
         this.view = view;
         this.remeasure();
+        // 要跟老闆講話，他就得在櫃台
+        if (view === 'counter' || view === 'title') this.pour.stop();
         if (view === 'fish') this.takeSeat();
         // 自己那塊號碼牌就在下面那排鈕的後面，疊在一起兩邊都看不清楚
         this.hall.plates.forEach((p, i) => (p.visible = view !== 'fish' || i !== this.game.seat?.id));
@@ -545,7 +551,48 @@ export class World {
     }
 
     private personOf(id: string) {
-        return id === 'boss' ? this.boss : this.people.find((p) => p.person.id === id)?.person;
+        if (id === 'boss') return this.pour.out ? this.pour.boss : this.boss;
+        return this.people.find((p) => p.person.id === id)?.person;
+    }
+
+    /** 老闆正在倒蝦，玩家坐著看 */
+    get pouring(): boolean {
+        return this.view === 'fish' && this.pour.showing;
+    }
+    set onPour(tell: Pour['onStage']) {
+        this.pour.onStage = (stage, nth) => {
+            const at = this.pour.boss.root.position;
+            if (stage === 'call') for (const { person } of this.people) person.watch(at, SHOW_MS / 1000);
+            if (stage === 'land') for (const { person } of this.people) person.cheer(at, 1.1);
+            tell(stage, nth);
+        };
+    }
+    /** 老闆站哪裡倒：玩家抬頭就看得到的那一岸，人跟落水的地方都要在畫面裡 */
+    private pourSpot(seat: Seat): PourSpot {
+        const { fx, fz, rx, rz } = axes(seat);
+        const { phase, spot } = this.game.fishing;
+        const eye = { x: seat.x - fx * EYE_BACK_M, z: seat.z - fz * EYE_BACK_M };
+        const from = (x: number, z: number) => {
+            const [dx, dz] = [x - eye.x, z - eye.z];
+            return { turn: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), far: Math.hypot(dx, dz) };
+        };
+        const facing = phase === 'ready' || phase === 'busy' ? 0 : from(spot.x, spot.z).turn;
+        const aspect = this.width / this.height;
+        const half = Math.atan(Math.tan(((aspect < 0.8 ? LOUNGE_FOV.tall : LOUNGE_FOV.wide) * Math.PI) / 360) * aspect);
+        const cost = (s: PourSpot) => {
+            const him = from(s.x, s.z);
+            const land = from(s.x + Math.sin(s.yaw) * 1.7, s.z + Math.cos(s.yaw) * 1.7);
+            const off = Math.max(Math.abs(him.turn - facing), Math.abs(land.turn - facing)) / half;
+            return Math.max(0, off - 0.72) * 30 + off + him.far * 0.25 + (him.far < 2.8 ? 20 : 0);
+        };
+        const best = POUR_SPOTS.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+        // 往畫面中間甩，不要一半落在畫面外
+        const { turn, far } = from(best.x + Math.sin(best.yaw) * 1.7, best.z + Math.cos(best.yaw) * 1.7);
+        const ahead = far * Math.cos(turn - facing);
+        const [cos, sin] = [Math.cos(facing) * ahead, Math.sin(facing) * ahead];
+        const way = Math.atan2(eye.x + fx * cos + rx * sin - best.x, eye.z + fz * cos + rz * sin - best.z) - best.yaw;
+        const lean = Math.atan2(Math.sin(way), Math.cos(way));
+        return { ...best, yaw: best.yaw + Math.max(-POUR_LEAN, Math.min(POUR_LEAN, lean)) };
     }
 
     /** 這個人現在有沒有在畫面裡 */
@@ -654,7 +701,7 @@ export class World {
                 this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 14, 1.2);
                 break;
             case 'stock':
-                this.stocking.start(this.game.pool);
+                if (this.game.seat && !this.pour.out) this.pour.start(this.pourSpot(this.game.seat));
                 break;
             case 'npc': {
                 const n = this.game.npcs.find((k) => k.id === e.id);
@@ -693,7 +740,7 @@ export class World {
         }
         this.glory = grand;
         for (const { person } of this.people) person.cheer(camera.position, grand ? 2.4 : 1.4);
-        this.boss.cheer(camera.position, grand ? 2.4 : 1.4);
+        this.personOf('boss')?.cheer(camera.position, grand ? 2.4 : 1.4);
     }
 
     // ------ 烤蝦
@@ -763,13 +810,23 @@ export class World {
         if (!game.seat) this.guests.clear();
         else if (moving) this.guests.tick(dt, t, game.fishing, this.scout(game.seat), game.blackoutMs > 0, this.water);
         this.crumbs.tick(t, game.fishing.crumbling, game.fishing.spot.x, game.fishing.spot.z);
-        this.stocking.tick(dt, this.water, this.drops, this.onSplash);
+        const busy = phase === 'flying' || phase === 'bite' || phase === 'fight' || phase === 'landed';
+        if (moving) {
+            this.pour.tick(dt, t, {
+                free: this.view !== 'fish' || !busy,
+                keep: phase === 'soak' ? game.fishing.spot : null,
+                walker: this.view === 'seats' && this.stroll.body ? this.stroll.body.position : null,
+            }, this.water, this.drops, this.swarm);
+        }
         this.neighbours.tick(dt, t, game.npcs, this.away);
         for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
         if (this.me?.root.visible) this.me.tick(dt, t, false);
         if (this.view === 'seats') this.stroll.tick(dt, t, (id) => this.taken(id), this.camera);
-        this.boss.tick(dt, t, false);
-        this.moveBoss();
+        if (this.boss.root.visible === this.pour.out) {
+            this.boss.root.visible = !this.pour.out;
+            this.renderer.shadowMap.needsUpdate = true;
+        }
+        if (this.boss.root.visible) this.boss.tick(dt, t, false);
         this.dog.tick(t);
         this.hall.tick(dt, t);
         this.grill(dt, t);
@@ -795,6 +852,11 @@ export class World {
             person.root.visible = Math.hypot(seat.x - x, HEAD_Y - y, seat.z - z) > BRUSH_M;
             if (!person.root.visible) this.close.push(person.root);
         }
+        const { boss, out } = this.pour;
+        if (out) {
+            boss.root.visible = Math.hypot(boss.root.position.x - x, HEAD_Y - y, boss.root.position.z - z) > BRUSH_M;
+            if (!boss.root.visible) this.close.push(boss.root);
+        }
         const { body } = this.stroll;
         if (body && !body.visible) this.close.push(body);
         return this.close;
@@ -814,22 +876,6 @@ export class World {
         this.signLight.intensity = 5 * k;
         this.scene.environmentIntensity = 0.1 + 0.45 * k;
         this.hall.setPower(k);
-    }
-
-    /** 老闆平常站櫃台，放蝦的時候提著桶子到池邊倒 */
-    private moveBoss(): void {
-        const { boss, bucket, stocking } = this;
-        const out = stocking.active && this.view !== 'counter';
-        if (bucket.visible !== out) this.renderer.shadowMap.needsUpdate = true;
-        bucket.visible = out;
-        if (out) {
-            boss.root.position.set(stocking.side * (POOL.x + 0.6), 0, 0);
-            boss.root.rotation.y = -stocking.side * (Math.PI / 2);
-            bucket.rotation.x = stocking.tilt * 1.9;
-        } else {
-            boss.root.position.set(COUNTER.x + 0.02, 0.32, COUNTER.z - 0.56);
-            boss.root.rotation.y = 0;
-        }
     }
 
     private grill(dt: number, t: number): void {
@@ -911,6 +957,11 @@ export class World {
         if (zoomed) {
             look.set(px, 0.1, pz);
             this.want.fov = tall ? GAZE_FOV.tall : GAZE_FOV.wide;
+            // 老闆在倒蝦：頭抬起來看，浮標還在畫面裡
+            if (this.pour.showing) {
+                look.y = LOOK_UP_Y;
+                this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
+            }
         } else if (f.phase === 'fight') {
             // 橫的畫面矮，抬頭一點、拉遠一點，竿尾才不會跑出去
             const follow = this.haul > 0 ? CHASE.right : CHASE.left;
@@ -923,8 +974,8 @@ export class World {
         } else {
             const ahead = SEAT_BACK + 1.6;
             const mix = this.aiming || this.showing ? 0.62 : 0.4;
-            look.set(lerp(seat.x + fx * ahead, px, mix), 0.12, lerp(seat.z + fz * ahead, pz, mix));
-            this.want.fov = tall ? 66 : 50;
+            look.set(lerp(seat.x + fx * ahead, px, mix), this.pour.showing && !this.aiming ? LOOK_UP_Y : 0.12, lerp(seat.z + fz * ahead, pz, mix));
+            this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
         }
     }
 
@@ -1380,18 +1431,6 @@ export class World {
         g.add(glow);
         return g;
     }
-}
-
-/** 補蝦的藍桶子，原點在兩手抓的桶口 */
-function makeBucket(): THREE.Group {
-    const b = new Batch();
-    b.add(lathe([[0.0, -0.24], [0.125, -0.24], [0.165, 0], [0.18, 0], [0.18, 0.018], [0.152, 0.018], [0.118, -0.222], [0, -0.222]], 26), '#2f7fd0', {}, 'plastic');
-    b.add(cyl(0.148, 0.148, 0.01, 22), '#5d8f8c', { y: -0.03 }, 'plastic');
-    b.add(ring(0.15, 0.0065, 26, Math.PI), '#dfe6e8', { y: 0.01, rx: 0.5 }, 'metal');
-    const g = b.build();
-    g.position.set(0, 0.2, 0.36);
-    g.visible = false;
-    return g;
 }
 
 /** 從 `pos` 看 `look` 是朝哪個方向 */

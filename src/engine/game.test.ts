@@ -484,6 +484,18 @@ describe('釣', () => {
     });
 });
 
+it('老闆倒蝦的時候沒有蝦來咬，倒完就會', () => {
+    const game = seated();
+    game.cast(...ahead(game), 1000);
+    run(game, () => game.fishing.phase === 'soak');
+    game.fishing.hush(30_000);
+    for (let t = 0; t < 29_000; t += 20) {
+        game.tick(20);
+        expect(game.fishing.phase).toBe('soak');
+    }
+    run(game, () => game.fishing.phase === 'bite', 25_000);
+});
+
 describe('蝦王榜與蝦王', () => {
     it('這一小時超過榜上的人就換名次、拿到獎勵', () => {
         const game = seated();

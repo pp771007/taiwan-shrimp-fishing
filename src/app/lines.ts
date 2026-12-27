@@ -133,9 +133,14 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
 };
 
 /** 老闆在櫃台講的。{name} 是玩家的名字 */
+/** 蝦倒下去那一刻，誰看到誰喊 */
+export const POUR_SHOUTS = ['放蝦了放蝦了！', '喔！放蝦了！'] as const;
+
 export const BOSS = {
     first: ['{name}喔？第一次來，先開一小時就好。'],
     welcome: ['{name}來啦，今天好釣，每天都好釣。', '{name}，坐幾小時？', '竿子自己拿，餌在旁邊。'],
+    /** 提著桶子站到池邊 */
+    stock: ['放蝦喔！', '來，放蝦！'],
     /** 有人喊沒蝦 */
     dry: ['剛剛才倒一整桶！', '有啦，在水裡。', '整點就放，再等一下。', '你昨天也這樣講。'],
     ticket: ['位子自己挑，有空的就坐。', '還有時間，趕快坐。'],

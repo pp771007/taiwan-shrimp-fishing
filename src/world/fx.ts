@@ -1,4 +1,4 @@
-/** 會動的小東西：水花、氣泡、水底的蝦群、放蝦、煙、鄰座的浮標 */
+/** 會動的小東西：水花、氣泡、水底的蝦群、煙、鄰座的浮標 */
 import * as THREE from 'three';
 import { GATHER_MAX, type Fishing } from '../engine/fishing.ts';
 import type { Npc } from '../engine/game.ts';
@@ -14,7 +14,7 @@ const p = new THREE.Vector3();
 const s = new THREE.Vector3();
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
-const DROPS = 90;
+const DROPS = 200;
 /** 水珠：一次噴一把，掉回水面就不見 */
 export class Drops {
     readonly mesh: THREE.InstancedMesh;
@@ -32,12 +32,13 @@ export class Drops {
         }
     }
 
-    burst(x: number, y: number, z: number, n: number, power: number, color?: THREE.ColorRepresentation): void {
+    /** `size`：水珠多大顆 */
+    burst(x: number, y: number, z: number, n: number, power: number, color?: THREE.ColorRepresentation, size = 1): void {
         for (let i = 0; i < n; i++) {
             const d = this.list[this.next]!;
             const a = Math.random() * Math.PI * 2;
             const out = (0.25 + Math.random() * 0.75) * power;
-            Object.assign(d, { x, y, z, vx: Math.cos(a) * out * 0.7, vz: Math.sin(a) * out * 0.7, vy: (0.7 + Math.random()) * power * 1.25, r: 0.004 + Math.random() * 0.008, life: 1.4 });
+            Object.assign(d, { x, y, z, vx: Math.cos(a) * out * 0.7, vz: Math.sin(a) * out * 0.7, vy: (0.7 + Math.random()) * power * 1.25, r: (0.004 + Math.random() * 0.008) * size, life: 1.4 });
             this.mesh.setColorAt(this.next, new THREE.Color(color ?? '#ffffff'));
             this.next = (this.next + 1) % DROPS;
         }
@@ -121,6 +122,16 @@ export class Swarm {
             w.x = w.ox * POOL.x * 0.9;
             w.z = w.oz * POOL.z * 0.9;
         }
+    }
+
+    /** 剛倒下去的：從這裡往四面八方竄開，再各自游回蝦群。`turn`：第幾桶，一桶換一半的蝦 */
+    join(x: number, z: number, turn: number): void {
+        this.list.forEach((w, i) => {
+            if (i % 2 !== turn % 2) return;
+            const a = Math.random() * Math.PI * 2;
+            const far = Math.random() * 0.5;
+            Object.assign(w, { x: x + Math.sin(a) * far, z: z + Math.cos(a) * far, a, want: a, speed: 0.7 + Math.random() * 0.5, turn: 2 });
+        });
     }
 
     /** `bold`：停電，蝦子以為天黑了，到處在跳。`line`：線下在哪，閒晃的要繞開，不然會被當成來咬餌的 */
@@ -433,64 +444,7 @@ export class Rays {
     }
 }
 
-const THROWN = 26;
-/** 老闆在池邊站多久 */
-const POUR_S = 4.2;
-/** 老闆整桶蝦往池子裡倒 */
-export class Stocking {
-    readonly mesh: THREE.InstancedMesh;
-    /** 站在池子哪一頭倒：-1 左、1 右 */
-    side = 1;
-    /** 桶子傾多少：0 收著、1 整個倒過來 */
-    tilt = 0;
-    private list: { from: THREE.Vector3; to: THREE.Vector3; t: number; spin: number }[] = [];
-    private left = 0;
-
-    get active(): boolean {
-        return this.left > 0;
-    }
-
-    constructor() {
-        this.mesh = new THREE.InstancedMesh(shoalGeometry(), finish('plastic'), THROWN);
-        this.mesh.frustumCulled = false;
-        for (let i = 0; i < THROWN; i++) this.mesh.setMatrixAt(i, HIDDEN);
-    }
-
-    start(pool: Pool): void {
-        this.side = Math.random() < 0.5 ? -1 : 1;
-        const near = pool.shoals.filter((k) => k.x * this.side > 0);
-        this.left = POUR_S;
-        this.list = Array.from({ length: THROWN }, (_, i) => {
-            const shoal = near[i % near.length] ?? { x: this.side * 2, z: 0, r: 1 };
-            const x = shoal.x + (Math.random() - 0.5) * shoal.r * 1.4;
-            const z = Math.max(-POOL.z + 0.2, Math.min(POOL.z - 0.2, shoal.z + (Math.random() - 0.5) * shoal.r * 1.4));
-            return { from: new THREE.Vector3(this.side * (POOL.x + 0.12), 0.42, (Math.random() - 0.5) * 0.2), to: new THREE.Vector3(x, 0, z), t: -1.1 - i * 0.085, spin: Math.random() * 9 };
-        });
-    }
-
-    tick(dt: number, water: Water, drops: Drops, splash: () => void): void {
-        this.left = Math.max(0, this.left - dt);
-        this.tilt += ((this.left > 0.9 && this.left < POUR_S - 0.6 ? 1 : 0) - this.tilt) * Math.min(1, dt * 6);
-        if (!this.list.length) return;
-        this.list.forEach((k, i) => {
-            const was = k.t;
-            k.t += dt / 0.72;
-            if (k.t < 0 || was >= 1) return;
-            if (k.t >= 1) {
-                this.mesh.setMatrixAt(i, HIDDEN);
-                water.ripple(k.to.x, k.to.z, 0.3);
-                drops.burst(k.to.x, 0, k.to.z, 7, 1);
-                splash();
-                return;
-            }
-            p.lerpVectors(k.from, k.to, k.t).y += Math.sin(k.t * Math.PI) * 0.75;
-            this.mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e.set(k.spin + k.t * 9, k.spin, k.t * 5)), s.setScalar(0.95)));
-        });
-        this.mesh.instanceMatrix.needsUpdate = true;
-        if (this.list.every((k) => k.t >= 1)) this.list = [];
-    }
-}
-
+/** 鄰座的浮標與線 */
 /** 鄰座的浮標與線 */
 export class Neighbours {
     readonly root = new THREE.Group();

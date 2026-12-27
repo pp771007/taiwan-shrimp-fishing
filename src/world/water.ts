@@ -4,6 +4,9 @@ import { BUBBLES, POOL } from '../engine/pool.ts';
 import { CEILING_Y, LED, ROOM, SIGN, TUBES } from './layout.ts';
 
 const RIPPLES = 10;
+/** 整桶倒下去的地方：同時最多幾處、白沫多久散掉（秒） */
+const CHURNS = 2;
+const CHURN_S = 3.4;
 /** 雜訊圖一邊幾格，要是 2 的次方才接得起來 */
 const GRIT = 256;
 /** 鉤到的蝦在水裡多淺看得清楚、多深就完全看不到：池水是濁的，快拉上來才看得到蝦影 */
@@ -24,6 +27,7 @@ uniform float uTime;
 uniform float uLight;
 uniform float uOmen;
 uniform vec4 uRipples[${RIPPLES}];
+uniform vec4 uChurns[${CHURNS}];
 uniform vec3 uBubbles[${BUBBLES.length}];
 uniform sampler2D uGrit;
 uniform vec4 uHeld;
@@ -52,6 +56,19 @@ vec2 slope(vec2 p) {
         float ring = (dist - front) * 26.0;
         float env = exp(-ring * ring * 0.028) * exp(-r.z * 1.5) * r.w / (1.0 + dist * 1.6);
         s += d / dist * cos(ring) * env;
+    }
+    for (int i = 0; i < ${CHURNS}; i++) {
+        vec4 c = uChurns[i];
+        if (c.w <= 0.0) continue;
+        vec2 d = p - c.xy;
+        float dist = length(d) + 1e-4;
+        // 一道大浪一路推到對岸
+        float swell = (dist - 0.2 - c.z * 1.5) * 8.0;
+        s += d / dist * cos(swell) * exp(-swell * swell * 0.05) * exp(-c.z * 0.7) * 0.34 * c.w;
+        float boil = smoothstep(1.1, 0.2, dist) * exp(-c.z * 1.3) * c.w;
+        if (boil < 0.02) continue;
+        vec2 q = p * 8.0 + vec2(-uTime * 1.6, uTime * 1.3);
+        s += (vec2(froth(q), froth(q + 5.3)) - 0.5) * boil * 1.3;
     }
     for (int i = 0; i < ${BUBBLES.length}; i++) {
         vec3 b = uBubbles[i];
@@ -127,6 +144,18 @@ void main() {
             foam += smoothstep(0.60, 0.80, froth(q)) * near;
         }
     }
+    for (int i = 0; i < ${CHURNS}; i++) {
+        vec4 c = uChurns[i];
+        if (c.w <= 0.0) continue;
+        // 剛落水是一整片白，散開之後破成一塊一塊
+        float wide = 0.42 + (1.0 - exp(-c.z * 2.4)) * 0.85;
+        float patchy = smoothstep(wide, wide * 0.5, length(p - c.xy));
+        if (patchy < 0.01) continue;
+        float old = c.z / ${f(CHURN_S)};
+        float hole = mix(0.05, 0.78, sqrt(old));
+        foam += patchy * smoothstep(hole, hole + 0.22, froth(p * 13.0 + uTime * 0.35)) * (1.0 - old) * c.w;
+        air += patchy * (1.0 - old) * 0.8 * c.w;
+    }
     murk += vec3(0.10, 0.19, 0.14) * min(air, 1.0);
     // 池邊那一圈淺一點
     float edge = min(${f(POOL.x)} - abs(p.x), ${f(POOL.z)} - abs(p.y));
@@ -162,11 +191,13 @@ function grit(): THREE.DataTexture {
 export class Water {
     readonly mesh: THREE.Mesh;
     private readonly ripples = Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, 99, 0));
+    private readonly churns = Array.from({ length: CHURNS }, () => new THREE.Vector4());
     private readonly uniforms = {
         uTime: { value: 0 },
         uLight: { value: 1 },
         uOmen: { value: 0 },
         uRipples: { value: this.ripples },
+        uChurns: { value: this.churns },
         uBubbles: { value: BUBBLES.map((b) => new THREE.Vector3(b.x, b.z, 1)) },
         uGrit: { value: grit() },
         uHeld: { value: new THREE.Vector4() },
@@ -184,6 +215,12 @@ export class Water {
     ripple(x: number, z: number, strength = 0.2): void {
         this.ripples[this.next]!.set(x, z, 0, strength);
         this.next = (this.next + 1) % RIPPLES;
+    }
+
+    /** 一整桶倒在這裡：炸開一片白沫，浪往外推 */
+    churn(x: number, z: number): void {
+        const spare = this.churns.reduce((a, b) => (b.w < a.w || (b.w === a.w && b.z > a.z) ? b : a));
+        spare.set(x, z, 0, 1);
     }
 
     /** 鉤子在水裡的這附近是濁的，深的地方看不到蝦；`null` 沒在釣 */
@@ -205,6 +242,10 @@ export class Water {
         for (const r of this.ripples) {
             r.z += dt;
             if (r.z > 4) r.w = 0;
+        }
+        for (const c of this.churns) {
+            c.z += dt;
+            if (c.z > CHURN_S) c.w = 0;
         }
     }
 }

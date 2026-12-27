@@ -39,6 +39,16 @@ export const START: Spot = { x: -1.9, z: -3.6 };
 const BEHIND_M = 0.4;
 export const standBehind = (s: Seat): Spot => ({ x: s.x + Math.sin(s.yaw) * BEHIND_M, z: s.z + Math.cos(s.yaw) * BEHIND_M });
 
+/** 老闆放蝦站的地方：兩張椅子中間、貼著池邊，臉朝池子 */
+export interface PourSpot extends Spot {
+    yaw: number;
+}
+const EDGE_M = RIM_W + BODY_M + 0.04;
+export const POUR_SPOTS: readonly PourSpot[] = [
+    ...[-2.4, -0.8, 0.8, 2.4].flatMap((x) => [{ x, z: POOL.z + EDGE_M, yaw: Math.PI }, { x, z: -POOL.z - EDGE_M, yaw: 0 }]),
+    ...[-1, 1].map((s) => ({ x: s * (POOL.x + EDGE_M), z: 0, yaw: (-s * Math.PI) / 2 })),
+];
+
 const within = (s: Solid, x: number, z: number, room: number) => Math.abs(x - s.x) < s.hx + room - EPS && Math.abs(z - s.z) < s.hz + room - EPS;
 const clampX = (v: number) => Math.max(-EDGE.x, Math.min(EDGE.x, v));
 const clampZ = (v: number) => Math.max(-EDGE.z, Math.min(EDGE.z, v));

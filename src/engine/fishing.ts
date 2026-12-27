@@ -235,6 +235,8 @@ export class Fishing {
     private lastSpot: { x: number; z: number } | null = null;
     private sinceJig = 0;
     private slide = 0;
+    /** 池子裡正在倒蝦，還要幾毫秒才會有蝦來咬 */
+    private hushMs = 0;
     private tangled: 'tangle' | 'noodle' | null = null;
     private env: FishingEnv | null = null;
     private readonly rng: Rng;
@@ -354,9 +356,15 @@ export class Fishing {
         this.streak = 0;
     }
 
+    /** 老闆在倒蝦：這段時間沒有蝦會來咬，餌也先不算泡在水裡，看的人才不用怕錯過 */
+    hush(ms: number): void {
+        this.hushMs = ms;
+    }
+
     tick(ms: number): void {
         this.phaseT += ms;
         this.sinceJig += ms;
+        this.hushMs = Math.max(0, this.hushMs - ms);
         switch (this.phase) {
             case 'flying':
                 if (this.phaseT >= this.phaseMs) this.splashDown();
@@ -441,9 +449,10 @@ export class Fishing {
 
     private soak(ms: number): void {
         const env = this.env!;
+        this.slide *= Math.exp((-ms / 1000) * DRAG_BACK_RATE);
+        if (this.hushMs > 0) return;
         const was = this.soakMs;
         this.soakMs += ms;
-        this.slide *= Math.exp((-ms / 1000) * DRAG_BACK_RATE);
         if (env.bait.dissolveMs && this.soakMs > env.bait.dissolveMs) {
             this.events.push({ type: 'dissolved' });
             this.enter('busy', STOLEN_MS);

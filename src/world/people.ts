@@ -187,6 +187,12 @@ export class Person {
     talk = 0;
     /** 多愛東張西望 */
     gaze = 1;
+    /** 兩手一起拿東西的時候，東西掛在這裡 */
+    readonly grip = new THREE.Group();
+    /** 會走路的人左右兩隻手，從肩膀轉 */
+    get hands(): readonly THREE.Group[] {
+        return this.limbs.arms;
+    }
 
     /** 店裡的人給代號，玩家自己給長相。`photo`：只拍一張照的話，臉畫多細 */
     constructor(who: PersonId | Look, stance: Stance = 'sit', photo?: number) {
@@ -254,7 +260,7 @@ export class Person {
         this.torso.add(body.build());
         this.arms = both.build();
         this.head.position.y = 0.55;
-        this.torso.add(this.head, this.arms, ...this.limbs.legs, ...this.limbs.arms);
+        this.torso.add(this.head, this.arms, this.grip, ...this.limbs.legs, ...this.limbs.arms);
         this.face = new Face(skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined);
         this.head.add(this.face.mesh);
 
@@ -303,12 +309,16 @@ export class Person {
         return this.head.getWorldPosition(out).add(new THREE.Vector3(0, 0.26, 0));
     }
 
-    /** 往 `at`（世界座標）那邊看，跟著歡呼 */
-    cheer(at: THREE.Vector3, secs: number): void {
+    /** 往 `at`（世界座標）那邊看 */
+    watch(at: THREE.Vector3, secs: number): void {
         const { position, rotation } = this.root;
         const turn = Math.atan2(at.x - position.x, at.z - position.z) - rotation.y;
         this.wantLook = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(turn), Math.cos(turn))));
         this.nextLook = secs;
+    }
+    /** 往那邊看，跟著歡呼 */
+    cheer(at: THREE.Vector3, secs: number): void {
+        this.watch(at, secs);
         this.joy = secs;
     }
 

@@ -5,7 +5,7 @@ import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
-    | 'step' | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
+    | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
@@ -50,6 +50,17 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     },
     cast: (d) => d.hiss({ f: 500, to: 2600, q: 1.2, dur: 0.26, gain: 0.5, attack: 0.09 }),
     splash: (d) => water(d, 1, 0.42),
+    // 整桶甩出去：先聽到風
+    heave: (d) => d.hiss({ f: 260, to: 1700, q: 0.8, dur: 0.34, gain: 0.5, attack: 0.14, room: 0.2 }),
+    // 一整桶水帶蝦砸進池子，最後幾隻慢一點才掉下來
+    dump: (d) => {
+        d.tone({ f: 130, to: 46, dur: 0.32, gain: 0.4 });
+        d.clip({ name: 'splash', rate: vary(0.52), gain: 0.85, room: 0.35 });
+        d.clip({ name: 'splash', at: 0.05, rate: vary(0.8), gain: 0.55, room: 0.3 });
+        d.clip({ name: 'splash', at: 0.17, rate: vary(1.15), gain: 0.35, room: 0.3 });
+        d.hiss({ f: 2600, to: 900, q: 0.5, at: 0.12, dur: 1.5, gain: 0.13, room: 0.2 });
+        for (let i = 0; i < 6; i++) d.clip({ name: 'plop', at: 0.3 + Math.random() * 0.7, rate: vary(1, 0.25), gain: 0.16, room: 0.25 });
+    },
     plop: (d) => d.clip({ name: 'plop', rate: vary(1, 0.2), gain: 0.16, room: 0.25 }),
     jig: (d) => d.tone({ f: 880, to: 420, dur: 0.07, gain: 0.14, room: 0.2 }),
     nibble: (d) => {

@@ -9,6 +9,7 @@
 | 回蝦按斤算，公蝦 300／斤、綜合 250／斤；到一定數量店家可以停收 | 摘：金多蝦、逢甲 | 秤重回蝦；最近收太多老闆就降價 |
 | 休閒玩家一小時約一斤；比賽冠軍一小時 19 隻 | 摘：Threads、自由時報 | 收支曲線的兩個錨點 |
 | 每小時或固定時段放蝦，蝦子從空中飛進池子 | 讀：Fun 蝦 | 整點放蝦，之後一小段是熱門時段 |
+| 放蝦是整桶甩，不是慢慢倒：幾個大藍桶排在池邊，人站在客人中間，往後擺半秒、往前一甩，蝦跟水連成一大片飛過坐著的人頭頂；水面炸白，浪推到對岸，再彎腰拿下一桶。大家停下來看，喊「放蝦了放蝦了」 | 影片：高雄蝦皇、七武海、月世界 | 老闆的動作、水花、客人喊的話 |
 | 時間到，店家廣播單號 | 讀：Fun 蝦 | 時間快到時的提醒方式 |
 | 釣到雙弓，廣播「恭喜！雙弓！」並送飲料 | 摘：光華雜誌；讀：新瀧興遊記（送一瓶紅茶） | 雙弓獎勵，廣播一起做 |
 | 打水泡的地方蝦子最肯吃，其次是角落，再來是沒水泡的地方 | 摘：Dcard | 選座位的主要線索，直接在池子裡看得到水泡 |
@@ -78,6 +79,7 @@
 
 看過影片：
 
+- 放蝦：<https://www.youtube.com/watch?v=qGaTbynvfsc>（1:31 起）、<https://www.youtube.com/watch?v=74BeeWh3umw>（12:08 起）、<https://www.youtube.com/watch?v=zfHpFCPqM-c>；客人喊放蝦了：<https://www.youtube.com/watch?v=-7q5KYCMFDY>（6:36 起）
 - 第一人稱握竿：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
 - 揚竿的手腕：<https://www.youtube.com/watch?v=MA_Qy8Bcb1s>
 - 公竿怎麼拿：<https://www.youtube.com/watch?v=K29xvVrUK_A>

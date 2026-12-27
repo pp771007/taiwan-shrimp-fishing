@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { SEATS } from '../engine/pool.ts';
-import { START, blocked, clear, route, standBehind } from './floor.ts';
+import { POUR_SPOTS, START, blocked, clear, route, standBehind } from './floor.ts';
 import { ROOM } from './layout.ts';
 
 test('地上點哪裡都走得過去，點到擋住的地方就走到旁邊', () => {
@@ -12,6 +12,10 @@ test('地上點哪裡都走得過去，點到擋住的地方就走到旁邊', ()
         }
     }
     expect(stuck).toEqual([]);
+});
+
+test('老闆放蝦站的每個位置都走得到', () => {
+    for (const spot of POUR_SPOTS) expect(route(START, spot).at(-1), `${spot.x}, ${spot.z}`).toEqual(spot);
 });
 
 test('從櫃台走得到每一張椅子後面，路上不穿過東西', () => {

@@ -8,11 +8,12 @@ import type { Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
+import { SHOW_MS, type Stage } from '../world/pour.ts';
 import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
 import { honors } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
-import { BOSS, LINES, NPC_NAMES, type BossCue, type Cue } from './lines.ts';
+import { BOSS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
@@ -74,6 +75,8 @@ const NOTE_MS = 3200;
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
 const bubbleMs = (text: string) => 1400 + text.length * 190;
 /** 面對著池子、客人可以隨口搭話的畫面 */
+/** 倒完蝦，最後那道浪過去、眼睛回到浮標上要多久 */
+const CALM_MS = 900;
 const CHATTY: readonly Screen[] = ['title', 'fish'];
 /** 一小時裡，前四分之一是剛放完蝦（池子還熱），過了一半就有人嫌沒蝦 */
 const FRESH_PART = 0.25;
@@ -180,7 +183,7 @@ export class Session {
         this.g = shallowRef(this.game) as Session['g'];
         this.world = new World(canvas, this.game);
         this.world.setGame(this.game);
-        this.world.onSplash = () => this.audio.play('plop');
+        this.world.onPour = (stage, nth) => this.pour(stage, nth);
         this.syncTv();
         this.syncMe();
         void this.world.hangRoll(honors(this.game.save).map((r) => ({ ...r, shots: [] })));
@@ -266,7 +269,7 @@ export class Session {
         if (this.sinceSave > SAVE_EVERY_S && this.screen.value === 'fish') this.persist();
         this.chat -= dt;
         // 在看浮標就先憋著，收竿了再講
-        if (this.chat <= 0 && this.gossip()) this.chat = 13 + Math.random() * 14;
+        if (this.chat <= 0 && !this.world.pouring && this.gossip()) this.chat = 13 + Math.random() * 14;
     }
 
     /** 閒聊。剛放完蝦、很久沒放蝦，講的都是池子 */
@@ -343,11 +346,36 @@ export class Session {
         if (!(huge && this.talk('big', 1))) this.talk('win', 1);
     }
 
+    /** 老闆站到池邊喊一聲、甩出去、落水。人在店裡走的時候也聽得到，但講話只跟坐著的人講 */
+    private pour(stage: Stage, nth: number): void {
+        const { audio, game } = this;
+        const seated = this.screen.value === 'fish';
+        switch (stage) {
+            case 'call':
+                // 叫人抬頭看，又在這時候讓浮標沉下去，是在整人。多留一倍，真正結束看 `done`
+                game.fishing.hush(SHOW_MS * 2);
+                if (seated && this.world.sees('boss')) this.speak('boss', this.bossLine('stock'));
+                break;
+            case 'done': game.fishing.hush(CALM_MS); break;
+            case 'fling':
+                audio.play('heave');
+                // 話框會擋到飛起來的蝦
+                if (seated) this.bubble.value = null;
+                break;
+            case 'land': {
+                audio.play('dump');
+                const able = !nth && this.quiet && seated ? game.npcs.filter((n) => this.world.sees(n.id)) : [];
+                if (able.length) this.speak(able[Math.floor(Math.random() * able.length)]!.id, this.another(POUR_SHOUTS));
+                break;
+            }
+        }
+    }
+
     /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿。等不到就離開座位的，人在店裡或櫃台再給 */
     private handSlip(): void {
         const { hourSlip: hour, game } = this;
         const at = this.screen.value;
-        const idle = at === 'fish' ? game.fishing.phase === 'ready' && !this.world.aiming && !game.duel : at === 'seats' || at === 'counter';
+        const idle = at === 'fish' ? game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring && !game.duel : at === 'seats' || at === 'counter';
         if (!hour || !idle) return;
         this.hourSlip = null;
         this.push({ kind: 'hour', hour });
@@ -619,7 +647,7 @@ export class Session {
     }
     /** 沒有人在講話，而且講了不會吵到看浮標的人 */
     private get quiet(): boolean {
-        return CHATTY.includes(this.screen.value) && !this.bubble.value && !(this.screen.value === 'fish' && this.watching);
+        return CHATTY.includes(this.screen.value) && !this.bubble.value && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
     }
     /** 有人喊沒蝦，老闆或旁邊的人回一句 */
     private retort(to: Bubble['who']): void {
@@ -680,7 +708,7 @@ export class Session {
     }
 
     private guiding(): Guide | null {
-        if (this.screen.value !== 'fish' || this.game.match || this.paused) return null;
+        if (this.screen.value !== 'fish' || this.game.match || this.paused || this.world.pouring) return null;
         const { fishing: f } = this.game;
         switch (f.phase) {
             case 'ready': return this.knows('cast') || this.world.aiming ? null : 'drag';
