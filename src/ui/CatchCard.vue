@@ -26,7 +26,7 @@ const kinds = computed(() => new Set([...Object.keys(s.game.save.dex), ...props.
     <!-- 手指穿過卡片點到場景，整個畫面都能收 -->
     <div class="card">
         <strong v-if="title" :key="title" class="sign huge">{{ title }}</strong>
-        <span v-if="card.streak > 1" class="tape streak">連中 {{ card.streak }}</span>
+        <span v-if="card.streak > 1" class="tape streak" :class="{ most: card.topStreak }">連中 {{ card.streak }}<small v-if="card.topStreak">最多的一次！</small></span>
         <div class="pop" :class="{ two }">
             <section v-for="(c, i) in card.items" :key="i">
                 <h3 :class="c.color"><Words :text="nameBits(c)" /></h3>
@@ -65,6 +65,8 @@ section { position: relative; }
 .two .size { position: static; margin-top: 4px; }
 @keyframes stamp { from { opacity: 0; transform: scale(2.6); } }
 .streak { position: relative; z-index: 1; margin-bottom: -26px; padding-inline: 16px; background: var(--red); color: #fff; font-size: 22px; rotate: -4deg; animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.streak.most { background: var(--grain), #ffd23f; color: var(--red); }
+.streak small { margin-left: 8px; font-size: 17px; }
 .weight { color: var(--red); line-height: 1; white-space: nowrap; }
 .weight b { font-family: 'Shrimp Sign', sans-serif; font-size: 62px; font-weight: 400; letter-spacing: -0.02em; }
 .two .weight b { font-size: 48px; }

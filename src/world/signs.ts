@@ -126,6 +126,100 @@ export function kingPhoto(face: CanvasImageSource): THREE.CanvasTexture {
     });
 }
 
+export interface RollEntry {
+    place: number;
+    name: string;
+    hourG: number;
+    me: boolean;
+    beaten: boolean;
+    faces: readonly CanvasImageSource[];
+}
+/** 貼在牆上的蝦王榜：跟點開看的那張同一種紙，直著寫，第一名在最右邊 */
+export function honorRoll(rows: readonly RollEntry[]): THREE.CanvasTexture {
+    const [w, h] = [1536, 634];
+    const [post, head] = [64, 104];
+    const red = '#d6231c';
+    return canvasTexture(w, h, (g) => {
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        /** 直著寫：一個字一格，太長就縮小 */
+        const down = (text: string, x: number, y: number, tall: number, size: number) => {
+            const step = Math.min(size, tall / text.length);
+            g.font = `${step * 0.96}px ${FONT.hand}`;
+            [...text].forEach((c, i) => g.fillText(c, x, y + (i + 0.5) * step));
+        };
+        g.fillStyle = '#ffe04f';
+        g.fillRect(0, 0, w, h);
+        for (const [x, words] of [[0, '蝦蝦有緣來'], [w - post, '竿竿不落空']] as const) {
+            g.fillStyle = '#2148a8';
+            g.fillRect(x, 0, post, h);
+            g.fillStyle = '#ffe27a';
+            down(words, x + post / 2, head + 60, h - head - 120, 74);
+        }
+        const band = g.createLinearGradient(0, 0, 0, head);
+        band.addColorStop(0, '#e02a1c');
+        band.addColorStop(1, '#a9120c');
+        g.fillStyle = band;
+        g.fillRect(0, 0, w, head);
+        g.fillStyle = '#ffe27a';
+        g.fillRect(0, head - 5, w, 5);
+        g.font = `76px ${FONT.hand}`;
+        [...'蝦王榜'].forEach((c, i) => g.fillText(c, w / 2 + (i - 1) * 150, head / 2));
+
+        const col = (w - post * 2) / rows.length;
+        rows.forEach((r, i) => {
+            const right = w - post - col * i;
+            const x = right - col / 2;
+            if (i) {
+                g.fillStyle = '#d8443a';
+                g.fillRect(right - 1, head, 2, h - head);
+            }
+            // 自己那一條是另外貼上去的紅紙
+            if (r.me) {
+                g.fillStyle = red;
+                g.fillRect(right - col + 5, head + 5, col - 10, h - head - 12);
+            }
+            const ink = r.me ? '#ffe27a' : '#3a1206';
+            g.fillStyle = r.me ? ink : red;
+            g.font = `58px ${FONT.hand}`;
+            g.fillText(String(r.place), x, head + 38);
+            const [pw, ph] = r.faces.length > 1 ? [66, 82] : [88, 104];
+            const faces = r.faces.length ? r.faces : [null];
+            faces.forEach((face, k) => {
+                const left = x - pw / 2 + (k - (faces.length - 1) / 2) * (pw - 8);
+                const top = head + 72 + (104 - ph) / 2 + k * 10;
+                g.fillStyle = '#fff';
+                g.fillRect(left - 4, top - 4, pw + 8, ph + 8);
+                g.fillStyle = '#a9cfe8';
+                g.fillRect(left, top, pw, ph);
+                if (!face) return;
+                g.save();
+                g.beginPath();
+                g.rect(left, top, pw, ph);
+                g.clip();
+                g.drawImage(face, left + (pw - ph) / 2, top, ph, ph);
+                g.restore();
+            });
+            // 贏過的人蓋淡掉
+            if (r.beaten) {
+                g.fillStyle = 'rgb(255 224 79 / 0.45)';
+                g.fillRect(right - col + 4, head + 66, col - 8, 118);
+            }
+            g.fillStyle = ink;
+            down(r.name, x, head + 196, 212, 54);
+            g.font = `50px ${FONT.hand}`;
+            g.fillText(String(r.hourG), x, h - 84);
+            if (r.beaten) {
+                g.fillStyle = red;
+                g.fillRect(x - 50, h - 88, 100, 5);
+            }
+            g.fillStyle = ink;
+            g.font = `30px ${FONT.hand}`;
+            g.fillText('克', x, h - 38);
+        });
+    });
+}
+
 export function poster(kind: 'grill' | 'rule' | 'contest'): THREE.CanvasTexture {
     return canvasTexture(512, 720, (g) => {
         g.textAlign = 'center';

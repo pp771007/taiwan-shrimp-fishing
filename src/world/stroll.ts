@@ -4,7 +4,7 @@ import type { Look } from '../engine/look.ts';
 import { POOL, SEATS, type Seat } from '../engine/pool.ts';
 import { START, backoff, clear, route, standBehind, type Spot } from './floor.ts';
 import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
-import { FLOOR_Y, GRILL, MIRROR, RIM_TOP, RIM_W, STOOL_Y } from './layout.ts';
+import { FLOOR_Y, GRILL, MIRROR, RIM_TOP, RIM_W, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { FONT } from './signs.ts';
 
@@ -40,10 +40,11 @@ const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
 const MARK_S = { drop: 0.18, fade: 0.18, least: 0.45 };
 
 /** 椅子以外走得到、有事可做的地方：站在哪裡（都面向後面那道牆）、牌子浮在哪裡 */
-export type Place = 'mirror' | 'grill';
+export type Place = 'mirror' | 'grill' | 'board';
 const PLACES: readonly { id: Place; stand: Spot; tag: THREE.Vector3; draw: (g: CanvasRenderingContext2D, x: number, y: number) => void }[] = [
     { id: 'mirror', stand: { x: MIRROR.x, z: MIRROR.z + 0.93 }, tag: new THREE.Vector3(MIRROR.x, MIRROR.y + MIRROR.h / 2 + TAG.h * 0.75, MIRROR.z + 0.2), draw: drawFace },
     { id: 'grill', stand: { x: GRILL.x, z: GRILL.z + 0.75 }, tag: new THREE.Vector3(GRILL.x, GRILL.top + 0.62, GRILL.z), draw: drawFire },
+    { id: 'board', stand: { x: ROLL.x, z: ROLL.z + 1 }, tag: new THREE.Vector3(ROLL.x, ROLL.y + ROLL.h / 2 + 0.06, ROLL.z + 0.2), draw: drawCrown },
 ];
 /** 一塊牌子對一個地方，椅子排前面 */
 const TAGS = SEATS.length + PLACES.length;
@@ -73,6 +74,21 @@ function drawFire(g: CanvasRenderingContext2D, x: number, y: number): void {
         g.lineTo(x + dx, y + 28);
     }
     g.stroke();
+}
+
+function drawCrown(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.beginPath();
+    for (const [dx, dy] of [[-32, -14], [-15, 2], [0, -30], [15, 2], [32, -14], [25, 28], [-25, 28]] as const) g.lineTo(x + dx, y + dy);
+    g.closePath();
+    g.fillStyle = '#ffb21a';
+    g.fill();
+    g.strokeStyle = '#2b2320';
+    g.lineWidth = 6;
+    g.stroke();
+    g.fillStyle = '#d6231c';
+    g.beginPath();
+    g.arc(x, y + 11, 6, 0, Math.PI * 2);
+    g.fill();
 }
 
 /** 照鏡子的人頭 */
@@ -307,6 +323,8 @@ export class Stroll {
             mesh.visible = typeof id !== 'number' || !taken(id);
             if (!mesh.visible) return;
             const on = id === this.near;
+            // 走到榜前面了，牌子不要擋著字
+            if (on && id === 'board') mesh.visible = false;
             mesh.geometry = on ? near : far;
             mesh.scale.setScalar(chase(mesh.scale.x, on ? TAG.near : 1, 14, dt));
             mesh.position.copy(at);

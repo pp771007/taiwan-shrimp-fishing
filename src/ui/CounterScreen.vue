@@ -79,6 +79,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon name="rod" /><span class="tape">裝備</span></button>
                 <button class="cell" @click="s.sheet.value = 'dex'"><Icon name="dex" /><span class="tape">圖鑑</span></button>
                 <button class="cell" :aria-label="`蝦王榜，你第 ${placeOf(g.save.rank)} 名`" @click="s.sheet.value = 'board'"><Icon name="crown" /><span class="tape">第 {{ placeOf(g.save.rank) }} 名</span></button>
+                <button class="cell" @click="s.sheet.value = 'records'"><Icon name="medal" /><span class="tape">紀錄</span></button>
                 <button v-if="g.canCompete" class="cell hot" @click="s.sheet.value = 'match'"><Icon name="trophy" /><span class="tape">蝦王賽</span></button>
             </nav>
         </div></div>

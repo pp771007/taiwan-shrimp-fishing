@@ -15,6 +15,7 @@ const { g, world, onFrame } = s;
 const LEARNED_M = 1.5;
 const picked = ref<number | null>(null);
 const place = ref<Place | null>(null);
+const DO: Record<Place, string> = { mirror: '改名、換造型', grill: '烤蝦', board: '看榜' };
 const walking = ref(false);
 const look = () => {
     const { near } = world.stroll;
@@ -66,7 +67,7 @@ const traits = computed(() => {
                 <button class="btn red big wide" @click="act" @pointerup="second($event, act)">坐這裡</button>
             </div>
             <div v-else-if="place === 'grill' && !g.save.net.length" class="paper foot"><p><Words text="釣到蝦，再來烤。" /></p></div>
-            <div v-else-if="place" class="paper foot"><button class="btn red big wide" @click="act" @pointerup="second($event, act)">{{ place === 'mirror' ? '改名、換造型' : '烤蝦' }}</button></div>
+            <div v-else-if="place" class="paper foot"><button class="btn red big wide" @click="act" @pointerup="second($event, act)">{{ DO[place] }}</button></div>
             <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子。看誰一直中，就坐他旁邊。" /></p></div>
         </Transition>
         <!-- 看不到畫面的人不用走過去 -->

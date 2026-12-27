@@ -1,5 +1,6 @@
 /** 畫面上的數字怎麼寫 */
 import { JIN_G, LIANG_PER_JIN, RIVALS } from '../engine/balance.ts';
+import type { Save } from '../engine/game.ts';
 import type { PersonId } from '../world/people.ts';
 
 export const money = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -23,3 +24,23 @@ export const rivalFaces = (id: string): PersonId[] => (id === 'couple' ? ['him',
 
 /** 贏過 `rank` 個人之後是第幾名 */
 export const placeOf = (rank: number) => RIVALS.length + 1 - rank;
+
+/** 蝦王榜上的一個人。牆上那張跟點開看的都用這一份 */
+export interface Honor {
+    id: string;
+    place: number;
+    name: string;
+    title: string;
+    hourG: number;
+    faces: (PersonId | 'me')[];
+    me: boolean;
+    /** 已經贏過了、下一個要贏的 */
+    beaten: boolean;
+    next: boolean;
+}
+/** 第一名在最前面，自己插在贏過的人上面 */
+export function honors({ rank, me, best }: Save): Honor[] {
+    const list = RIVALS.map((r, i) => ({ id: r.id, name: r.name, title: r.title, hourG: r.hourG, faces: rivalFaces(r.id), me: false, beaten: i < rank, next: i === rank }));
+    const mine = { id: 'me', name: me.name, title: '', hourG: best.g, faces: ['me' as const], me: true, beaten: false, next: false };
+    return [...list.slice(0, rank), mine, ...list.slice(rank)].reverse().map((r, i) => ({ ...r, place: i + 1 }));
+}

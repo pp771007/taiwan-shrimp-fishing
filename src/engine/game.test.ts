@@ -214,6 +214,22 @@ describe('釣', () => {
         expect(game.eat([0, 1], [0, 0])).toBe(0);
     });
 
+    it('紀錄記得拉最久的一次、斷線幾次、烤來吃了幾隻', () => {
+        const game = seated();
+        fight(game);
+        game.fishing.fight!.ms = 40_000;
+        catchOne(game);
+        game.stow();
+        fight(game);
+        game.fishing.fight!.tension = 99;
+        run(game, () => game.fishing.phase !== 'fight');
+        game.save.net = netOf(['female', 50], ['female', 50], ['female', 50]);
+        game.eat([0, 1, 2], [1, 0, 0.5]);
+        const { longestMs, snaps, eaten } = game.save.stats;
+        expect(longestMs).toBeGreaterThan(40_000);
+        expect([snaps, eaten]).toEqual([1, 2]);
+    });
+
     it('快拉出水面才看得到是什麼蝦，之前什麼都不透露', () => {
         const game = seated();
         const f = game.fishing;

@@ -8,12 +8,12 @@ import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts'
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Stocking, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
-import { Batch, chase, cyl, lathe, lerp, ring, scatter, smooth01 } from './kit.ts';
-import { COUNTER, FLOOR_Y, GRILL, ROOM, STOOL_Y, TUBES } from './layout.ts';
+import { Batch, chase, cyl, lathe, lerp, onWall, ring, scatter, smooth01, texturedPlane } from './kit.ts';
+import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff } from './floor.ts';
 import { Dog, Person } from './people.ts';
 import { Shrimp } from './shrimp.ts';
-import { KING_PHOTO, kingPhoto } from './signs.ts';
+import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { Mirror } from './mirror.ts';
 import { Stroll, type Place } from './stroll.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, FLOAT_TOP, Tackle } from './tackle.ts';
@@ -74,6 +74,12 @@ const LIFT_TOP_M = 0.4;
 const LIFT_FROM_M = -0.3;
 /** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
 const SECOND_LOWER_M = 0.11;
+async function picture(url: Promise<string>): Promise<HTMLImageElement> {
+    const img = new Image();
+    img.src = await url;
+    await img.decode();
+    return img;
+}
 /** 天秤的橫桿斜幾弧度：一隻的時候最少、最多，每多幾克多一弧度；兩隻的時候差很多也只斜一點；`held` 提到眼前看時收斜一點，翹起來那頭才不會跑出畫面 */
 const LEAN = { least: 0.55, most: 1.05, perG: 330, two: 0.28, held: 0.45 };
 /** 橫桿繞著線來回轉幾弧度。照真的天秤雙弓影片：出水時幾乎側著，一秒多張開到最寬；`away` 只有一隻時，提到眼前空的那頭往後轉，才留在畫面裡 */
@@ -174,6 +180,9 @@ export class World {
     /** 蝦王的照片，掛在價目表跟招牌中間 */
     private readonly kingFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.62, (0.62 * KING_PHOTO.h) / KING_PHOTO.w), new THREE.MeshStandardMaterial({ roughness: 0.45 }));
     private kingFace: Promise<string> | null = null;
+    /** 牆上的蝦王榜 */
+    private readonly roll = texturedPlane(ROLL.w, ROLL.h, honorRoll([]));
+    private rollOf: unknown = null;
     /** 選位子時在店裡走 */
     readonly stroll = new Stroll();
     private readonly mirror = new Mirror();
@@ -302,6 +311,9 @@ export class World {
         this.kingFrame.position.set(-2.44, 1.76, -ROOM.z + 0.09);
         this.kingFrame.visible = false;
         this.hall.group.add(this.kingFrame);
+        this.roll.position.set(ROLL.x, ROLL.y, ROLL.z);
+        this.roll.receiveShadow = true;
+        this.hall.group.add(this.roll);
         this.bucket = makeBucket();
         this.boss.root.add(this.bucket);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
@@ -375,9 +387,7 @@ export class World {
         this.kingFace = face;
         let map: THREE.Texture | null = null;
         if (face) {
-            const img = new Image();
-            img.src = await face;
-            await img.decode();
+            const img = await picture(face);
             // 等圖的時候又換了一張
             if (this.kingFace !== face) return;
             map = kingPhoto(img);
@@ -386,6 +396,16 @@ export class World {
         this.kingFrame.material.map = map;
         this.kingFrame.material.needsUpdate = true;
         this.kingFrame.visible = map !== null;
+    }
+
+    /** 重寫牆上的蝦王榜。照片洗好了才換上去 */
+    async hangRoll(rows: readonly (Omit<RollEntry, 'faces'> & { shots: readonly Promise<string>[] })[]): Promise<void> {
+        this.rollOf = rows;
+        const entries = await Promise.all(rows.map(async (r) => ({ ...r, faces: await Promise.all(r.shots.map(picture)) })));
+        if (this.rollOf !== rows) return;
+        const mat = this.roll.material as THREE.MeshStandardMaterial;
+        mat.map?.dispose();
+        mat.map = honorRoll(entries);
     }
 
     private seatMe(id: number | null): void {
@@ -468,7 +488,7 @@ export class World {
         const { camera, stroll } = this;
         const eye = camera.position;
         const way = new THREE.Vector3((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(camera).sub(eye).normalize();
-        let best: { id: number | Place | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : null, far: TAP_PX };
+        let best: { id: number | Place | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : onWall(ROLL, eye, way) ? 'board' : null, far: TAP_PX };
         // 牌子跟東西本身都點得到
         const things = stroll.spots.flatMap(({ id, at }): { id: number | Place; spot: THREE.Vector3 }[] => {
             if (typeof id === 'number' && this.taken(id)) return [];

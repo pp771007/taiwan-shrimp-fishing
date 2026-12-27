@@ -1,6 +1,6 @@
 /** 牆上那面全身鏡：開幕的時候人家送的，上面燙著紅字。走近了真的照得到自己和背後的池子 */
 import * as THREE from 'three';
-import { Batch, box, canvasTexture, chase } from './kit.ts';
+import { Batch, box, canvasTexture, chase, onWall } from './kit.ts';
 import { MIRROR } from './layout.ts';
 import { FONT } from './signs.ts';
 
@@ -40,8 +40,7 @@ export class Mirror {
 
     /** 從 `eye` 往 `way` 看過去，看到的是不是鏡子 */
     hit(eye: THREE.Vector3, way: THREE.Vector3): boolean {
-        const far = (MIRROR.z - eye.z) / way.z;
-        return far > 0 && Math.abs(eye.x + way.x * far - MIRROR.x) < MIRROR.w / 2 + EDGE && Math.abs(eye.y + way.y * far - MIRROR.y) < MIRROR.h / 2 + EDGE;
+        return onWall(MIRROR, eye, way, EDGE);
     }
 
     /** 沒在照的時候蓋在上面的一片亮 */

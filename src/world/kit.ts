@@ -148,6 +148,20 @@ export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingCon
     return tex;
 }
 
+/** 貼在牆上、印著東西的一張 */
+export function texturedPlane(w: number, h: number, map: THREE.Texture, glow = false): THREE.Mesh {
+    const mat = glow
+        ? new THREE.MeshBasicMaterial({ map, toneMapped: false })
+        : matte({ map });
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+}
+
+/** 從 `eye` 往 `way` 看過去，有沒有看到牆上（面向 +z）這一塊。`edge`：邊上多算多寬 */
+export function onWall(r: { x: number; y: number; z: number; w: number; h: number }, eye: THREE.Vector3, way: THREE.Vector3, edge = 0): boolean {
+    const far = (r.z - eye.z) / way.z;
+    return far > 0 && Math.abs(eye.x + way.x * far - r.x) < r.w / 2 + edge && Math.abs(eye.y + way.y * far - r.y) < r.h / 2 + edge;
+}
+
 /** 腳底下那塊軟影子：比即時陰影便宜，也不會抖 */
 let blobTex: THREE.Texture | null = null;
 export function blob(rx: number, rz: number, alpha = 0.5): THREE.Mesh {

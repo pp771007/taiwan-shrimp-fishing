@@ -86,6 +86,7 @@ export function cleanSave(raw: unknown): Save | null {
         stats: {
             casts: num(stats.casts, 0), caught: num(stats.caught, 0), doubles: num(stats.doubles, 0),
             bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0), duels: num(stats.duels, 0),
+            snaps: num(stats.snaps, 0), eaten: num(stats.eaten, 0), longestMs: num(stats.longestMs, 0),
         },
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
         me: cleanMe(s.me),

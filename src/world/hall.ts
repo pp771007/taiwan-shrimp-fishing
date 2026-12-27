@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BUBBLES, POOL, SEATS } from '../engine/pool.ts';
 import { COUNTER, CEILING_Y, DOOR, FLOOR_Y, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, STOOL_Y, TUBES } from './layout.ts';
-import { Batch, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, tube } from './kit.ts';
+import { Batch, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, texturedPlane, tube } from './kit.ts';
 import { FONT, Television, Ticker, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
 
 const RED = '#e02b22';
@@ -10,7 +10,6 @@ const STEEL = '#9fb0b3';
 
 export interface Hall {
     group: THREE.Group;
-    /** 屋頂、鋼架、燈、吊扇：從上面往下看時整組收起來 */
     ticker: Ticker;
     tv: Television;
     /** 池邊的號碼牌，照座位排 */
@@ -20,13 +19,6 @@ export interface Hall {
     /** 牆上的鐘走的是真的時間 */
     tell: (now: Date) => void;
     tick: (dt: number, t: number) => void;
-}
-
-function texturedPlane(w: number, h: number, map: THREE.Texture, glow = false): THREE.Mesh {
-    const mat = glow
-        ? new THREE.MeshBasicMaterial({ map, toneMapped: false })
-        : matte({ map });
-    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
 }
 
 /** 燈箱、燈管旁邊那圈光暈。不用後製，手機也跑得動 */

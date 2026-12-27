@@ -10,7 +10,7 @@ import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
-import { rivalFaces } from '../ui/text.ts';
+import { honors, rivalFaces } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
 import { BOSS, LINES, NPC_NAMES, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
@@ -18,7 +18,7 @@ import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
 export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
-export type Sheet = 'gear' | 'dex' | 'board' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
+export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
 export type Modal =
     | { kind: 'ticketEnd'; hour: HourResult }
     | { kind: 'hour'; hour: HourResult }
@@ -29,8 +29,9 @@ export type Modal =
     | { kind: 'elsewhere' };
 export interface Card {
     items: (Catch & Feat)[];
-    /** 連續中幾竿 */
+    /** 連續中幾竿；`topStreak`：從來沒有連中這麼多過 */
     streak: number;
+    topStreak: boolean;
     /** 磅秤的數字跳多久 */
     countMs: number;
     /** 跳完演多大：普通的不演，破紀錄噴紙花，第一次釣到、個人最重再加光芒 */
@@ -120,6 +121,8 @@ const MISS_SAY: Readonly<Record<MissWhy, [string, string]>> = {
 };
 /** 連中幾竿跑馬燈會報 */
 const CHEER_AT: readonly number[] = [3, 5, 10, 15, 20];
+/** 連中這麼多竿，破自己的紀錄才值得講 */
+const STREAK_WORTH = 3;
 
 export class Session {
     game: Game;
@@ -180,6 +183,7 @@ export class Session {
         this.world.onSplash = () => this.audio.play('plop');
         this.syncTv();
         this.syncMe();
+        void this.world.hangRoll(honors(this.game.save).map((r) => ({ ...r, shots: [] })));
         watch(() => settings.saver, (on) => this.world.setQuality(on ? 'low' : 'auto'), { immediate: true });
         watch(() => [settings.music, settings.sound], ([m, s]) => this.audio.setLevels(m!, s!), { immediate: true });
         watch([this.sheet, this.modal], ([sheet, modal], [oldSheet, oldModal]) => {
@@ -530,6 +534,7 @@ export class Session {
                 audio.play('rank');
                 this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 登上蝦王榜第 ${RIVALS.length + 1 - e.rank} 名`, '#ffd23f');
                 this.push({ kind: 'rankUp', rival: e.rival, rank: e.rank });
+                this.syncRoll();
                 break;
             case 'npc':
                 audio.play('plop');
@@ -567,7 +572,7 @@ export class Session {
         const items = catches.map((c) => ({ ...c, ...featOf(this.game.save, c) })).reverse();
         const { streak, gathered } = this.game.fishing;
         const cheer = items.some((c) => c.fresh || c.top) ? 'grand' : items.some((c) => c.beat || c.size === SIZES.length) ? 'pop' : 'none';
-        this.card.value = { items, streak, cheer, countMs: COUNT_MS[cheer], at: performance.now() };
+        this.card.value = { items, streak, topStreak: streak >= STREAK_WORTH && streak > this.game.save.stats.bestStreak, cheer, countMs: COUNT_MS[cheer], at: performance.now() };
         this.tally.value = 0;
         this.learn('fight');
         if (gathered > 1) this.audio.play('gather');
@@ -714,6 +719,7 @@ export class Session {
     /** 在店裡走到鏡子、烤蝦台前面 */
     visit(place: Place): void {
         if (place === 'mirror') this.toLook();
+        else if (place === 'board') this.sheet.value = 'board';
         else if (this.game.save.net.length) this.sheet.value = 'cook';
     }
 
@@ -725,6 +731,7 @@ export class Session {
     }
     /** 沒報過名的人還不能到櫃台 */
     leaveLook(): void {
+        this.syncRoll();
         if (this.byMirror) this.go('seats');
         else if (this.game.save.me.name) this.toCounter();
         else this.toTitle();
@@ -750,6 +757,18 @@ export class Session {
         void this.world.hangKing(champion && me.name ? this.pose('me') : null);
     }
 
+    private rollKey = '';
+    /** 牆上的蝦王榜：名次、成績、長相有變才重寫 */
+    private syncRoll(): void {
+        const { save } = this.game;
+        const rows = honors(save);
+        const key = JSON.stringify([rows, save.me.look]);
+        if (key === this.rollKey) return;
+        this.rollKey = key;
+        // 顯示卡半路被收走：下次再寫
+        this.world.hangRoll(rows.map((r) => ({ ...r, shots: r.faces.map((id) => this.pose(id)) }))).catch(() => (this.rollKey = ''));
+    }
+
     toTitle(): void {
         this.go('title');
     }
@@ -758,6 +777,7 @@ export class Session {
         if (this.game.match) this.game.endMatch();
         else this.game.leaveSeat();
         this.go('counter');
+        this.syncRoll();
         this.persist();
         this.greet();
     }
@@ -785,6 +805,7 @@ export class Session {
         }
         this.game.leaveSeat();
         this.go('seats');
+        this.syncRoll();
     }
 
     sit(id: number): void {
@@ -970,6 +991,7 @@ export class Session {
         // 剛洗好的大頭照也要在鐵門後面畫過一次
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         this.ready.value = true;
+        this.syncRoll();
     }
 }
 

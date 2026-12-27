@@ -54,7 +54,7 @@ export type FishEvent =
     /** 頭剛離開水面，這時候才看得出是哪一隻、什麼顏色 */
     | { type: 'seen'; color: ColorId | null }
     | { type: 'lose'; why: LoseWhy; species: SpeciesId }
-    | { type: 'landed'; catches: Catch[] };
+    | { type: 'landed'; ms: number; catches: Catch[] };
 
 /** 下這一竿時的裝備與狀態，由外面（一局）提供 */
 export interface FishingEnv {
@@ -690,7 +690,7 @@ export class Fishing {
             this.gather(f.catches.length);
             this.dry = 0;
             this.catches = f.catches;
-            this.events.push({ type: 'landed', catches: f.catches });
+            this.events.push({ type: 'landed', catches: f.catches, ms: f.ms });
             this.enter('landed', 0);
         }
     }

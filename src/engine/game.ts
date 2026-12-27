@@ -55,7 +55,11 @@ export interface Save {
     kingAt: number;
     /** 遙控器：還沒釣到、在身上、還給老闆了 */
     remote: 'lost' | 'held' | 'returned';
-    stats: { casts: number; caught: number; doubles: number; bestStreak: number; spent: number; earned: number; biggestG: number; duels: number };
+    stats: {
+        casts: number; caught: number; doubles: number; bestStreak: number; spent: number; earned: number; biggestG: number; duels: number;
+        /** 斷線幾次、烤來吃了幾隻、釣上來的裡面拉最久的 */
+        snaps: number; eaten: number; longestMs: number;
+    };
     /** 看過哪些教學 */
     taught: string[];
     me: Me;
@@ -126,7 +130,7 @@ export function newSave(): Save {
         champion: false,
         kingAt: NEVER,
         remote: 'lost',
-        stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0, duels: 0 },
+        stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0, duels: 0, snaps: 0, eaten: 0, longestMs: 0 },
         taught: [],
         me: { name: '', look: { ...PLAIN } },
         closet: [],
@@ -416,6 +420,7 @@ export class Game {
     eat(indexes: readonly number[], done: readonly number[]): number {
         const worth = indexes.reduce((sum, at, i) => sum + (done[i] ? this.save.net[at]!.g * (0.4 + 0.6 * done[i]) : 0), 0);
         this.save.net = this.save.net.filter((_, i) => !indexes.includes(i));
+        this.save.stats.eaten += done.filter((d) => d > 0).length;
         const stars = FULL_STARS_G.filter((g) => worth >= g).length;
         this.save.fullness = Math.max(this.save.fullness, stars);
         return stars;
@@ -747,8 +752,11 @@ export class Game {
         const { events, baited } = this.fishing;
         if (!events.length) return;
         this.fishing.events = [];
+        const { stats } = this.save;
         for (const e of events) {
             this.out.push(e);
+            if (e.type === 'lose' && e.why === 'burst') stats.snaps++;
+            if (e.type === 'landed') stats.longestMs = Math.max(stats.longestMs, e.ms);
             if (e.type === 'stolen' || e.type === 'dissolved' || e.type === 'cut') this.spendBait(baited, 1);
             if (e.type === 'miss' || e.type === 'lose' || e.type === 'landed') this.spendBait(baited, 1 - baitOf(baited).tough);
         }
