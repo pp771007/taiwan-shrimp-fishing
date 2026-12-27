@@ -775,8 +775,7 @@ export class World {
         const f = this.game.fishing;
         pos.set(seat.x - fx * EYE_BACK_M, EYE_Y, seat.z - fz * EYE_BACK_M);
         const zoomed = f.phase === 'soak' || f.phase === 'bite' || (f.phase === 'flying' && f.phaseT > 350);
-        const px = zoomed || f.phase === 'fight' ? f.spot.x : this.aim.x;
-        const pz = zoomed || f.phase === 'fight' ? f.spot.z : this.aim.z;
+        const { x: px, z: pz } = zoomed ? f.spot : f.phase === 'fight' ? this.reeledTo(seat) : this.aim;
         if (zoomed) {
             look.set(px, 0.1, pz);
             this.want.fov = tall ? GAZE_FOV.tall : GAZE_FOV.wide;
@@ -914,6 +913,16 @@ export class World {
 
         this.drawHooked(dt, t, right, up, fwd);
         this.drawBob(dt, t, inWater, rx, rz);
+        this.tackle.uncover(this.camera, fighting ? 'line' : inWater ? 'float' : null, dt);
+    }
+
+    /** 蝦被拉到哪了，不算牠自己亂跑的。鏡頭要跟著這裡：一直看著下竿的地方，拉到面前時線就跑出畫面 */
+    private reeledTo(seat: Seat): { x: number; z: number } {
+        const { spot, fight } = this.game.fishing;
+        const { fx, fz } = axes(seat);
+        const reach = SEAT_BACK + 0.95;
+        const lift = smooth01(fight!.lift);
+        return { x: lerp(spot.x, seat.x + fx * reach, lift), z: lerp(spot.z, seat.z + fz * reach, lift) };
     }
 
     /** 鉤子現在在哪：蝦子彈的時候會被往下扯 */
@@ -930,8 +939,7 @@ export class World {
         const fight = f.fight!;
         const { move, dir } = fight;
         const { fx, fz, rx, rz } = axes(seat);
-        const lift = smooth01(fight.lift);
-        const reach = SEAT_BACK + 0.95;
+        const at = this.reeledTo(seat);
         this.haul = chase(this.haul, move === 'run' ? dir * 0.62 : 0, move === 'run' ? 4 : 2.5, dt);
         // 一彈就往下扯一把，放開才慢慢回來；夾住池底是一直往下墜
         const yank = move === 'flick' ? 0.075 + Math.sin(t * 38) * 0.025 : move === 'grip' ? 0.045 : fight.warning ? 0.012 + Math.sin(t * 44) * 0.01 : 0;
@@ -943,8 +951,8 @@ export class World {
         const free = 1 - smooth01(fight.lift * 1.5);
         const runX = Math.sin(t * 2.6) * 0.16 * still * (1 - Math.min(1, Math.abs(this.haul) * 1.5));
         const runZ = Math.cos(t * 2.1) * 0.1;
-        const x = lerp(f.spot.x, seat.x + fx * reach, lift) + (rx * runX + runZ * fx) * free + rx * this.haul;
-        const z = lerp(f.spot.z, seat.z + fz * reach, lift) + (rz * runX + runZ * fz) * free + rz * this.haul;
+        const x = at.x + (rx * runX + runZ * fx) * free + rx * this.haul;
+        const z = at.z + (rz * runX + runZ * fz) * free + rz * this.haul;
         const inside = (at: number, wall: number) => THREE.MathUtils.clamp(at, 0.12 - wall, wall - 0.12);
         this.held.lerp(new THREE.Vector3(inside(x, POOL.x), lerp(LIFT_FROM_M, LIFT_TOP_M, fight.lift), inside(z, POOL.z)), 1 - Math.exp(-dt * 12));
         const busy = move === 'flick' || move === 'run';

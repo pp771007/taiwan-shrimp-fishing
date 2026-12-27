@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { RigId, RodId } from '../engine/balance.ts';
 import { GRIP_R, Hand } from './hand.ts';
-import { Batch, ball, cyl, finish, haloTexture, lathe, pill, tube } from './kit.ts';
+import { Batch, ball, chase, cyl, finish, haloTexture, lathe, pill, tube } from './kit.ts';
 
 const ROD_SEGMENTS = 22;
 const ROD_SIDES = 8;
@@ -28,6 +28,10 @@ const LINE_FULL_PX = 700;
 const ROD_CURL: Record<RodId, number> = { public: 2.3, soft: 1.5, hard: 3.8, carbon: 2.8 };
 /** 彎到底的時候，竿尾比握把多轉多少 */
 const CURL_MAX = 1.35;
+/** 竿子擋到線或浮標的時候淡到剩這樣：還看得出彎多少，後面的紅線也清楚 */
+const ROD_GHOST = 0.28;
+/** 線被擋住這麼多，竿子就淡到底 */
+const HIDDEN_MUCH = 0.12;
 /** 線從哪裡穿過浮標：鉤子往上這麼遠是浮標的肚子 */
 export const FLOAT_ABOVE_HOOK = 0.36;
 /** 線的前幾格是竿尾到浮標，剩下的是浮標到蝦 */
@@ -43,7 +47,7 @@ class BentTube {
     swell = 1;
     private readonly pos: THREE.BufferAttribute;
     private readonly normal: THREE.BufferAttribute;
-    private readonly radii: number[];
+    readonly radii: readonly number[];
     private readonly sides: number;
     private readonly t = new THREE.Vector3();
     private readonly u = new THREE.Vector3();
@@ -161,6 +165,10 @@ export class Tackle {
     private readonly points = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
     /** 竿子自己彎的樣子，還沒轉到手上的方向 */
     private readonly bent = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector2());
+    /** 從一開始就是可以透明的材質：半路才改要重編，會頓一下 */
+    private readonly rodMat = Object.assign(finish('plastic').clone(), { transparent: true });
+    /** 竿子每一節在鏡頭裡的位置 */
+    private readonly seen = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
     private readonly linePts = Array.from({ length: 16 }, () => new THREE.Vector3());
     private readonly lowPts = Array.from({ length: 6 }, () => new THREE.Vector3());
     private readonly bulb: THREE.Sprite;
@@ -204,7 +212,54 @@ export class Tackle {
             const s = i / (ROD_SEGMENTS - 1);
             return i < 4 ? GRIP_R : 0.0092 * (1 - s) + 0.0018;
         });
-        return new BentTube(radii, ROD_SIDES, finish('plastic'), (i) => (i < 4 ? grip : i === ROD_SEGMENTS - 1 || i === ROD_SEGMENTS - 2 ? red : i % 5 === 4 ? wrap : body));
+        const rod = new BentTube(radii, ROD_SIDES, this.rodMat, (i) => (i < 4 ? grip : i === ROD_SEGMENTS - 1 || i === ROD_SEGMENTS - 2 ? red : i % 5 === 4 ? wrap : body));
+        // 水面之後、釣線之前：變淡的時候透出來的是水，線蓋在竿子上面
+        rod.mesh.renderOrder = 3.5;
+        return rod;
+    }
+
+    /** 顏色只畫在線上、咬餌只看浮標，被竿子擋住就等於沒有提示：擋到多少，竿子就淡多少。`on` 現在要不要看 */
+    uncover(camera: THREE.Camera, on: 'line' | 'float' | null, dt: number): void {
+        const goal = on ? 1 - (1 - ROD_GHOST) * Math.min(1, this.hidden(camera, on) / HIDDEN_MUCH) : 1;
+        const { rodMat } = this;
+        rodMat.opacity = chase(rodMat.opacity, goal, 14, dt);
+        // 淡的時候不擋後面畫的東西
+        rodMat.depthWrite = rodMat.opacity > 0.98;
+    }
+
+    /** 線（或浮標）有幾成躲在竿子後面 */
+    private hidden(camera: THREE.Camera, what: 'line' | 'float'): number {
+        const { seen, rod } = this;
+        const flat = (p: THREE.Vector3) => {
+            p.applyMatrix4(camera.matrixWorldInverse);
+            p.set(p.x / -p.z, p.y / -p.z, -p.z);
+        };
+        for (const [i, p] of this.points.entries()) flat(seen[i]!.copy(p));
+        const at = new THREE.Vector3();
+        // 線的頭本來就綁在竿尾上，不算
+        const count = what === 'line' ? this.linePts.length - 1 : 5;
+        const thick = what === 'line' ? this.line.radii[0]! * this.line.swell : 0.01;
+        let sum = 0;
+        for (let i = 0; i < count; i++) {
+            if (what === 'line') at.copy(this.linePts[i + 1]!);
+            else this.float.localToWorld(at.set(0, (FLOAT_TOP * i) / (count - 1), 0));
+            flat(at);
+            let most = 0;
+            for (let k = 1; k < seen.length; k++) {
+                const a = seen[k - 1]!;
+                const b = seen[k]!;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const s = THREE.MathUtils.clamp(((at.x - a.x) * dx + (at.y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy), 0, 1);
+                const deep = a.z + (b.z - a.z) * s;
+                // 竿子在線的後面就沒擋到
+                if (deep > at.z) continue;
+                const reach = rod.radii[k]! / deep + thick / at.z;
+                most = Math.max(most, 1.5 - Math.hypot(at.x - a.x - dx * s, at.y - a.y - dy * s) / reach);
+            }
+            sum += Math.min(1, most);
+        }
+        return sum / count;
     }
 
     equip(rod: RodId, rig: RigId): void {
