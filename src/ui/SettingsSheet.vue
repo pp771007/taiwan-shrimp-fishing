@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { BUILD_TIME } from 'virtual:build-info';
+import { apart, askInstall, inApp, installed, way } from '../app/install.ts';
 import { fromCode, toCode } from '../app/save.ts';
 import { useSession } from '../app/session.ts';
 import { canVibrate, settings } from '../app/settings.ts';
@@ -10,7 +11,7 @@ import Paper from './Paper.vue';
 import Words from './Words.vue';
 
 const s = useSession();
-const page = ref<'main' | 'out' | 'in' | 'wipe'>('main');
+const page = ref<'main' | 'out' | 'in' | 'wipe' | 'install'>('main');
 const copied = ref(false);
 const code = ref('');
 const bad = ref(false);
@@ -20,7 +21,7 @@ const mine = computed(() => toCode(s.game.snapshot()));
 const version = new Date(BUILD_TIME).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 const copy = async (e: Event) => {
-    const box = (e.currentTarget as HTMLElement).parentElement!.querySelector('textarea')!;
+    const box = (e.currentTarget as HTMLElement).closest('.page')!.querySelector('textarea')!;
     try {
         await navigator.clipboard.writeText(mine.value);
     } catch {
@@ -30,6 +31,11 @@ const copy = async (e: Event) => {
     }
     copied.value = true;
 };
+const install = () => {
+    if (!askInstall()) page.value = 'install';
+};
+/** 有進度才需要帶 */
+const carry = computed(() => apart && s.game.save.me.name !== '');
 const load = () => {
     const save = fromCode(code.value);
     bad.value = !save;
@@ -49,6 +55,9 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
             <label class="line"><Icon name="sound" /><span class="label">音效</span><input v-model.number="settings.sound" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.sound }" @change="s.audio.play('nibble')" /></label>
             <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow"><span class="label">震動</span></span><input v-model="settings.vibrate" type="checkbox" role="switch" /></label>
             <label class="line"><Icon name="leaf" /><span class="grow"><span class="label">省電畫面</span></span><input v-model="settings.saver" type="checkbox" role="switch" /></label>
+            <button v-if="!inApp()" class="line go" :disabled="installed" @click="install">
+                <Icon name="install" /><span class="grow"><span class="label">裝成 App</span></span><span class="tape">{{ installed ? '裝好了' : '安裝' }}</span>
+            </button>
             <div v-if="!inMatch" class="saves">
                 <button class="btn small" @click="page = 'out'">帶走存檔</button>
                 <button class="btn small" @click="page = 'in'">放入存檔</button>
@@ -69,6 +78,22 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
                 <p v-if="bad" class="short"><Words text="這不是完整的存檔，回去那台再複製一次。" /></p>
                 <button class="btn red big wide" :disabled="!code.trim()" @click="load">換成這份</button>
             </template>
+            <ol v-else-if="page === 'install'" class="steps">
+                <li v-if="carry">
+                    <span><Words :text="way === 'apple' || way === 'mac' ? 'App 裡的進度是分開的，先帶走。' : '換瀏覽器進度不會跟過去，先帶走。'" /></span>
+                    <button class="btn small" @click="copy"><Icon v-if="copied" name="check" />{{ copied ? '複製好了' : '複製存檔' }}</button>
+                    <textarea class="away" readonly tabindex="-1" aria-hidden="true" :value="mine" />
+                </li>
+                <template v-if="way === 'apple'">
+                    <li><span>按瀏覽器的</span><b><Icon name="share" />分享</b><span class="dim">沒看到就先按 <Icon name="more" /></span></li>
+                    <li><span>往下找</span><b><Icon name="toHome" />加入主畫面</b></li>
+                </template>
+                <li v-else-if="way === 'mac'"><span>螢幕最上面</span><b>檔案</b><b>加入 Dock 中</b></li>
+                <li v-else-if="way === 'menu'"><span>從瀏覽器選單按</span><b>安裝</b><span>或</span><b>加到主畫面</b></li>
+                <li v-else-if="way === 'chat'"><span>這裡裝不了，從選單</span><b><Icon name="more" />用瀏覽器開啟</b></li>
+                <li v-else><span>這個瀏覽器裝不了，改用</span><b>Chrome</b><span>或</span><b>Edge</b></li>
+                <li v-if="carry"><span>打開之後</span><b><Icon name="gear" />設定</b><b>放入存檔</b></li>
+            </ol>
             <template v-else>
                 <p><Words text="金幣、裝備、圖鑑全部歸零，救不回來。" /></p>
                 <label class="type">打「{{ WIPE_WORD }}」兩個字<input v-model="typed" type="text" autocomplete="off" /></label>
@@ -90,7 +115,19 @@ input[role='switch']::after { left: 75%; width: 14px; height: 14px; border: 3px 
 input[role='switch']:checked { background: linear-gradient(90deg, #ff4a26 50%, #a11408 50%); }
 input[role='switch']:checked::before { background: #fff; box-shadow: 0 0 8px #fff; }
 input[role='switch']:checked::after { border-color: #d9705f; }
-.me { width: 100%; text-align: left; }
+.line:is(.me, .go) { width: 100%; text-align: left; }
+.go .tape { font-size: 18px; }
+/* 一步一格，要去找的那顆畫成鈕的樣子 */
+.steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 58px; padding: 9px 2px 9px 44px; border-bottom: 1px solid rgb(0 0 0 / 0.16); box-shadow: 0 1px rgb(255 255 255 / 0.45); counter-increment: step; }
+.steps li::before { content: counter(step); position: absolute; top: 14px; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--red); color: #fff; font-size: 18px; }
+.steps li:only-child { padding-left: 2px; }
+.steps li:only-child::before { content: none; }
+.steps b { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 6px; border-radius: 9px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); font-weight: 400; white-space: nowrap; }
+.steps .icon { width: 26px; height: 26px; }
+.steps .halo { display: none; }
+.steps .dim { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
+.away { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .me img { width: 46px; height: 46px; border: 3px solid #fff; background: #8fc4ee; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); object-fit: cover; }
 .me .who { flex: 1; min-width: 0; font-size: 22px; }
 .me .tape { font-size: 18px; }
