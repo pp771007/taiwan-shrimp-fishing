@@ -25,6 +25,8 @@ const table = computed(() => {
     const { match } = m.value;
     return [...match.rivals, { id: 'me', name: g.value.save.me.name, count: match.count, g: match.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
+/** 連贏好幾個會一張接一張：每張都是新的紙，不沿用上一張 */
+const page = computed(() => (m.value?.kind === 'rankUp' ? `rank${m.value.rank}` : m.value?.kind));
 const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
 /** 贏了給獎狀，算帳給單子，其他老闆寫一張海報 */
 const look = computed(() => {
@@ -38,7 +40,7 @@ const look = computed(() => {
 
 <template>
     <div v-if="m" class="veil">
-        <div :key="m.kind" class="board" :class="look" role="dialog" aria-modal="true">
+        <div :key="page" class="board" :class="look" role="dialog" aria-modal="true">
             <template v-if="m.kind === 'ticketEnd'">
                 <h2 class="led up">時間到</h2>
                 <p class="sum two"><span><b class="pen">{{ g.save.trip.count }}</b> 隻</span><b class="pen">{{ jin(g.save.trip.g) }}</b></p>
