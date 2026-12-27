@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { RIVALS } from '../engine/balance.ts';
 import {
@@ -73,10 +73,15 @@ const jobs = computed(() => tab.value.parts.flatMap(({ key, list, crop }) =>
     shown(key, list).map((x) => ({ at: `${key}:${x.id}`, wear: { ...bare(settled.value), [key]: x.id } as Look, crop }))));
 const panel = ref<HTMLElement>();
 const plate = ref<HTMLElement>();
-const tick = () => {
+const frame = () => {
     const box = panel.value?.getBoundingClientRect();
     const tag = plate.value?.getBoundingClientRect();
     if (box && tag) Object.assign(world.booth.stage, innerWidth > innerHeight ? { w: box.left, h: tag.top } : { w: innerWidth, h: tag.top });
+};
+// 第一格就要知道人站哪一塊，不然會閃一片空的布幕
+onMounted(frame);
+const tick = () => {
+    frame();
     for (const j of jobs.value) {
         const key = JSON.stringify(j.wear);
         if (pics[j.at]?.key === key) continue;

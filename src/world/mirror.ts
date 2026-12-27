@@ -8,7 +8,7 @@ const EDGE = 0.055;
 /** 走近鏡子，從一片白亮變成照得到東西的快慢 */
 const CLEAR_RATE = 5;
 /** 鏡頭離鏡子這麼近才照：倒影要把店裡多畫一遍，再遠鏡子只剩一小條，看不出照了什麼 */
-const NEAR_M = 4;
+const NEAR_M = 5;
 
 /** 燙在鏡子上的紅字，和玻璃上斜斜的反光 */
 function print(): THREE.CanvasTexture {

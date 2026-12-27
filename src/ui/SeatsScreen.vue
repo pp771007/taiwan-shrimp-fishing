@@ -17,7 +17,7 @@ const LEARNED_M = 1.5;
 const rehearsal = !s.ready.value;
 const picked = ref<number | null>(rehearsal ? 0 : null);
 const place = ref<Place | null>(null);
-const DO: Record<Place, string> = { mirror: '改名、換造型', grill: '烤蝦', board: '看榜' };
+const DO: Record<Place, string> = { mirror: '換造型', grill: '烤蝦', board: '看榜' };
 const walking = ref(false);
 const look = () => {
     const { near } = world.stroll;

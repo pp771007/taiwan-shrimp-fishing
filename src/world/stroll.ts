@@ -378,7 +378,8 @@ export class Stroll {
             this.markLeft = Math.max(MARK_S.fade, MARK_S.least - this.markAge);
             if (goal === null) continue;
             this.wantFace = typeof goal === 'number' ? SEATS[goal]!.yaw + Math.PI : Math.PI;
-            if (typeof goal !== 'number') this.onArrive(goal);
+            // 等這一格畫完再換畫面，不然最後一格店裡會少了自己
+            if (typeof goal !== 'number') queueMicrotask(() => this.onArrive(goal));
         }
     }
 
