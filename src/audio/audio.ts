@@ -5,7 +5,7 @@ import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
-    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'fake' | 'carry' | 'take' | 'second' | 'mate' | 'mateAway' | 'scatter' | 'gather' | 'dive' | 'spook'
+    | 'cast' | 'splash' | 'plop' | 'jig' | 'nibble' | 'fake' | 'carry' | 'take' | 'two' | 'scatter' | 'gather' | 'dive' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
@@ -51,15 +51,11 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.tone({ f: 360, to: 130, dur: 0.42, gain: 0.34, attack: 0.02, room: 0.25 });
         d.tone({ f: 180, to: 70, dur: 0.5, gain: 0.26, attack: 0.03 });
     },
-    second: (d) => {
-        d.tone({ f: 400, to: 190, dur: 0.28, gain: 0.26, room: 0.25 });
-        d.tone({ f: 1320, at: 0.1, dur: 0.16, gain: 0.09, type: 'triangle' });
+    // 第二隻出水：嘩一聲，接著一串往上跑
+    two: (d) => {
+        water(d, 1.25, 0.5);
+        arp(d, 'C6 E6 G6 C7 E7', 0.06, 0.13, 0.5, 'triangle');
     },
-    // 一步一步游過來
-    mate: (d) => {
-        for (const [i, at] of [0, 0.16, 0.32].entries()) d.tone({ f: 300 + i * 70, to: 470 + i * 90, at, dur: 0.09, gain: 0.16, room: 0.3 });
-    },
-    mateAway: (d) => d.tone({ f: 460, to: 230, dur: 0.2, gain: 0.13, room: 0.3 }),
     scatter: (d) => {
         for (let i = 0; i < 5; i++) d.hiss({ f: 700 + i * 260, to: 1900 + i * 200, q: 1.4, at: i * 0.035, dur: 0.16, gain: 0.2 });
     },

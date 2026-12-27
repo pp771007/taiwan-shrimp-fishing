@@ -62,7 +62,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         idle: ['先看流水，再看人。', '我的鉤子一支三千。', '餌要掛直，不要偷懶。'],
         own: ['正常發揮。', '下一隻。'],
         win: ['時機抓得可以。'],
-        double: ['天秤用得不錯。'],
+        double: ['這個練不來的。'],
         big: ['這隻有比賽水準。'],
         lose: ['拉太硬，竿子會告訴你。'],
         early: ['穩訊沒到底，不要動。'],

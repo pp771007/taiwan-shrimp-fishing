@@ -44,7 +44,7 @@ const EYE_Y = 1.02;
 const EYE_BACK_M = 0.24;
 /** 盯著浮標看的時候拉多近：直的、橫的螢幕 */
 const GAZE_FOV = { tall: 47, wide: 34 } as const;
-/** 第二隻只從畫面這個高度以下游過來（-1 … 1），再上去會被左上角的時間和對面的人擋到。矮的螢幕佔得比較多 */
+/** 聚過來的蝦只站在畫面這個高度以下（-1 … 1），再上去會被左上角的時間和對面的人擋到。矮的螢幕佔得比較多 */
 const SHORT_PX = 700;
 const CLEAR_BELOW = { tall: 0.34, short: 0.04 } as const;
 const HANG_M = 0.42;
@@ -55,6 +55,9 @@ const SLACK_M = 0.01;
 /** 拉到底的時候鉤子離水面多高：整隻離水就好，再高竿尾會跑出畫面 */
 const LIFT_TOP_M = 0.4;
 const LIFT_FROM_M = -0.3;
+/** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
+const SECOND_LOWER_M = 0.11;
+const AWE_S = 1.3;
 /** 剛勾到的蝦子連尾巴到多深 */
 const SHRIMP_DEEP_M = 0.45;
 /** 要降就瞄快一點，一次降到夠，不要一階一階愈來愈糊 */
@@ -200,6 +203,10 @@ export class World {
     private readonly away = new Set<string>();
     private lastPhase = '';
     private hooked: Shrimp[] = [];
+    /** 兩隻分開多少：0 只看得到一隻 … 1 各掛各的 */
+    private split = 0;
+    /** 第二隻剛出水，鏡頭湊近看，還剩幾秒 */
+    private awe = 0;
     private hookedFor: readonly Catch[] | null = null;
     private readonly held = new THREE.Vector3();
 
@@ -500,8 +507,11 @@ export class World {
             case 'beat':
                 if (e.kind === 'take' || e.kind === 'dive' || e.kind === 'fake') this.water.ripple(x, z, 0.24);
                 break;
-            case 'second':
-                this.water.ripple(x, z, 0.3);
+            case 'two':
+                this.awe = AWE_S;
+                this.shake = 0.5;
+                this.water.ripple(this.held.x, this.held.z, 0.8);
+                this.drops.burst(this.held.x, 0, this.held.z, 30, 1.9);
                 break;
             case 'hooked':
                 this.whip = 1;
@@ -769,6 +779,10 @@ export class World {
             const follow = 0.6 + Math.max(0, this.haul) * 1.1;
             look.set(lerp(px, this.held.x, follow), (tall ? 0.05 : 0.22) + this.held.y * 0.7, lerp(pz, this.held.z, follow));
             this.want.fov = tall ? 58 : 48;
+            if (this.awe > 0) {
+                look.y -= tall ? 0.02 : 0.12;
+                this.want.fov = tall ? GAZE_FOV.tall : GAZE_FOV.wide;
+            }
         } else {
             const ahead = SEAT_BACK + 1.6;
             const mix = this.aiming || this.showing ? 0.62 : 0.4;
@@ -785,6 +799,7 @@ export class World {
         this.pose.fov = lerp(this.pose.fov, this.want.fov, k);
         this.snap = false;
         this.shake = Math.max(0, this.shake - dt * 1.6);
+        this.awe -= dt;
         const j = this.shake * this.shake * 0.02;
         this.camera.position.copy(this.pose.pos);
         this.camera.position.x += Math.sin(this.time * 61) * j;
@@ -950,7 +965,7 @@ export class World {
         }
         tackle.glow = this.game.blackoutMs > 0 ? 0.5 : 0;
         this.sink = 0;
-        const mouths = this.hooked.map((s) => s.root.parent!.position);
+        const mouths = this.hooked.map((s) => s.root.parent!).filter((h) => h.visible).map((h) => h.position);
         if (f.phase === 'fight' && f.fight) {
             tackle.dye(Math.min(1, f.fight.tension / f.fight.breakAt), f.fight.red, this.height);
             // 線多出來 d，中間就會往旁邊飄 √(3/8 × 長度 × d)；右邊是竿子，往左飄
@@ -1004,6 +1019,7 @@ export class World {
             if (!list || this.hooked.length !== list.length || this.hooked.some((s, i) => s.species !== list[i]!.species || s.color !== list[i]!.color)) {
                 this.dropHooked();
                 this.hookedFor = list;
+                this.split = 0;
                 for (const c of list ?? []) {
                     const s = new Shrimp(c.species, c.g, c.color);
                     const holder = new THREE.Group();
@@ -1015,11 +1031,14 @@ export class World {
         }
         if (!list) return;
         const landed = f.phase === 'landed';
+        const both = landed || f.fight!.out;
+        this.split = chase(this.split, both ? 1 : 0, 9, dt);
         const wild = landed ? 0.16 * Math.max(0, Math.sin(t * 2.3)) + Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.move === 'flick' ? 1 : f.fight!.move === 'run' ? 0.7 : f.fight!.warning ? 0.5 : 0.12;
         const face = Math.atan2(-fwd.x, -fwd.z);
         this.hooked.forEach((s, i) => {
             const holder = s.root.parent!;
-            const two = this.hooked.length > 1 ? (i ? 1 : -1) : 0;
+            // 第二隻掛左邊：右邊是握竿的手，會擋住
+            const two = this.hooked.length > 1 ? (i ? -1 : 1) : 0;
             const size = s.root.scale.x;
             if (landed) {
                 // 拿到眼前看：大隻的離遠一點，整隻都要在畫面裡
@@ -1031,11 +1050,13 @@ export class World {
                 const across = two * Math.min(0.3, this.camera.aspect * 0.46) - (beside ? this.camera.aspect * 0.24 : 0);
                 const want = this.camera.position.clone().addScaledVector(fwd, dist).addScaledVector(up, half * (beside ? 0.2 : 0.52)).addScaledVector(right, half * across);
                 holder.position.lerp(want, 1 - Math.exp(-dt * 9));
-                holder.rotation.y = face + Math.PI / 2 * (i ? -1 : 1) + Math.sin(t * 0.8 + i) * 0.6;
+                holder.rotation.y = face + Math.PI / 2 * (two > 0 ? -1 : 1) + Math.sin(t * 0.8 + i) * 0.6;
                 holder.rotation.z = Math.sin(t * 2.1 + i) * 0.05;
             } else {
-                holder.position.copy(this.hookAt()).addScaledVector(right, two * 0.07);
-                if (two) holder.position.y -= 0.06;
+                // 還沒出水之前只給看一隻，第二隻是驚喜
+                holder.visible = both || i === 0;
+                holder.position.copy(this.hookAt()).addScaledVector(right, two * 0.07 * this.split);
+                if (two) holder.position.y -= (0.06 + i * SECOND_LOWER_M) * this.split;
                 holder.rotation.y = face + Math.PI / 2 + Math.sin(t * 1.7 + i * 2) * 1.1;
                 holder.rotation.z = Math.sin(t * 9 + i) * 0.16 * wild;
             }

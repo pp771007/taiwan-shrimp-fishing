@@ -1,7 +1,7 @@
 // 收支模擬：三種程度的人各釣幾百小時，看一小時釣幾隻、幾斤、回本多少，以及多久爬到榜首。
 //   npm run sim
 import { BAITS, DRINKS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
-import { GATHER_SPEED, type Fishing } from '../src/engine/fishing.ts';
+import { GATHER_SPEED } from '../src/engine/fishing.ts';
 import { Game, newSave, worthOf } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
 import { Rng } from '../src/engine/rng.ts';
@@ -16,35 +16,19 @@ interface Skill {
     letGo: readonly [number, number];
     /** 看得到水裡有蝦影、會往熱點下竿 */
     reads: number;
-    /** 看到第二隻靠過來，願意等的機率 */
-    greedy: number;
-    /** 等的時候看什麼：兩隻誰比較急、只看第一隻開始抖沒、什麼都不看 */
-    heeds: 'both' | 'shake' | 'none';
     /** 兩竿之間的空檔 */
     idle: readonly [number, number];
 }
 const SKILLS: Skill[] = [
-    { name: '第一次玩', react: [500, 1300], fooled: 0.16, letGo: [420, 800], reads: 0.25, greedy: 0.3, heeds: 'shake', idle: [1500, 3500] },
-    { name: '看得懂浮標', react: [450, 900], fooled: 0.05, letGo: [320, 620], reads: 0.6, greedy: 0.6, heeds: 'both', idle: [900, 2000] },
-    { name: '熟練', react: [350, 700], fooled: 0.02, letGo: [240, 440], reads: 0.9, greedy: 0.95, heeds: 'both', idle: [600, 1300] },
+    { name: '第一次玩', react: [500, 1300], fooled: 0.16, letGo: [420, 800], reads: 0.25, idle: [1500, 3500] },
+    { name: '看得懂浮標', react: [450, 900], fooled: 0.05, letGo: [320, 620], reads: 0.6, idle: [900, 2000] },
+    { name: '熟練', react: [350, 700], fooled: 0.02, letGo: [240, 440], reads: 0.9, idle: [600, 1300] },
 ];
 
 const STEP = 25;
 
-/** 要不要繼續等第二隻。看得到的只有：牠走到哪、走多快、有沒有掉頭，還有第一隻抖了沒 */
-function awaits(f: Fishing, heeds: Skill['heeds']): boolean {
-    const { mate } = f;
-    if (!mate || f.joined) return false;
-    if (heeds === 'none') return true;
-    if (heeds === 'shake') return !f.restless;
-    if (mate.leaving) return false;
-    // 走了一步就看得出快慢：剩下的路還要多久
-    const left = mate.near > 0.3 ? (f.beatT * (1 - mate.near)) / mate.near : 0;
-    return left < (f.restless ? 350 : 1100);
-}
-
 function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onStep?: () => void) {
-    let idle = 0, act = -1, fooledAt = false, release = 0, waits = false, minute = 0, was = false;
+    let idle = 0, act = -1, fooledAt = false, release = 0, minute = 0, was = false;
     let spot: { x: number; z: number } | null = null;
     const f = game.fishing;
     const until = game.save.playedMs + HOUR_MS;
@@ -68,19 +52,14 @@ function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onS
                 game.cast(best.x, best.z, 1000);
                 idle = rng.range(...skill.idle);
                 act = -1;
-                waits = rng.chance(skill.greedy);
             }
         } else if (f.phase === 'bite' && f.beat) {
             if (f.beat.kind === 'take' || f.beat.kind === 'dive') {
-                // 決定要拉之後才開始算反應時間
-                if (waits && awaits(f, skill.heeds)) act = -1;
-                else {
-                    if (act < 0) act = rng.range(...skill.react);
-                    act -= STEP;
-                    if (act <= 0) {
-                        f.strike();
-                        act = -1;
-                    }
+                if (act < 0) act = rng.range(...skill.react);
+                act -= STEP;
+                if (act <= 0) {
+                    f.strike();
+                    act = -1;
                 }
             } else if (f.beatT < STEP * 1.5) {
                 fooledAt = rng.chance(f.beat.kind === 'rest' ? 0 : skill.fooled);
@@ -131,7 +110,7 @@ function rates(skill: Skill, setup: (g: Game) => void, hours: number, seed: numb
         if (bait.price) baitCost += ((999 - (game.save.baits[bait.id] ?? 0)) / bait.uses) * bait.price;
     }
     const f = (v: number, d = 1) => (v / hours).toFixed(d);
-    return { 隻: f(count), 斤: f(g / JIN_G, 2), 克: f(g, 0), 回蝦: f(coins, 0), 餌錢: f(baitCost, 0), 回本: `${((coins - baitCost) / hours / 4).toFixed(0)}%`, 雙弓: f(doubles), 下竿: f(casts) };
+    return { 隻: f(count), 斤: f(g / JIN_G, 2), 克: f(g, 0), 回蝦: f(coins, 0), 餌錢: f(baitCost, 0), 回本: `${((coins - baitCost) / hours / 4).toFixed(0)}%`, 雙弓: f(doubles), 幾竿一次: ((count - doubles) / doubles).toFixed(0), 下竿: f(casts) };
 }
 
 /** 挑最不值錢的幾隻烤到飽 */
@@ -196,10 +175,7 @@ const HOURS = 120;
 function choices(gear: keyof typeof GEARS) {
     const base = SKILLS[1]!;
     const ways: Record<string, Partial<Skill>> = {
-        '看苗頭決定等不等第二隻': { greedy: 1 },
-        '一沉就拉，從來不等': { greedy: 0 },
-        '等到第一隻開始抖才拉': { greedy: 1, heeds: 'shake' },
-        '死等第二隻': { greedy: 1, heeds: 'none' },
+        '照平常釣': {},
         '反應慢一倍': { react: [900, 1800] },
         '不看蝦影、不守點': { reads: 0 },
         '線紅了慢一倍才放手': { letGo: [640, 1240] },
@@ -228,43 +204,6 @@ function choices(gear: keyof typeof GEARS) {
     console.table(Object.fromEntries(rows));
 }
 
-/** 第二隻靠過來的那一口，每一種賭法各拿到幾隻 */
-function bets(caught: number, rig: 'pair' | 'balance30') {
-    const ways: Record<string, Skill['heeds'] | null> = { 一沉就拉: null, 等到開始抖才拉: 'shake', 看兩隻誰急: 'both', 死等: 'none' };
-    const rows = Object.entries(ways).map(([name, heeds]) => {
-        const got = [0, 0, 0];
-        const rng = new Rng(caught + 1);
-        for (let i = 0; i < 1500; i++) {
-            const game = new Game(newSave(), 20_000 + i);
-            Object.assign(game.save, { rig, ticketMs: HOUR_MS });
-            game.save.stats.caught = caught;
-            game.sit(SEATS.find((s) => !game.npcs.some((n) => n.seat.id === s.id))!.id);
-            const f = game.fishing;
-            const { x, z, yaw } = game.seat!;
-            while (!f.mate) {
-                if (f.phase === 'ready') game.cast(x - Math.sin(yaw) * 1.5, z - Math.cos(yaw) * 1.5, 1000);
-                if (f.phase === 'landed') game.stow();
-                game.tick(STEP);
-                if (game.save.ticketMs < 30_000) game.save.ticketMs = HOUR_MS;
-            }
-            let act = -1;
-            while (f.phase === 'bite') {
-                if (heeds && awaits(f, heeds)) act = -1;
-                else {
-                    if (act < 0) act = rng.range(450, 750);
-                    if ((act -= STEP) <= 0) f.strike();
-                }
-                if (f.phase === 'bite') game.tick(STEP);
-            }
-            got[f.fight?.catches.length ?? 0]!++;
-        }
-        const pc = (n: number) => `${((n / 1500) * 100).toFixed(0)}%`;
-        return [name, { 兩隻: pc(got[2]!), 一隻: pc(got[1]!), 都沒有: pc(got[0]!), 平均: ((got[1]! + got[2]! * 2) / 1500).toFixed(2) }] as const;
-    });
-    console.log(`釣過 ${caught} 隻`, rig);
-    console.table(Object.fromEntries(rows));
-}
-
 /** 每一種蝦拉起來多難：上鉤之後跑掉幾成、拉幾秒 */
 function tempers(skill: Skill, gear: keyof typeof GEARS) {
     const seen: Record<string, { n: number; lost: number; ms: number }> = {};
@@ -276,7 +215,7 @@ function tempers(skill: Skill, gear: keyof typeof GEARS) {
         game.save.baits[game.save.bait] = 999;
         game.sit(rng.pick(SEATS.filter((s) => !game.npcs.some((n) => n.seat.id === s.id))).id);
         let on: { id: string; ms: number } | null = null;
-        playHour(game, { ...skill, greedy: 0 }, rng, undefined, () => {
+        playHour(game, skill, rng, undefined, () => {
             const { fight } = game.fishing;
             if (fight) on = { id: fight.catches[0]!.species, ms: fight.ms };
             else if (on) {
@@ -336,10 +275,6 @@ const PARTS: Record<string, () => void> = {
     },
     choice() {
         for (const gear of Object.keys(GEARS) as (keyof typeof GEARS)[]) choices(gear);
-    },
-    bet() {
-        bets(5, 'pair');
-        bets(90, 'balance30');
     },
     temper() {
         for (const gear of Object.keys(GEARS) as (keyof typeof GEARS)[]) tempers(SKILLS[1]!, gear);

@@ -169,17 +169,19 @@ export interface Rig {
     note: string;
     price: number;
     fromRank: number;
-    /** 第一隻吃餌時，旁邊又靠過來一隻的機率 */
-    mate: number;
+    /** 拉上來是兩隻的機率。真的釣蝦場：一般人二十幾竿以上才一次，有人創紀錄那天是十一竿一次（出處在 `docs/research.md`） */
+    double: number;
+    /** 兩支鉤子分得越開，蝦子越快找到：等待的時間除以這個 */
+    reach: number;
     /** 浮標訊號清不清楚 */
     clarity: number;
     balance: boolean;
 }
 export const RIGS: readonly Rig[] = [
-    { id: 'pair', name: '長短鉤', note: '訊號清楚', price: 0, fromRank: 0, mate: 0.5, clarity: 1, balance: false },
-    { id: 'balance15', name: '天秤 15 公分', note: '容易雙弓，訊號小一點', price: 1200, fromRank: 2, mate: 0.6, clarity: 0.86, balance: true },
-    { id: 'balance22', name: '天秤 22 公分', note: '更容易雙弓，訊號更小', price: 2800, fromRank: 4, mate: 0.7, clarity: 0.8, balance: true },
-    { id: 'balance30', name: '天秤 30 公分', note: '最容易雙弓，訊號最小', price: 6000, fromRank: 6, mate: 0.8, clarity: 0.76, balance: true },
+    { id: 'pair', name: '長短鉤', note: '訊號清楚', price: 0, fromRank: 0, double: 0.04, reach: 1, clarity: 1, balance: false },
+    { id: 'balance15', name: '天秤 15 公分', note: '蝦較快，較常雙弓，訊號較小', price: 1200, fromRank: 2, double: 0.055, reach: 1.15, clarity: 0.86, balance: true },
+    { id: 'balance22', name: '天秤 22 公分', note: '蝦更快，更常雙弓，訊號更小', price: 2800, fromRank: 4, double: 0.07, reach: 1.3, clarity: 0.8, balance: true },
+    { id: 'balance30', name: '天秤 30 公分', note: '蝦最快，最常雙弓，訊號最小', price: 6000, fromRank: 6, double: 0.085, reach: 1.45, clarity: 0.76, balance: true },
 ];
 export const rigOf = (id: RigId): Rig => RIGS.find((r) => r.id === id)!;
 
@@ -211,7 +213,7 @@ export const DRINKS: readonly Drink[] = [
     { id: 'sarsaparilla', name: '沙士', effect: ['蝦子來得更快'], weight: 26 },
     { id: 'sport', name: '運動飲料', effect: ['蝦子比較沒力'], weight: 20 },
     { id: 'energy', name: '提神飲料', effect: ['真的吃餌時', '浮標會發亮'], weight: 14 },
-    { id: 'ramune', name: '彈珠汽水', effect: ['每次都有', '第二隻靠過來'], weight: 10 },
+    { id: 'ramune', name: '彈珠汽水', effect: ['比較容易', '一次兩隻'], weight: 10 },
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 

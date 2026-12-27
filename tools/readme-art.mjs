@@ -133,8 +133,7 @@ async function play() {
         f.startBite = () => {
             bite();
             f.hooked = [speciesOf('female')];
-            f.second = null;
-            f.script = [{ kind: 'nibble', ms: 1100, amp: 1, dir: 1 }, { kind: 'rest', ms: 500, amp: 1, dir: 1 }, { kind: 'take', ms: 3000, amp: 1, dir: 1, edgy: 700 }];
+            f.script = [{ kind: 'nibble', ms: 1100, amp: 1, dir: 1 }, { kind: 'rest', ms: 500, amp: 1, dir: 1 }, { kind: 'take', ms: 3000, amp: 1, dir: 1 }];
         };
         const splash = f.splashDown.bind(f);
         f.splashDown = () => {

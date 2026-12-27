@@ -29,15 +29,6 @@ function run(game: Game, until: () => boolean, limitMs = 240_000): GameEvent[] {
 function pull(f: Fishing): void {
     if (f.fight) f.setHold(!f.fight.red);
 }
-/** 正在吃、第二隻也靠過來了的那一刻 */
-function mated(seed: number): Game {
-    const game = seated({ rig: 'balance30', stats: { ...newSave().stats, caught: 90 } }, seed);
-    run(game, () => {
-        if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
-        return game.fishing.mate !== null;
-    });
-    return game;
-}
 function fight(game: Game): void {
     while (game.fishing.phase !== 'fight') {
         if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
@@ -220,27 +211,47 @@ describe('釣', () => {
         expect(game.drain().some((e) => e.type === 'gift' && e.why === 'double')).toBe(true);
     });
 
-    it('第二隻咬上之前拉只有一隻，等到牠咬上就是兩隻', () => {
-        const got = (wait: boolean) => {
-            for (let seed = 1; seed < 40; seed++) {
-                const game = mated(seed);
+    it('雙弓很少見：等久一點也不會變多，天秤多一些但不到兩成', () => {
+        const doubles = (rig: Save['rig'], waitMs: number) => {
+            let n = 0;
+            for (let seed = 0; seed < 500; seed++) {
+                const game = seated({ rig }, seed);
                 const f = game.fishing;
-                while (f.mate && !f.mate.leaving && !f.joined && wait) game.tick(20);
-                if (f.joined !== wait) continue;
-                f.strike();
-                if (f.fight) return f.fight.catches.length;
+                while (!f.fight) {
+                    if (f.phase === 'ready') game.cast(...ahead(game), 1000);
+                    if (f.beat?.kind === 'take' && f.beatT > waitMs) f.strike();
+                    game.tick(20);
+                }
+                if (f.fight.catches.length > 1) n++;
             }
-            return 0;
+            return n / 500;
         };
-        expect([got(false), got(true)]).toEqual([1, 2]);
+        const quick = doubles('pair', 500);
+        expect(quick).toBeGreaterThan(0.01);
+        expect(quick).toBeLessThan(0.08);
+        expect(Math.abs(doubles('pair', 1600) - quick)).toBeLessThan(0.04);
+        const balance = doubles('balance30', 500);
+        expect(balance).toBeGreaterThan(quick);
+        expect(balance).toBeLessThan(0.2);
     });
 
-    it('一直等第二隻，先吃的那隻會自己走掉', () => {
-        const ends = Array.from({ length: 30 }, (_, i) => {
-            const game = mated(i + 1);
-            return run(game, () => game.fishing.phase !== 'bite').some((e) => e.type === 'stolen' || e.type === 'cut' || e.type === 'left');
-        });
-        expect(ends.every(Boolean)).toBe(true);
+    it('拉出水面才知道是雙弓，而且只報一次', () => {
+        const game = seated({ sip: { drink: 'ramune', leftMs: HOUR_MS } });
+        const f = game.fishing;
+        while (f.fight?.catches.length !== 2) {
+            if (f.phase === 'landed') game.stow();
+            fight(game);
+            if (f.fight!.catches.length !== 2) f.reset();
+        }
+        const early: GameEvent[] = [];
+        const told: GameEvent[] = [];
+        while (f.fight) {
+            const { out } = f.fight;
+            pull(f);
+            game.tick(20);
+            (out ? told : early).push(...game.drain().filter((e) => e.type === 'two'));
+        }
+        expect([early.length + told.length, f.phase]).toEqual([1, 'landed']);
     });
 
     it('夾住池底：撐著會拔開，放掉就沒進展', () => {
@@ -338,19 +349,6 @@ describe('釣', () => {
             return f.phase === 'landed' ? 0 : 1;
         }).reduce((a, b) => a + b, 0);
         expect(lost).toBeLessThan(3);
-    });
-
-    it('等到第一隻開始抖才拉是在賭：有時候兩隻，有時候都沒了', () => {
-        const got = Array.from({ length: 60 }, (_, seed) => {
-            const game = mated(seed + 1);
-            const f = game.fishing;
-            while (f.phase === 'bite' && !f.joined && !f.restless) game.tick(20);
-            for (let t = 0; t < 500 && f.phase === 'bite'; t += 20) game.tick(20);
-            f.strike();
-            return f.fight?.catches.length ?? 0;
-        });
-        expect(got.filter((n) => n === 2).length).toBeGreaterThan(10);
-        expect(got.filter((n) => n === 0).length).toBeGreaterThan(5);
     });
 
     it('線在水裡才停電，蝦子一樣變大膽', () => {

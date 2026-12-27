@@ -28,20 +28,18 @@ export interface Beat {
     amp: number;
     /** 往哪邊滑：-1 左、1 右（從座位看過去） */
     dir: number;
-    /** 走掉之前多久開始抖 */
-    edgy?: number;
 }
 
 export type FishEvent =
     /** 抖太快，嚇到了 */
     | { type: 'spook' }
     | { type: 'cast' | 'splash' | 'reel' | 'tangle' | 'noodle' | 'stolen' | 'dissolved' | 'cut' | 'claw' }
-    /** 走掉了。`ate`：已經吃進去，是沒來得及拉；`mated`：在等第二隻 */
-    | { type: 'left'; ate: boolean; mated: boolean }
+    /** 走掉了。`ate`：已經吃進去，是沒來得及拉 */
+    | { type: 'left'; ate: boolean }
     /** `good`：抖得剛好，附近的蝦注意到了 */
     | { type: 'jig'; good: boolean }
-    /** 第二隻：靠過來了、掉頭走了、也咬上了 */
-    | { type: 'mate' | 'mateAway' | 'second' }
+    /** 拉出水面，才看到底下還掛著一隻；`color` 是那一隻的 */
+    | { type: 'two'; color: ColorId | null }
     /** 使招；`free` 是夾住的被撐開了 */
     | { type: MoveKind | 'free' }
     /** 釣點聚的蝦被嚇散了 */
@@ -52,7 +50,7 @@ export type FishEvent =
     | { type: 'tired' }
     | { type: 'beat'; kind: BeatKind }
     | { type: 'miss'; why: MissWhy }
-    | { type: 'hooked'; grade: Grade; double: boolean; color: ColorId | null }
+    | { type: 'hooked'; grade: Grade; color: ColorId | null }
     | { type: 'lose'; why: LoseWhy; species: SpeciesId }
     | { type: 'landed'; catches: Catch[] };
 
@@ -71,8 +69,6 @@ export interface FishingEnv {
     rank: number;
     /** 0 第一次玩 … 1 老手：訊號多複雜 */
     seasoned: number;
-    /** 會拉一隻了，才有第二隻來湊熱鬧 */
-    mates: boolean;
     /** 下一隻指定是誰（彩帶蝦、蝦王） */
     lure: SpeciesId | null;
     /** 停電的時候蝦子以為天黑了，比較敢吃。用問的：線在水裡才停電也算 */
@@ -95,6 +91,8 @@ export interface Fight {
     grade: Grade;
     /** 拉起來多少 0 → 1 */
     lift: number;
+    /** 離過水了：掛了幾隻，這時候才看得到 */
+    out: boolean;
     /** 線多緊；超過 `breakAt` 就噴蝦 */
     tension: number;
     breakAt: number;
@@ -120,14 +118,6 @@ export interface Fight {
     ms: number;
 }
 
-/** 第一隻在吃的時候，旁邊又靠過來的那一隻 */
-interface Mate {
-    species: Species;
-    /** 第一隻開始吃之後多久會到；走到一半掉頭的話是什麼時候 */
-    at: number;
-    turnAt: number;
-}
-
 const FLY_MS = 620;
 const TANGLE_MS = 2800;
 const REEL_MS = 450;
@@ -137,6 +127,8 @@ const STOLEN_MS = 1000;
 /** 普通的餌、普通的點，平均等這麼久 */
 const WAIT_MS = 6200;
 const WAIT_SPREAD = [0.5, 1.5] as const;
+/** 蝦影多一倍，等的時間就少將近一半；完全沒有蝦影的地方也有這個底，不會等到天荒地老 */
+const STRAY = 0.3;
 const JIG_GOOD_GAP_MS = 2600;
 const JIG_GAIN = 0.14;
 const JIG_SPOOK_MS = 1600;
@@ -144,17 +136,12 @@ const JIG_SPOOK_MS = 1600;
 const BRUSH_HOOKS = 0.65;
 /** 沉到底、停住要這麼久；比這更早拉只會掛在嘴邊 */
 export const SETTLE_MS = 420;
-const TAKE_MS = [2100, 3700] as const;
+/** 短的那一頭：會看浮標的人來得及，看到了還在想的人來不及 */
+const TAKE_MS = [1200, 3400] as const;
 /** 走掉之前開始不安分 */
 const RESTLESS_MS = 1100;
-/** 旁邊有別隻來搶，先吃的那隻待不久，而且一開始抖就隨時會走：短的那一頭比人的反應還快，等到抖才拉就是在賭 */
-const CROWDED_TAKE_MS = [1700, 4000] as const;
-const CROWDED_EDGY_MS = [100, 900] as const;
-/** 第二隻要走多久才到、多常走到一半掉頭；都咬上之後至少留這麼久 */
-const MATE_MS = [1100, 3700] as const;
-const MATE_TURNS = 0.25;
-const MATE_HOPS = 3;
-const BOTH_MS = 1000;
+/** 吃得短的也要先停住再抖，不然看不到「沉下去停住」那一刻 */
+const RESTLESS_PART = 0.4;
 const DIVE_MS = [1500, 2300] as const;
 /** 剛開始咬的那一下就按：手指本來是要抖竿，不算揚竿 */
 const JUST_BIT_MS = 350;
@@ -166,6 +153,8 @@ const GRIP_MS = 2600;
 const GRIP_BREAK_MS = 850;
 /** 拉過一半就碰不到池底了 */
 const GRIP_BELOW = 0.5;
+/** 拉到這裡，鉤子整個離水 */
+const OUT_AT = 0.55;
 const RUN_MS = [900, 1400] as const;
 /** 照這樣拉，再這麼久就會斷的時候變紅；鬆到這麼久才會斷，再變回白的。看到紅到手指離開四分之一到半秒，再留一點 */
 const SNAP_SOON_MS = 650;
@@ -192,10 +181,11 @@ const MERCY_AFTER = 2;
 const EASED_BY = 0.3;
 /** 在這個範圍裡再下竿算同一個點，聚好的蝦還在 */
 const SAME_SPOT_M = 0.55;
-/** 一個點最多聚幾隻；每多一隻，蝦子快多少來、第二隻多常靠過來 */
+/** 一個點最多聚幾隻；每多一隻，蝦子快多少來 */
 export const GATHER_MAX = 5;
 export const GATHER_SPEED = 0.2;
-const GATHER_MATE = 0.05;
+/** 喝了彈珠汽水，不管用哪種鉤子都這麼常雙弓：一罐的時間釣得到五隻左右，喝完大多會中一次 */
+const RAMUNE_DOUBLE = 0.35;
 /** 停電的時候蝦子多敢吃 */
 const DARK_BOLD = 1.5;
 /** 雞肝散掉之前多久開始掉屑 */
@@ -228,9 +218,6 @@ export class Fishing {
     phaseMs = 0;
     private script: Beat[] = [];
     private hooked: Species[] = [];
-    private second: Mate | null = null;
-    /** 第一隻開始吃之後過了多久 */
-    private eatMs = 0;
     private waitLeft = 0;
     private soakMs = 0;
     private lastSpot: { x: number; z: number } | null = null;
@@ -270,33 +257,9 @@ export class Fishing {
     get eating(): boolean {
         return this.beat?.kind === 'take' || this.beat?.kind === 'dive';
     }
-    /** 這一口有沒有第二隻來湊熱鬧，走掉的也算 */
-    get mated(): boolean {
-        return this.eating && this.second !== null;
-    }
-    /** 先吃的是哪一種 */
+    /** 在吃的是哪一種 */
     get eater(): SpeciesId | null {
         return this.eating ? this.hooked[0]!.id : null;
-    }
-    /** 先吃的那隻快待不住了 */
-    get restless(): boolean {
-        return this.beat?.kind === 'dive' || (this.beat?.kind === 'take' && this.beat.ms - this.beatT < this.beat.edgy!);
-    }
-    /** 第二隻也咬上了 */
-    get joined(): boolean {
-        return this.eating && this.second !== null && this.second.turnAt === Infinity && this.eatMs >= this.second.at;
-    }
-    /** 靠過來的第二隻：`near` 0 剛看到 … 1 到了。一步一停，走走看看 */
-    get mate(): { species: Species; near: number; leaving: boolean } | null {
-        const { second: m, eatMs: t } = this;
-        if (!m || !this.eating) return null;
-        const walked = (ms: number) => {
-            const p = clamp(ms / m.at, 0, 1) * MATE_HOPS;
-            return Math.min(1, (Math.floor(p) + smooth((p % 1) * 1.7)) / MATE_HOPS);
-        };
-        const leaving = t >= m.turnAt;
-        const near = leaving ? walked(m.turnAt) - (t - m.turnAt) / 900 : walked(t);
-        return near < 0 ? null : { species: m.species, near, leaving };
     }
     /** 雞肝快散了：0 還好 … 1 散光 */
     get crumbling(): number {
@@ -415,8 +378,7 @@ export class Fishing {
         const p = t / ms;
         const scale = amp * depthOf(env.depth).signal * env.rig.clarity;
         const glow = env.drink() === 'energy' && (kind === 'take' || kind === 'dive');
-        const second = this.joined ? 0.55 * smooth((this.eatMs - this.second!.at) / 320) : 0;
-        const restless = kind === 'take' ? smooth((t - ms + this.beat.edgy!) / 200) : 0;
+        const restless = kind === 'take' ? smooth((t - ms + Math.min(RESTLESS_MS, ms * RESTLESS_PART)) / 200) : 0;
         switch (kind) {
             case 'nibble': {
                 const dips = Math.max(1, Math.round(ms / 330));
@@ -429,9 +391,9 @@ export class Fishing {
             case 'brush':
                 return { sink: scale * 0.05, slide: this.slide, shake: 0.2, glow };
             case 'take':
-                return { sink: scale * (smooth(t / 720) + second - restless * 0.3 * (0.5 + 0.5 * Math.sin(t / 48))), slide: this.slide, shake: 0.12 + restless * 0.9, glow };
+                return { sink: scale * (smooth(t / 720) - restless * 0.3 * (0.5 + 0.5 * Math.sin(t / 48))), slide: this.slide, shake: 0.12 + restless * 0.9, glow };
             case 'dive':
-                return { sink: scale * (1 + 1.1 * smooth(p) + 0.12 * Math.sin(t / 70) + second), slide: this.slide + dir * 0.05 * p, shake: 0.9, glow };
+                return { sink: scale * (1 + 1.1 * smooth(p) + 0.12 * Math.sin(t / 70)), slide: this.slide + dir * 0.05 * p, shake: 0.9, glow };
             default:
                 return { ...still, glow };
         }
@@ -441,7 +403,7 @@ export class Fishing {
     get load(): number {
         if (this.phase === 'fight' && this.fight) return clamp(0.12 + (this.fight.tension / this.fight.breakAt) * 0.9, 0, 1);
         if (!this.eating) return 0;
-        return this.beat!.kind === 'dive' ? 0.5 : (this.joined ? 0.4 : 0.22) * smooth(this.beatT / 720);
+        return this.beat!.kind === 'dive' ? 0.5 : 0.22 * smooth(this.beatT / 720);
     }
 
     private enter(phase: Phase, ms: number): void {
@@ -482,8 +444,7 @@ export class Fishing {
         if (every && Math.floor(was / every) !== Math.floor(this.soakMs / every)) this.gather(1);
         const hot = this.pool.density(this.spot.x, this.spot.z) * (env.dark() ? DARK_BOLD : 1);
         const drink = env.drink() === 'sarsaparilla' ? 1.5 : 1;
-        // 開根號：熱點有感，但冷門的地方也不會等到天荒地老
-        this.waitLeft -= ms * env.bait.aroma * Math.sqrt(hot) * (1 + this.gathered * GATHER_SPEED) * drink;
+        this.waitLeft -= ms * env.bait.aroma * env.rig.reach * (STRAY + (1 - STRAY) * hot) * (1 + this.gathered * GATHER_SPEED) * drink;
         if (this.waitLeft <= 0) this.startBite();
     }
 
@@ -510,9 +471,6 @@ export class Fishing {
         const add = (kind: BeatKind, min: number, max: number, amp = 1) => beats.push({ kind, ms: rng.range(min, max), amp, dir });
 
         this.hooked = [first];
-        this.second = null;
-        this.eatMs = 0;
-
         if (!env.lure && !mercy && env.seasoned > 0.3 && rng.chance(0.07)) {
             add('brush', 900, 1300);
         } else {
@@ -530,16 +488,8 @@ export class Fishing {
                 add('rest', 260, 480);
             }
             const linger = (env.drink() === 'tea' ? 1.5 : 1) * (1.18 - 0.42 * wits);
-            const chance = env.drink() === 'ramune' ? 1 : env.rig.mate + this.gathered * GATHER_MATE;
-            if (env.mates && first.id !== 'king' && rng.chance(chance)) {
-                const at = rng.range(...MATE_MS);
-                this.second = { species: this.choose(null), at, turnAt: rng.chance(MATE_TURNS) ? at * rng.range(0.4, 0.8) : Infinity };
-                // 旁邊有別隻在搶，牠咬了就走，不會慢慢吞
-                beats.push({ kind: 'take', ms: rng.range(...CROWDED_TAKE_MS) * linger, amp: 1, dir, edgy: rng.range(...CROWDED_EDGY_MS) });
-            } else {
-                beats.push({ kind: 'take', ms: rng.range(...TAKE_MS) * linger * (1 + 0.35 * Math.max(this.ease, mercy)), amp: 1, dir, edgy: RESTLESS_MS });
-                if (rng.chance(0.34 + 0.2 * wits)) add('dive', ...DIVE_MS);
-            }
+            beats.push({ kind: 'take', ms: rng.range(...TAKE_MS) * linger * (1 + 0.35 * Math.max(this.ease, mercy)), amp: 1, dir });
+            if (rng.chance(0.34 + 0.2 * wits)) add('dive', ...DIVE_MS);
         }
         this.script = beats;
         this.enter('bite', 0);
@@ -561,7 +511,6 @@ export class Fishing {
         this.beatT += ms;
         if (beat.kind === 'carry') this.slide += ((beat.dir * ms) / 1000) * 0.16;
         if (beat.kind === 'brush') this.slide += ((beat.dir * ms) / 1000) * 0.42;
-        if (took) this.approach(ms, beat);
         if (this.beatT < beat.ms) return;
         if (this.nextBeat()) return;
         if (beat.kind === 'dive' && this.rng.chance(0.75 * depthOf(this.env!.depth).cut)) {
@@ -570,24 +519,8 @@ export class Fishing {
             this.enter('busy', CUT_MS);
             return;
         }
-        this.events.push({ type: 'left', ate: took, mated: took && this.second !== null });
+        this.events.push({ type: 'left', ate: took });
         this.afterLeave(took);
-    }
-
-    /** 第二隻一步一步靠過來 */
-    private approach(ms: number, beat: Beat): void {
-        const was = this.eatMs;
-        this.eatMs += ms;
-        const m = this.second;
-        if (!m) return;
-        const passed = (at: number) => was < at && this.eatMs >= at;
-        if (was === 0) this.events.push({ type: 'mate' });
-        if (passed(m.turnAt)) this.events.push({ type: 'mateAway' });
-        if (m.turnAt === Infinity && passed(m.at)) {
-            this.hooked.push(m.species);
-            beat.ms = Math.max(beat.ms, this.beatT + BOTH_MS);
-            this.events.push({ type: 'second' });
-        }
     }
 
     /** 全部嚇散，連中也斷了 */
@@ -629,7 +562,9 @@ export class Fishing {
     private hook(grade: Grade): void {
         const env = this.env!;
         const list = this.hooked;
-        const double = list.length > 1;
+        // 揚竿這一刻才擲：之前什麼都還沒發生，浮標想洩底也洩不了
+        const double = list[0]!.id !== 'king' && this.rng.chance(env.drink() === 'ramune' ? RAMUNE_DOUBLE : env.rig.double);
+        if (double) list.push(this.choose(null));
         const catches = list.map((s): Catch => {
             const color = COLORFUL.includes(s.id) && this.rng.chance(COLOR_CHANCE) ? this.rng.weighted(COLORS, (c) => c.weight).id : null;
             return { species: s.id, g: Math.round(this.weigh(s)), ...(color && { color }) };
@@ -638,11 +573,12 @@ export class Fishing {
         const grip = { shallow: 0.82, solid: 1, deep: 1.14, snag: 0.86 }[grade];
         const strength = Math.max(...list.map((s) => s.strength)) * (double ? 1.05 : 1) * gripe
             * (env.drink() === 'sport' ? 0.72 : 1) * (1 - 0.15 * this.ease) * (1 - 0.3 * this.mercy);
-        this.events.push({ type: 'hooked', grade, double, color: catches.find((c) => c.color)?.color ?? null });
+        this.events.push({ type: 'hooked', grade, color: catches[0]!.color ?? null });
         this.enter('fight', 0);
         this.fight = {
             catches, grade, strength,
             lift: 0.06,
+            out: false,
             tension: 0.35,
             breakAt: env.hook.hold * grip,
             move: null,
@@ -730,6 +666,10 @@ export class Fishing {
         }
         f.tension = Math.max(0, f.tension);
         f.lift = Math.max(0, f.lift);
+        if (!f.out && f.lift >= OUT_AT) {
+            f.out = true;
+            if (f.catches.length > 1) this.events.push({ type: 'two', color: f.catches[1]!.color ?? null });
+        }
         // 預告的時候就照下一招算，不然牠一使力才變紅，來不及放
         const left = ((f.breakAt - f.tension) / Math.max(tighten(f.move), tighten(doingOf(f)))) * 1000;
         f.red = doingOf(f) === 'flick' || left < (f.red ? SNAP_SAFE_MS : SNAP_SOON_MS);

@@ -121,7 +121,7 @@ export type GameEvent =
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
     | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId }
     | { type: 'rankUp'; rival: Rival; rank: number }
-    | { type: 'npc'; id: NpcId; double: boolean }
+    | { type: 'npc'; id: NpcId }
     | { type: 'blackout'; on: boolean };
 
 export interface Match {
@@ -177,8 +177,6 @@ const NOODLE_M = 0.42;
 /** 前幾隻最好釣，再釣這麼多隻之後全開 */
 export const EASY_CAUGHT = 10;
 const SEASON_CAUGHT = 70;
-/** 會拉一隻了，才有第二隻來湊熱鬧 */
-const MATES_FROM = 3;
 const NOODLE_CHANCE = 0.55;
 const RIBBON_CHANCE = 0.45;
 const RIBBON_PER_CAST = 0.16;
@@ -588,7 +586,7 @@ export class Game {
                 const npc = this.npcs.find((n) => n.id === r.id);
                 if (npc) {
                     npc.pullingMs = NPC_PULL_MS;
-                    this.out.push({ type: 'npc', id: npc.id, double: false });
+                    this.out.push({ type: 'npc', id: npc.id });
                 }
             }
         }
@@ -730,7 +728,6 @@ export class Game {
             rank: save.rank,
             seasoned: this.seasoned,
             lure: this.lure(),
-            mates: save.stats.caught >= MATES_FROM,
             dark: () => this.blackoutMs > 0,
             noodle: (x, z) => (this.snags(x, z) ? NOODLE_CHANCE : 0),
         };
@@ -804,7 +801,7 @@ export class Game {
             n.nextMs -= ms * Math.sqrt(this.pool.density(n.spot.x, n.spot.z));
             if (n.nextMs > 0) continue;
             n.pullingMs = NPC_PULL_MS;
-            this.out.push({ type: 'npc', id: n.id, double: (n.id === 'uncle' || n.id === 'pro') && this.rng.chance(0.2) });
+            this.out.push({ type: 'npc', id: n.id });
             if (this.duel?.on && this.duel.id === n.id && this.isFishing) {
                 this.duel.theirs++;
                 this.out.push({ type: 'duelTheirs', id: n.id });

@@ -75,6 +75,9 @@ const SURPRISE_MS = 700;
 /** 示範的手出來的時候放慢，讓人來得及看懂再跟著做 */
 const SLOW_TAKE = 0.22;
 const SLOW_RED = 0.4;
+/** 第二隻出水的時候慢下來，讓人看清楚，也來得及穩住 */
+const SLOW_TWO = 0.25;
+const TWO_MS = 900;
 /** 第一次等蝦，先讓他自己看一下浮標，沒動手才示範抖餌 */
 const TAP_AFTER_MS = 1500;
 /** 鉤得多牢。勾好的不用講；好不好拉看線多快變紅 */
@@ -133,6 +136,7 @@ export class Session {
     private bubbleLeft = 0;
     private shoutLeft = 0;
     private chat = 9;
+    private wowLeft = 0;
     private giftLeft = 0;
     private warnedStorage = false;
     readonly taps = new TapGuard();
@@ -231,6 +235,7 @@ export class Session {
     private speed(): number {
         if (this.screen.value !== 'fish' || this.game.match) return 1;
         const { value: guide } = this.guide;
+        if (this.wowLeft > 0) return SLOW_TWO;
         if (guide === 'release') return SLOW_RED;
         return guide === 'hold' && this.game.fishing.phase === 'bite' ? SLOW_TAKE : 1;
     }
@@ -282,8 +287,6 @@ export class Session {
                 if (e.good) audio.play('gather');
                 this.learn('jig');
                 break;
-            case 'mate': audio.play('mate'); break;
-            case 'mateAway': audio.play('mateAway'); break;
             case 'scatter':
                 audio.play('scatter');
                 // 沒釣到的時候另外會講錯在哪；這裡只講換位置
@@ -296,9 +299,11 @@ export class Session {
                 this.yell('嚇到牠了', 'plain', '點太快，隔一下再點');
                 break;
             case 'beat': this.beat(e.kind); break;
-            case 'second':
-                audio.play('second');
-                buzz([25, 40, 25]);
+            case 'two':
+                audio.play('two');
+                buzz([30, 40, 30, 40, 90]);
+                this.wowLeft = TWO_MS;
+                this.yell(e.color ? `還有${colorOf(e.color).name}的！` : '還有一隻！', 'good');
                 break;
             case 'hooked': {
                 const how = GRADE_SAY[e.grade];
@@ -347,7 +352,7 @@ export class Session {
                 break;
             case 'left':
                 if (!e.ate) break;
-                this.yell('跑掉了', 'bad', e.mated ? '等第二隻等太久' : '沉下去停住就要按');
+                this.yell('跑掉了', 'bad', '沉下去停住就要按');
                 this.showAgain('strike');
                 break;
             case 'claw':
@@ -391,7 +396,8 @@ export class Session {
                 this.push({ kind: 'king', g: e.g });
                 break;
             case 'gift':
-                audio.play('gift');
+                if (e.why === 'double') audio.announce(6);
+                else audio.play('gift');
                 this.gifts.push({ drink: e.drink, why: { double: '老闆請你', ribbon: '彩帶蝦換到', duel: '你贏了' }[e.why], key: ++this.key });
                 if (!this.gift.value) this.nextGift();
                 break;
@@ -484,12 +490,15 @@ export class Session {
                 size: size > 1 || size > sizeRank(c.species, had?.bestG ?? 0) ? size : 0,
             };
         });
+        // 後出水的那隻掛在左邊，成績單照看到的左右排
+        items.reverse();
         const { streak, gathered } = this.game.fishing;
         this.card.value = { items, streak, at: performance.now() };
         this.learn('fight');
         if (gathered > 1) this.audio.play('gather');
         if (CHEER_AT.includes(streak)) this.world.hall.ticker.say(`${this.seatNo} 號 連中 ${streak} 竿`, '#ffd23f');
         const two = catches.length > 1;
+        if (two) this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 雙弓！`, '#ffd23f');
         this.audio.play(two ? 'double' : 'land');
         buzz(two ? [60, 50, 60, 50, 120] : 50);
         this.persist();
