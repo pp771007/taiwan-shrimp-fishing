@@ -169,7 +169,7 @@ export interface Rig {
     note: string;
     price: number;
     fromRank: number;
-    /** 拉上來是兩隻的機率。真的釣蝦場：一般人二十幾竿以上才一次，有人創紀錄那天是十一竿一次（出處在 `docs/research.md`） */
+    /** 拉上來是兩隻的機率。長短鉤兩支幾乎在同一個位置，一兩百竿才一次；天秤分得開，創紀錄那天是十一竿一次（出處在 `docs/research.md`） */
     double: number;
     /** 兩支鉤子分得越開，蝦子越快找到：等待的時間除以這個 */
     reach: number;
@@ -178,8 +178,8 @@ export interface Rig {
     balance: boolean;
 }
 export const RIGS: readonly Rig[] = [
-    { id: 'pair', name: '長短鉤', note: '訊號清楚', price: 0, fromRank: 0, double: 0.04, reach: 1, clarity: 1, balance: false },
-    { id: 'balance15', name: '天秤 15 公分', note: '蝦較快，較常雙弓，訊號較小', price: 1200, fromRank: 2, double: 0.055, reach: 1.15, clarity: 0.86, balance: true },
+    { id: 'pair', name: '長短鉤', note: '訊號清楚', price: 0, fromRank: 0, double: 0.01, reach: 1, clarity: 1, balance: false },
+    { id: 'balance15', name: '天秤 15 公分', note: '蝦較快，較常雙弓，訊號較小', price: 1200, fromRank: 2, double: 0.05, reach: 1.15, clarity: 0.86, balance: true },
     { id: 'balance22', name: '天秤 22 公分', note: '蝦更快，更常雙弓，訊號更小', price: 2800, fromRank: 4, double: 0.07, reach: 1.3, clarity: 0.8, balance: true },
     { id: 'balance30', name: '天秤 30 公分', note: '蝦最快，最常雙弓，訊號最小', price: 6000, fromRank: 6, double: 0.085, reach: 1.45, clarity: 0.76, balance: true },
 ];

@@ -184,8 +184,8 @@ const SAME_SPOT_M = 0.55;
 /** 一個點最多聚幾隻；每多一隻，蝦子快多少來 */
 export const GATHER_MAX = 5;
 export const GATHER_SPEED = 0.2;
-/** 喝了彈珠汽水，不管用哪種鉤子都這麼常雙弓：一罐的時間釣得到五隻左右，喝完大多會中一次 */
-const RAMUNE_DOUBLE = 0.35;
+/** 喝了彈珠汽水，不管用哪種鉤子都這麼常雙弓：一罐的時間釣得到五隻左右，差不多中一次。再高就變成每罐都換回一罐以上 */
+const RAMUNE_DOUBLE = 0.2;
 /** 停電的時候蝦子多敢吃 */
 const DARK_BOLD = 1.5;
 /** 雞肝散掉之前多久開始掉屑 */

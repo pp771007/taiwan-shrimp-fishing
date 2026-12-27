@@ -211,7 +211,7 @@ describe('釣', () => {
         expect(game.drain().some((e) => e.type === 'gift' && e.why === 'double')).toBe(true);
     });
 
-    it('雙弓很少見：等久一點也不會變多，天秤多一些但不到兩成', () => {
+    it('雙弓很少見：一般鉤子幾乎碰不到，等久一點也不會變多；天秤明顯多，但還是驚喜', () => {
         const doubles = (rig: Save['rig'], waitMs: number) => {
             let n = 0;
             for (let seed = 0; seed < 500; seed++) {
@@ -227,12 +227,10 @@ describe('釣', () => {
             return n / 500;
         };
         const quick = doubles('pair', 500);
-        expect(quick).toBeGreaterThan(0.01);
-        expect(quick).toBeLessThan(0.08);
-        expect(Math.abs(doubles('pair', 1600) - quick)).toBeLessThan(0.04);
-        const balance = doubles('balance30', 500);
-        expect(balance).toBeGreaterThan(quick);
-        expect(balance).toBeLessThan(0.2);
+        expect(quick).toBeLessThan(0.03);
+        expect(doubles('pair', 1600)).toBeLessThan(0.03);
+        expect(doubles('balance15', 500)).toBeGreaterThan(quick * 2);
+        expect(doubles('balance30', 500)).toBeLessThan(0.15);
     });
 
     it('拉出水面才知道是雙弓，而且只報一次', () => {
