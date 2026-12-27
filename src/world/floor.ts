@@ -1,6 +1,6 @@
 /** 店裡的地板：哪裡走得過去、怎麼繞過去 */
 import { POOL, SEATS, type Seat } from '../engine/pool.ts';
-import { COUNTER, FRIDGE, GRILL, RIM_W, ROOM } from './layout.ts';
+import { COUNTER, CRATES, FOAM, FRIDGE, GRILL, RIM_W, ROOM, SINK, SPARES } from './layout.ts';
 
 export interface Spot {
     x: number;
@@ -30,11 +30,7 @@ const SOLIDS: readonly Solid[] = [
     { x: 3.6, z: ROOM.z - 0.52, hx: 0.45, hz: 0.44, tall: true },
     // 睡在門邊的狗
     { x: 2.5, z: ROOM.z - 1.0, hx: 0.3, hz: 0.28 },
-    // 洗手台、疊著的椅子、飲料籃、保麗龍箱
-    { x: ROOM.x - 0.28, z: 1.9, hx: 0.27, hz: 0.65 },
-    { x: 5.95, z: 3.1, hx: 0.22, hz: 0.22 },
-    { x: 5.7, z: -1.1, hx: 0.33, hz: 0.24 },
-    { x: -5.6, z: 1.6, hx: 0.34, hz: 0.24 },
+    ...[SINK, SPARES, CRATES, FOAM].map((p) => ({ x: p.x, z: p.z, hx: p.d / 2 + 0.02, hz: p.w / 2 + 0.02 })),
 ];
 /** 門口走到門檻為止 */
 const EDGE = { x: ROOM.x - 0.08 - BODY_M, z: ROOM.z - 0.1 - BODY_M };

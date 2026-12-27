@@ -1,8 +1,8 @@
 /** 整間店：鐵皮屋、池子、櫃台、冰箱、烤台、電動、門口的夜市街 */
 import * as THREE from 'three';
 import { BUBBLES, POOL, SEATS } from '../engine/pool.ts';
-import { COUNTER, CEILING_Y, DOOR, FLOOR_Y, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, STOOL_Y, TUBES } from './layout.ts';
-import { Batch, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, texturedPlane, tube } from './kit.ts';
+import { COUNTER, CEILING_Y, CRATES, DOOR, FLOOR_Y, FOAM, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, SINK, SPARES, STOOL_Y, TUBES } from './layout.ts';
+import { Batch, angle, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, splay, texturedPlane, tube } from './kit.ts';
 import { FONT, Television, Ticker, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
 
 const RED = '#e02b22';
@@ -193,18 +193,134 @@ function pool(group: THREE.Group): THREE.Mesh[] {
     return meshes;
 }
 
-/** 台灣每間店都有的那種紅色塑膠椅 */
+/** 塑膠椅疊起來，一張比一張高多少：剛好是椅面加裙邊 */
+export const STACK_M = 0.092;
+/**
+ * 台灣每間店都有的那種紅色塑膠椅。腳是薄薄的 L 形、往外張，疊的時候上面那張套在下面那張的外面。
+ * 板子要比「疊一張、腳往外移的距離」（`STACK_M * SPLAY`）薄，不然會互相穿過去
+ */
 export function stool(b: Batch, color = RED): void {
     const top = STOOL_Y - FLOOR_Y;
-    b.add(box(0.34, 0.035, 0.34, 0.016, 3), color, { y: top }, 'plastic');
-    b.add(box(0.37, 0.05, 0.37, 0.02, 2), color, { y: top - 0.045 }, 'plastic', () => 0.88);
-    b.add(cyl(0.035, 0.035, 0.004, 16), '#6d0f0b', { y: top + 0.0185 });
-    for (const x of [-1, 1]) for (const z of [-1, 1]) {
-        b.add(box(0.07, top - 0.05, 0.07, 0.012), color, { x: x * 0.155, z: z * 0.155, y: (top - 0.05) / 2, rx: z * -0.09, rz: x * 0.09 }, 'plastic', (_x, y) => 0.82 + 0.4 * (y + 0.2));
+    const SPLAY = 0.09;
+    const WALL = 0.007;
+    const LEG_W = 0.07;
+    const legH = top - 0.05;
+    /** 腳最上面，外側離中心多遠 */
+    const out = 0.174;
+    b.add(box(0.328, 0.035, 0.328, 0.016, 3), color, { y: top }, 'plastic');
+    b.add(box(0.342, 0.05, 0.342, 0.018, 2), color, { y: top - 0.045 }, 'plastic', () => 0.88);
+    b.add(cyl(0.035, 0.035, 0.002, 16), '#6d0f0b', { y: top + 0.0175 });
+    const leg = splay(angle(LEG_W, legH, WALL).translate(out, 0, -out), legH, SPLAY, -SPLAY);
+    const barY = 0.17;
+    const barOut = out + (legH - barY) * SPLAY;
+    const bar = splay(box((barOut - LEG_W) * 2 + 0.01, 0.035, WALL - 0.001, 0.002).translate(0, barY, -barOut + WALL / 2), barY, 0, -SPLAY);
+    for (let i = 0; i < 4; i++) {
+        b.add(leg, color, { ry: (i * Math.PI) / 2 }, 'plastic', (_x, y) => 0.82 + 0.4 * y);
+        b.add(bar, color, { ry: (i * Math.PI) / 2 }, 'plastic', () => 0.85);
     }
+}
+
+/** 裝玻璃瓶汽水的塑膠籃：四面鏤空，一格一瓶。瓶子比籃子矮，才疊得上去 */
+const CRATE_H = 0.27;
+function crate(b: Batch, color: string, soda: string, cap: string, seed: number): void {
+    const [w, d, wall] = [CRATES.w - 0.02, CRATES.d - 0.02, 0.012];
+    const [cols, rows] = [6, 4];
+    const [px, pz] = [(w - wall * 2) / cols, (d - wall * 2) / rows];
+    b.add(box(w, 0.014, d, 0.004), color, { y: 0.009 }, 'plastic', () => 0.7);
     for (const s of [-1, 1]) {
-        b.add(box(0.3, 0.035, 0.02, 0.008), color, { y: 0.17, z: s * 0.18 }, 'plastic', () => 0.85);
-        b.add(box(0.02, 0.035, 0.3, 0.008), color, { y: 0.17, x: s * 0.18 }, 'plastic', () => 0.85);
+        for (const [y, h] of [[0.035, 0.066], [CRATE_H - 0.028, 0.052]] as const) {
+            b.add(box(w, h, wall, 0.004), color, { y, z: s * (d - wall) / 2 }, 'plastic');
+            b.add(box(wall, h, d, 0.004), color, { y, x: s * (w - wall) / 2 }, 'plastic');
+        }
+        // 直的條子。短邊中間空著，那是手伸進去提的地方
+        for (let i = 0; i <= cols; i++) b.add(box(0.018, CRATE_H - 0.03, wall * 0.8, 0), color, { x: (i - cols / 2) * (px - 0.001), y: CRATE_H / 2, z: s * (d - wall) / 2 }, 'plastic', () => 0.92);
+        for (const z of [-2, -1, 1, 2]) b.add(box(wall * 0.8, CRATE_H - 0.03, 0.018, 0), color, { x: s * (w - wall) / 2, y: CRATE_H / 2, z: z * (pz - 0.001) }, 'plastic', () => 0.92);
+    }
+    for (let i = 1; i < cols; i++) b.add(box(0.005, 0.07, d - wall * 2, 0), color, { x: (i - cols / 2) * px, y: 0.15 }, 'plastic', () => 0.75);
+    for (let i = 1; i < rows; i++) b.add(box(w - wall * 2, 0.07, 0.005, 0), color, { z: (i - rows / 2) * pz, y: 0.15 }, 'plastic', () => 0.75);
+    const glass = lathe([[0, 0], [0.029, 0], [0.032, 0.008], [0.032, 0.115], [0.027, 0.14], [0.0125, 0.175], [0.0125, 0.21], [0, 0.21]], 10);
+    const lid = cyl(0.0145, 0.0165, 0.013, 10);
+    const rnd = scatter(seed);
+    for (let i = 0; i < cols * rows; i++) {
+        // 有人拿走幾瓶
+        if (rnd() < 0.14) continue;
+        const at = { x: ((i % cols) - (cols - 1) / 2) * px, z: (Math.floor(i / cols) - (rows - 1) / 2) * pz };
+        b.add(glass, soda, { ...at, y: 0.017 }, 'plastic', (_x, y) => 0.85 + y);
+        b.add(lid, cap, { ...at, y: 0.232 }, 'plastic');
+    }
+}
+
+/** 沿著左右兩面牆放的東西 */
+function alongWalls(group: THREE.Group): void {
+    const b = new Batch();
+    // 洗手台：不鏽鋼，兩個水槽，水龍頭上吊一顆網袋肥皂
+    b.origin({ x: SINK.x, y: FLOOR_Y, z: SINK.z, ry: -Math.PI / 2 });
+    const [w, d, rim, deep] = [SINK.w, SINK.d, 0.86, 0.17];
+    const bright = '#e6ecea';
+    const inside = '#b4bfbc';
+    b.add(box(w, 0.022, 0.13, 0.008), bright, { y: rim, z: -d / 2 + 0.065 }, 'metal');
+    b.add(box(w, deep + 0.02, 0.022, 0.008), bright, { y: rim - deep / 2, z: d / 2 - 0.011 }, 'metal');
+    b.add(box(w, 0.022, 0.05, 0.008), bright, { y: rim, z: d / 2 - 0.025 }, 'metal');
+    for (const s of [-1, 1]) {
+        b.add(box(0.022, deep + 0.02, d, 0.008), bright, { x: s * (w / 2 - 0.011), y: rim - deep / 2 }, 'metal');
+        b.add(box(0.05, 0.022, d, 0.008), bright, { x: s * (w / 2 - 0.025), y: rim }, 'metal');
+    }
+    b.add(box(0.07, 0.022, d, 0.008), bright, { y: rim }, 'metal');
+    b.add(box(0.03, deep, d - 0.04, 0), inside, { y: rim - deep / 2 }, 'matte', () => 0.9);
+    b.add(box(w - 0.04, deep, 0.01, 0), inside, { y: rim - deep / 2, z: -d / 2 + 0.125 }, 'matte', (_x, y) => 0.8 + y * 1.6);
+    b.add(box(w - 0.04, 0.012, d - 0.04, 0), inside, { y: rim - deep }, 'matte', () => 0.72);
+    for (const x of [-0.3, 0.3]) {
+        b.add(cyl(0.032, 0.032, 0.006, 16), '#59635f', { x, y: rim - deep + 0.008, z: 0.05 }, 'metal');
+        b.add(tube([[x, rim, -0.19], [x, rim + 0.2, -0.19], [x, rim + 0.25, -0.12], [x, rim + 0.22, -0.02], [x, rim + 0.16, 0]], 0.014, 18, 10), '#d6dedd', {}, 'metal');
+        b.add(cyl(0.024, 0.028, 0.03, 14), '#d6dedd', { x, y: rim + 0.02, z: -0.19 }, 'metal');
+        b.add(cyl(0.02, 0.02, 0.022, 12), '#d6dedd', { x: x + 0.085, y: rim + 0.022, z: -0.19 }, 'metal');
+        b.add(box(0.07, 0.012, 0.016, 0.005), '#d6dedd', { x: x + 0.085, y: rim + 0.038, z: -0.19 }, 'metal');
+        b.add(cyl(0.022, 0.022, rim - deep, 10), '#cfd4cf', { x, y: (rim - deep) / 2, z: -0.05 }, 'plastic');
+    }
+    for (const x of [-w / 2 + 0.04, w / 2 - 0.04]) for (const z of [-d / 2 + 0.04, d / 2 - 0.04]) b.add(cyl(0.016, 0.016, rim - deep, 8), '#aab5b3', { x, y: (rim - deep) / 2, z }, 'metal');
+    const soap = { x: -0.3, y: rim + 0.105, z: -0.1 };
+    b.add(ball(0.03, 14), '#f7f3dc', { ...soap, s: [0.85, 1.25, 0.7] }, 'plastic');
+    for (let i = 0; i < 4; i++) b.add(ring(0.038, 0.0022, 20), '#ff7a1a', { ...soap, ry: (i * Math.PI) / 4, s: [0.85, 1.15, 0.85] });
+    for (const y of [-0.018, 0, 0.018]) b.add(ring(0.032 - Math.abs(y) * 0.25, 0.0022, 20), '#ff7a1a', { ...soap, y: soap.y + y, rx: Math.PI / 2 });
+    b.add(tube([[soap.x, soap.y + 0.04, soap.z], [soap.x + 0.004, soap.y + 0.09, soap.z], [soap.x, rim + 0.262, soap.z]], 0.003, 6, 6), '#ff7a1a');
+
+    // 飲料籃
+    b.origin({ x: CRATES.x, y: FLOOR_Y, z: CRATES.z, ry: -Math.PI / 2 });
+    crate(b, '#f2a51c', '#ff8f3a', '#f4f4ee', 5);
+    b.origin({ x: CRATES.x, y: FLOOR_Y + CRATE_H, z: CRATES.z, ry: -Math.PI / 2 });
+    crate(b, '#2f7fd0', '#aef0e6', '#e02b22', 9);
+
+    // 保麗龍箱：蓋子推開一半，裡面是冰
+    b.origin({ x: FOAM.x, y: FLOOR_Y, z: FOAM.z, ry: Math.PI / 2 });
+    const [fw, fd, fh, thick] = [0.66, 0.44, 0.34, 0.045];
+    const foam = '#f6f8f5';
+    const left = -FOAM.w / 2 + fw / 2;
+    b.add(box(fw, thick, fd, 0.012), foam, { x: left, y: thick / 2 });
+    for (const s of [-1, 1]) {
+        b.add(box(fw, fh, thick, 0.014), foam, { x: left, y: fh / 2, z: s * (fd - thick) / 2 });
+        b.add(box(thick, fh, fd, 0.014), foam, { x: left + s * (fw - thick) / 2, y: fh / 2 });
+    }
+    b.add(box(fw + 0.02, 0.055, fd + 0.02, 0.018), foam, { x: FOAM.w / 2 - fw / 2 - 0.01, y: fh + 0.028 }, 'matte', (_x, y) => (y < 0 ? 0.9 : 1));
+    const rnd = scatter(23);
+    b.add(box(fw - thick * 2, 0.02, fd - thick * 2, 0), '#bfe3ee', { x: left, y: 0.245 });
+    for (let i = 0; i < 54; i++) b.add(box(0.045, 0.045, 0.045, 0.008), i % 3 ? '#e4f6fb' : '#c9ebf5', { x: left + (rnd() - 0.5) * (fw - thick * 2 - 0.07), y: 0.262 + rnd() * 0.022, z: (rnd() - 0.5) * (fd - thick * 2 - 0.07), rx: rnd() * 3, ry: rnd() * 3 }, 'plastic');
+    group.add(b.build());
+    const mark = texturedPlane(0.34, 0.2, canvasTexture(256, 150, (g) => {
+        g.fillStyle = foam;
+        g.fillRect(0, 0, 256, 150);
+        g.fillStyle = '#c3261c';
+        g.font = `120px ${FONT.hand}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('活蝦', 128, 80);
+    }));
+    mark.position.set(FOAM.x + fd / 2 + 0.002, FLOOR_Y + 0.17, FOAM.z - left);
+    mark.rotation.y = Math.PI / 2;
+    group.add(mark);
+    for (const p of [SPARES, CRATES, FOAM]) {
+        const shade = blob(p.d * 0.75, p.w * 0.72, 0.5);
+        shade.position.set(p.x, FLOOR_Y + 0.004, p.z);
+        group.add(shade);
     }
 }
 
@@ -216,7 +332,7 @@ function seats(group: THREE.Group): void {
     stool(blue, '#2f7fd0');
     for (const s of SEATS) b.stamp(red, { x: s.x, y: FLOOR_Y, z: s.z, ry: s.yaw + (s.id % 3) * 0.06 - 0.05 });
     // 疊在牆角的備用椅
-    for (let i = 0; i < 6; i++) b.stamp(i % 3 === 1 ? blue : red, { x: 5.95, y: FLOOR_Y + i * 0.075, z: 3.1, ry: i * 0.05 });
+    for (let i = 0; i < 6; i++) b.stamp(i % 3 === 1 ? blue : red, { x: SPARES.x, y: FLOOR_Y + i * STACK_M, z: SPARES.z });
     group.add(b.build());
     for (const s of SEATS) {
         const shade = blob(0.34, 0.34, 0.55);
@@ -311,7 +427,7 @@ function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): { glow:
     });
     b.add(ring(0.205, 0.018, 32), '#c0392b', { x: -2.5, y: 2.3, z: back + 0.05 }, 'plastic');
 
-    // 側牆：抽風機、窗、洗手台
+    // 側牆：抽風機、窗
     b.origin({ x: -ROOM.x + 0.08, y: 2.1, z: -2.3, ry: Math.PI / 2 });
     b.add(box(0.7, 0.7, 0.08, 0.02), '#77837f', {}, 'metal');
     b.add(cyl(0.29, 0.29, 0.06, 28), '#111a1a', { z: 0.03, rx: Math.PI / 2 });
@@ -321,12 +437,6 @@ function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): { glow:
         b.add(box(1.4, 0.85, 0.055, 0), '#122136', {}, 'plastic');
         b.add(box(0.03, 0.85, 0.07, 0), '#a9b5b0', {}, 'metal');
     }
-    b.origin({ x: ROOM.x - 0.28, y: FLOOR_Y, z: 1.9, ry: -Math.PI / 2 });
-    b.add(box(1.25, 0.1, 0.5, 0.03), '#dfe5e2', { y: 0.82 }, 'metal');
-    b.add(box(1.15, 0.03, 0.4, 0.01), '#5d6b6a', { y: 0.862 }, 'metal');
-    for (const x of [-0.55, 0.55]) b.add(cyl(0.025, 0.025, 0.8, 8), '#aab5b3', { x, y: 0.4, z: 0.15 }, 'metal');
-    for (const x of [-0.3, 0.3]) b.add(tube([[x, 0.85, -0.21], [x, 1.08, -0.2], [x, 1.1, -0.06], [x, 1.03, 0]], 0.014, 12, 8), '#d6dedd', {}, 'metal');
-    b.add(pill(0.045, 0.09, 12), '#ffb02e', { x: 0, y: 0.95, z: -0.12 }, 'plastic');
     b.origin();
     group.add(b.build());
     return { glow, hands };
@@ -545,13 +655,6 @@ function machines(group: THREE.Group): THREE.Mesh[] {
     glow.push(pink);
     group.add(pink);
 
-    // 立扇、泡沫箱、飲料籃
-    b.origin({ x: -5.6, y: FLOOR_Y, z: 1.6 });
-    b.add(box(0.62, 0.36, 0.42, 0.03), '#f4f6f4', { y: 0.18 });
-    b.add(box(0.66, 0.06, 0.46, 0.02), '#e9edea', { y: 0.38 });
-    b.origin({ x: 5.7, y: FLOOR_Y, z: -1.1 });
-    b.add(box(0.6, 0.3, 0.42, 0.03), '#ffb01f', { y: 0.15 }, 'plastic');
-    b.add(box(0.6, 0.3, 0.42, 0.03), '#2f7fd0', { y: 0.46, ry: 0.06 }, 'plastic');
     group.add(b.build());
     return glow;
 }
@@ -670,6 +773,7 @@ export function buildHall(): Hall {
     shell(group);
     const plates = pool(group);
     seats(group);
+    alongWalls(group);
     const { glow, hands } = wallThings(group, ticker, tv);
     const halos = [...lights(group), ...glow];
     const paw = counter(group);

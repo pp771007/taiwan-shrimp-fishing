@@ -21,3 +21,8 @@ export const MIRROR = { x: 2.95, y: FLOOR_Y + 0.98, z: -ROOM.z + 0.115, w: 0.78,
 /** 牆上的蝦王榜，在跑馬燈底下 */
 export const ROLL = { x: 0, y: 0.7, z: -ROOM.z + 0.09, w: 2.3, h: 0.95 };
 export const DOOR = { x: 0, w: 3.2, h: 2.35 };
+/** 靠牆放的：洗手台、疊著的備用椅、飲料籃、保麗龍箱。`w` 是沿著牆多長、`d` 是離牆多深 */
+export const SINK = { x: ROOM.x - 0.32, z: 1.9, w: 1.25, d: 0.5 };
+export const SPARES = { x: ROOM.x - 0.35, z: 3.35, w: 0.42, d: 0.42 };
+export const CRATES = { x: ROOM.x - 0.29, z: -1.1, w: 0.54, d: 0.38 };
+export const FOAM = { x: -ROOM.x + 0.34, z: 1.6, w: 0.82, d: 0.48 };

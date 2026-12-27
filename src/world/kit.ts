@@ -1,7 +1,7 @@
 /** 用程式堆模型的工具：同一種材質的東西合成一個網格，整間店只要十幾次繪製 */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow';
 
@@ -117,6 +117,23 @@ export class Batch {
 
 export const box = (w: number, h: number, d: number, r = 0.02, seg = 2) =>
     r > 0 ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d);
+/** 轉角的 L 形薄板（椅腳、籃子的角）：角在原點，兩片往 -x 和 +z 伸出去，從 y = 0 往上長 */
+export function angle(w: number, h: number, wall: number, r = 0.014): THREE.BufferGeometry {
+    const s = new THREE.Shape();
+    s.moveTo(-w, 0).lineTo(-r, 0).absarc(-r, -r, r, Math.PI / 2, 0, true).lineTo(0, -w).lineTo(-wall, -w);
+    s.lineTo(-wall, -r).absarc(-r, -r, r - wall, 0, Math.PI / 2, false).lineTo(-w, -wall).closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 3 }).rotateX(-Math.PI / 2);
+}
+/** 越往下越往外張（`dx`、`dz`：每低一公尺往哪邊移多少），`top` 的高度不動 */
+export function splay(geo: THREE.BufferGeometry, top: number, dx: number, dz: number): THREE.BufferGeometry {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const pos = g.attributes.position!;
+    for (let i = 0; i < pos.count; i++) {
+        const down = top - pos.getY(i);
+        pos.setXYZ(i, pos.getX(i) + dx * down, pos.getY(i), pos.getZ(i) + dz * down);
+    }
+    return toCreasedNormals(g, 0.7);
+}
 export const cyl = (top: number, bottom: number, h: number, seg = 20, open = false) => new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
 export const ball = (r: number, seg = 20) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7)));
 export const pill = (r: number, len: number, seg = 14) => new THREE.CapsuleGeometry(r, len, 5, seg);
