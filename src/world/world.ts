@@ -221,7 +221,8 @@ export class World {
 
         this.booth = new Booth(this.env);
         this.hall = buildHall();
-        this.kingFrame.position.set(-2.62, 1.76, -ROOM.z + 0.09);
+        // 緊貼著招牌掛，直的手機在門口才看得到整張
+        this.kingFrame.position.set(-2.44, 1.76, -ROOM.z + 0.09);
         this.kingFrame.visible = false;
         this.hall.group.add(this.kingFrame);
         this.bucket = makeBucket();
@@ -329,6 +330,8 @@ export class World {
         this.remeasure();
         this.orbit = 0;
         if (view === 'fish') this.takeSeat();
+        // 自己那塊號碼牌就在下面那排鈕的後面，疊在一起兩邊都看不清楚
+        this.hall.plates.forEach((p, i) => (p.visible = view !== 'fish' || i !== this.game.seat?.id));
         this.seatMe(view === 'title' ? this.farSeat : null);
         this.clearView();
         this.renderer.shadowMap.needsUpdate = true;
@@ -667,12 +670,13 @@ export class World {
         } else if (this.view === 'seats') {
             const a = this.orbit + Math.sin(t * 0.1) * 0.03;
             if (tall) {
-                pos.set(Math.cos(a) * 7.7, 8.6, Math.sin(a) * 7.7);
+                pos.set(Math.cos(a) * 7.3, 9.3, Math.sin(a) * 7.3);
                 look.set(0.95, 0, 0);
-                this.want.fov = 58;
+                this.want.fov = 60;
             } else {
-                pos.set(Math.sin(a) * 6.4, 6.6, Math.cos(a) * 6.4);
-                look.set(0, 0, 0.35);
+                // 站在門裡面看，門楣才不會橫在前面
+                pos.set(Math.sin(a) * 5, 7.4, Math.cos(a) * 5);
+                look.set(0, 0, -0.1);
                 this.want.fov = 48;
             }
         } else if (this.view === 'grill') {

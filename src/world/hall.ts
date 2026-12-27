@@ -14,6 +14,8 @@ export interface Hall {
     ceiling: THREE.Group;
     ticker: Ticker;
     tv: Television;
+    /** 池邊的號碼牌，照座位排 */
+    plates: THREE.Mesh[];
     /** 1 = 正常、0 = 停電 */
     setPower: (k: number) => void;
     tick: (dt: number, t: number) => void;
@@ -119,7 +121,7 @@ function shell(group: THREE.Group, ceiling: THREE.Group): void {
     ceiling.add(roof);
 }
 
-function pool(group: THREE.Group): void {
+function pool(group: THREE.Group): THREE.Mesh[] {
     const outer = { x: POOL.x + RIM_W, z: POOL.z + RIM_W };
     const height = RIM_TOP - FLOOR_Y;
     const mosaic = (u: number, v: number) => new THREE.MeshStandardMaterial({ map: tileTexture('#4ea9c4', '#8fd4de', '#dfeeea', [u, v]), roughness: 0.25, envMapIntensity: 0.9 });
@@ -154,7 +156,7 @@ function pool(group: THREE.Group): void {
     // 打氣石的水管
     for (const [i, p] of BUBBLES.entries()) {
         const s = p.z < 0 ? -1 : 1;
-        b.add(tube([[p.x, -0.5, p.z], [p.x + 0.04, -0.12, s * (POOL.z - 0.12)], [p.x + 0.05, 0.12, s * (POOL.z - 0.02)], [p.x + 0.07, RIM_TOP + 0.06, s * (POOL.z + 0.1)], [p.x + 0.1, FLOOR_Y + 0.03, s * (outer.z + 0.06)]], 0.011, 30, 6), i % 2 ? '#bfe6d6' : '#d8efe0', {}, 'plastic');
+        b.add(tube([[p.x, -0.5, p.z], [p.x + 0.04, -0.12, s * (POOL.z - 0.12)], [p.x + 0.05, 0.12, s * (POOL.z - 0.02)], [p.x + 0.06, RIM_TOP + 0.05, s * (POOL.z + 0.03)], [p.x + 0.08, RIM_TOP + 0.052, s * (outer.z - 0.03)], [p.x + 0.09, RIM_TOP - 0.08, s * (outer.z + 0.05)], [p.x + 0.1, FLOOR_Y + 0.03, s * (outer.z + 0.09)]], 0.011, 44, 6), i % 2 ? '#bfe6d6' : '#d8efe0', {}, 'plastic');
     }
     // 每個位子：置竿架、勾蝦網的鉤子
     for (const s of SEATS) {
@@ -193,7 +195,9 @@ function pool(group: THREE.Group): void {
         return geo;
     });
     const plateMat = new THREE.MeshStandardMaterial({ map: numbers, roughness: 0.5 });
-    for (const g of plates) group.add(new THREE.Mesh(g, plateMat));
+    const meshes = plates.map((g) => new THREE.Mesh(g, plateMat));
+    group.add(...meshes);
+    return meshes;
 }
 
 /** 台灣每間店都有的那種紅色塑膠椅 */
@@ -341,7 +345,9 @@ function counter(group: THREE.Group): THREE.Group {
     // 電子秤
     b.add(box(0.36, 0.07, 0.3, 0.02), '#e8ecec', { x: 0.52, y: h + 0.04, z: 0.02 }, 'plastic');
     b.add(cyl(0.012, 0.012, 0.1, 8), '#999', { x: 0.52, y: h + 0.1, z: 0.02 }, 'metal');
-    b.add(cyl(0.19, 0.15, 0.03, 28), '#d5dedd', { x: 0.52, y: h + 0.14, z: 0.02 }, 'metal');
+    // 白鐵盤。用會反光的金屬，招牌的紅整片映上來會變成粉紅色
+    b.add(cyl(0.19, 0.15, 0.03, 28), '#aeb8bb', { x: 0.52, y: h + 0.14, z: 0.02 });
+    b.add(cyl(0.155, 0.155, 0.002, 28), '#c6cfd1', { x: 0.52, y: h + 0.156, z: 0.02 });
     b.add(box(0.2, 0.035, 0.012, 0), '#0f2a16', { x: 0.52, y: h + 0.045, z: 0.172, rx: -0.1 });
     b.add(box(0.13, 0.018, 0.012, 0), '#59ff8a', { x: 0.53, y: h + 0.045, z: 0.176, rx: -0.1 }, 'glow');
     // 收銀機
@@ -661,7 +667,7 @@ export function buildHall(): Hall {
     const ticker = new Ticker();
     const tv = new Television();
     shell(group, ceiling);
-    pool(group);
+    const plates = pool(group);
     seats(group);
     const halos = [...lights(ceiling), ...wallThings(group, ticker, tv)];
     const paw = counter(group);
@@ -680,7 +686,7 @@ export function buildHall(): Hall {
 
     let power = 1;
     return {
-        group, ceiling, ticker, tv,
+        group, ceiling, ticker, tv, plates,
         setPower(k) {
             power = k;
             halos.forEach((h, i) => ((h.material as THREE.MeshBasicMaterial).opacity = full[i]! * k));

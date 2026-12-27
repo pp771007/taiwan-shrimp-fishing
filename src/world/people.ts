@@ -200,9 +200,13 @@ export class Person {
             const shoulder: [number, number, number] = [s * 0.142, 0.315, 0];
             const elbow: [number, number, number] = standing ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
             const hand: [number, number, number] = standing ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
-            const cloth = o.sleeve === 'none' ? o.skin : o.top;
-            arms.add(ball(0.054, 14), cloth, { x: shoulder[0] * 0.94, y: shoulder[1] - 0.012, z: shoulder[2] }, 'matte', () => 0.96);
-            arms.add(tube([shoulder, [s * 0.19, 0.25, 0.03], elbow], 0.043, 12, 10), cloth, {}, 'matte');
+            // 沒有袖子的，上臂跟前臂要同一種材質、一樣粗，手肘才不會斷成兩截
+            const bare = o.sleeve === 'none';
+            const cloth = bare ? o.skin : o.top;
+            const kind = bare ? 'skin' : 'matte';
+            arms.add(ball(bare ? 0.05 : 0.054, 14), cloth, { x: shoulder[0] * 0.94, y: shoulder[1] - 0.012, z: shoulder[2] }, kind, bare ? undefined : () => 0.96);
+            arms.add(tube([shoulder, [s * 0.19, 0.25, 0.03], elbow], bare ? 0.036 : 0.043, 12, 10), cloth, {}, kind);
+            if (bare) arms.add(ball(0.036, 14), cloth, { x: elbow[0], y: elbow[1], z: elbow[2] }, kind);
             arms.add(tube([elbow, [(elbow[0] + hand[0]) / 2 + s * 0.012, (elbow[1] + hand[1]) / 2 - 0.012, (elbow[2] + hand[2]) / 2 + 0.01], hand], 0.034, 12, 10), o.sleeve === 'long' ? o.top : o.skin, {}, o.sleeve === 'long' ? 'matte' : 'skin');
             arms.add(ball(0.04, 14), o.skin, { x: hand[0], y: hand[1], z: hand[2] }, 'skin');
         }

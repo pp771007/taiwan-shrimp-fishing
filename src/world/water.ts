@@ -81,14 +81,21 @@ vec3 room(vec3 p, vec3 r) {
     vec3 wall = mix(vec3(0.10, 0.20, 0.155), vec3(0.36, 0.39, 0.34), smoothstep(0.55, 0.75, hit.y)) * 0.75;
     vec3 lit = vec3(0.0);
     if (tz < tx && r.z < 0.0) {
-        float s = smoothstep(${f(SIGN.w / 2 + 0.45)}, ${f(SIGN.w / 2 - 0.35)}, abs(hit.x)) * smoothstep(${f(SIGN.h / 2 + 0.5)}, ${f(SIGN.h / 2 - 0.4)}, abs(hit.y - ${f(SIGN.y)}));
-        lit += vec3(1.9, 0.24, 0.13) * s;
-        lit += vec3(1.5, 0.45, 0.1) * smoothstep(${f(LED.w / 2)}, ${f(LED.w / 2 - 0.1)}, abs(hit.x)) * smoothstep(0.16, 0.06, abs(hit.y - ${f(LED.y)})) * 0.6;
         lit += vec3(0.5, 0.95, 1.1) * smoothstep(0.42, 0.3, abs(hit.x + 5.75)) * step(hit.y, 1.35);
     }
     if (tz < tx && r.z > 0.0) lit += vec3(0.95, 0.25, 0.75) * smoothstep(0.5, 0.3, abs(hit.x - 3.6)) * step(hit.y, 1.3) * 0.8;
     if (t < tc) return (wall * uLight + lit * mix(0.12, 1.0, uLight));
     return col * uLight + vec3(1.75, 2.0, 1.9) * tubes * uLight;
+}
+
+/** 招牌跟跑馬燈的紅光。紅跟水的綠混在一起會變泥巴色，所以不疊上去，是一道一道蓋上去 */
+float neon(vec3 p, vec3 r) {
+    if (r.z >= 0.0) return 0.0;
+    vec3 hit = p + r * ((-${f(ROOM.z)} - p.z) / r.z);
+    float wide = smoothstep(${f(SIGN.w / 2 + 0.6)}, ${f(SIGN.w / 2 - 1.1)}, abs(hit.x));
+    float tall = smoothstep(${f(LED.y - 0.5)}, ${f(LED.y + 0.3)}, hit.y) * smoothstep(${f(SIGN.y + SIGN.h / 2 + 0.7)}, ${f(SIGN.y)}, hit.y);
+    float dash = noise(vec2(p.x * 2.2 + uTime * 0.12, p.z * 13.0 - uTime * 0.45)) * 0.65 + noise(vec2(p.x * 5.0 - uTime * 0.2, p.z * 27.0)) * 0.35;
+    return wide * tall * smoothstep(0.50, 0.68, dash);
 }
 
 void main() {
@@ -123,6 +130,7 @@ void main() {
 
     vec3 lit = murk * uLight * 1.25;
     vec3 col = mix(lit, room(vWorld, r), fresnel);
+    col = mix(col, vec3(0.95, 0.16, 0.10) * mix(0.12, 1.0, uLight), neon(vWorld, r) * smoothstep(0.03, 0.28, fresnel) * 0.8);
     vec3 h = normalize(v + normalize(vec3(0.25, 1.0, -0.35)));
     col += vec3(0.9, 1.0, 0.95) * pow(max(dot(n, h), 0.0), 420.0) * 0.55 * uLight;
     col += vec3(0.72, 0.86, 0.78) * min(foam, 1.0) * uLight;
