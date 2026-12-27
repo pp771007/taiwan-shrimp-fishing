@@ -74,6 +74,8 @@ section { position: relative; }
 .best, section .tape { min-height: 32px; margin-top: 5px; font-size: 18px; line-height: 25px; }
 .best { color: var(--navy); }
 section .tape { background: var(--red); color: #fff; animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+/* 蓋章、跳大字的自己留一層，動畫結束才不用重畫整張紙 */
+strong, .size, .up, .hit b { will-change: transform; }
 .hit b { display: inline-block; animation: hit 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
 @keyframes hit { from { scale: 1.6; rotate: -5deg; } }
 /* 六個字也要一排放得下，不然會折成兩排蓋住蝦子 */

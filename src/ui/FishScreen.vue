@@ -139,7 +139,8 @@ const watching = computed(() => g.value && s.watching);
 .dial .rest { fill: none; stroke: var(--red); stroke-width: 8.4; }
 @media (max-width: 350px) { .bar { width: 44px; } }
 
-.flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 0.45s ease-out; pointer-events: none; }
+/* 自己留一層：動畫一結束就併回去的話，瀏覽器要重畫整頁，會頓一下 */
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 0.45s ease-out; pointer-events: none; will-change: opacity; }
 @keyframes flash { from { opacity: 0; } 18% { opacity: 0.85; } }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 .gain { position: fixed; top: 0; left: 0; z-index: 2; color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 44px; font-weight: 400; line-height: 1; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; animation: fly cubic-bezier(0.5, 0, 0.7, 1) both; pointer-events: none; }
