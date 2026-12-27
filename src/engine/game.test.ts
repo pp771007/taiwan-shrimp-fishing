@@ -98,6 +98,11 @@ describe('錢與時間', () => {
         };
         expect(hour(['female', 50], ['male', 90])).toEqual({ g: 140, count: 2, top: { species: 'male', g: 90 }, before: 0, recent: [140] });
         expect(hour(['female', 60])).toMatchObject({ g: 60, top: { g: 60 }, before: 140, recent: [140, 60] });
+        // 什麼都沒釣到，最後一根是 0，不是把上一小時蓋掉
+        game.save.ticketMs = 20;
+        const [end] = run(game, () => !game.isFishing).flatMap((e) => (e.type === 'ticketEnd' ? [e.hour] : []));
+        expect(end).toMatchObject({ g: 0, recent: [140, 60, 0] });
+        expect(game.save.hours).toEqual([140, 60]);
     });
 
     it('拉到時間歸零才離開座位，這張單就算結束，吃飽也跟著退', () => {
@@ -105,9 +110,15 @@ describe('錢與時間', () => {
         game.tick(20);
         game.save.ticketMs = 0;
         landed(game, ['female', 50]);
+        const closed = structuredClone(game.snapshot());
         game.leaveSeat();
         expect(game.isFishing).toBe(false);
-        expect(game.save).toMatchObject({ fullness: 0, net: netOf(['female', 50]) });
+        expect(game.save).toMatchObject({ fullness: 0, net: netOf(['female', 50]), hours: [50] });
+        expect(game.drain()).toContainEqual(expect.objectContaining({ type: 'hourOver', hour: expect.objectContaining({ g: 50 }) }));
+        // 沒收戰利品就關掉網頁，下次進來一樣要結
+        const back = new Game(closed, 1);
+        back.leaveSeat();
+        expect(back.save).toMatchObject({ fullness: 0, net: netOf(['female', 50]), hours: [50] });
     });
 
     it('看戰利品看到一半關掉網頁，蝦子已經在存檔裡', () => {

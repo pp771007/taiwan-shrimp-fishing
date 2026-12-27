@@ -248,8 +248,6 @@ export class Game {
     blackoutMs = 0;
     private blackoutAt = Infinity;
     private warned = false;
-    /** 這張單開始走了、還沒宣布時間到。只看剩餘時間的話，最後一隻拉完就沒人去宣布 */
-    private running = false;
     private out: GameEvent[] = [];
     private readonly rng: Rng;
 
@@ -271,7 +269,14 @@ export class Game {
         return this.save.seat === null ? null : SEATS[this.save.seat]!;
     }
     get isFishing(): boolean {
-        return this.save.seat !== null && (this.match ? !this.match.done : this.save.ticketMs > 0 || this.running);
+        return this.save.seat !== null && (this.match ? !this.match.done : this.save.ticketMs > 0 || this.unpaid);
+    }
+    /**
+     * 這一小時開始秤了、還沒結帳。只看剩餘時間的話，最後一隻拉完就沒人去宣布時間到。
+     * 從存檔看，不另外記：時間到、還沒結帳就關掉網頁的，下次進來照樣要結
+     */
+    private get unpaid(): boolean {
+        return this.save.window.ms > 0;
     }
     /** 時間到了但正在拉，讓他拉完 */
     private get finishing(): boolean {
@@ -439,8 +444,9 @@ export class Game {
         this.duel = null;
         this.save.seat = null;
         this.fishing.leave();
-        if (this.running && this.save.ticketMs <= 0) this.closeTicket();
-        this.running = false;
+        if (!this.unpaid || this.save.ticketMs > 0) return;
+        const hour = this.closeTicket();
+        if (hour.count) this.out.push({ type: 'hourOver', hour });
     }
 
     // ------ 釣
@@ -668,7 +674,8 @@ export class Game {
         const { g, count, top, before } = save.window;
         if (count) save.hours = [...save.hours, g].slice(-HOURS_KEPT);
         save.window = freshWindow(save.best.g);
-        return { g, count, top, before, recent: save.hours };
+        // 最後一根一定是這一小時：什麼都沒釣到的不留在紀錄裡，但這張單上要看得到是 0
+        return { g, count, top, before, recent: count ? save.hours : [...save.hours, 0].slice(-HOURS_KEPT) };
     }
 
     private freshTicket(): void {
@@ -677,7 +684,6 @@ export class Game {
         this.seatNpcs();
     }
     private closeTicket(): HourResult {
-        this.running = false;
         this.save.fullness = 0;
         this.fishing.reset();
         return this.weighIn();
@@ -710,7 +716,6 @@ export class Game {
 
     private tickTicket(ms: number): void {
         const { save } = this;
-        this.running = true;
         if (save.window.ms === 0) this.openHour();
         this.startBlackout();
         this.tickDuel(ms);

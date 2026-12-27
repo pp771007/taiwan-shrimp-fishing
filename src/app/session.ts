@@ -224,9 +224,13 @@ export class Session {
         }
     };
 
+    /** 有紙、有框蓋在上面：底下的畫面用手指按不到，鍵盤也不能動到 */
+    get covered(): boolean {
+        return this.sheet.value !== null || this.modal.value !== null;
+    }
     /** 坐著的時候，看紙、看框都不扣時間；畫面被系統收走的時候也是 */
     get paused(): boolean {
-        return this.world.lost || (this.screen.value === 'fish' && (this.sheet.value !== null || this.modal.value !== null));
+        return this.world.lost || (this.screen.value === 'fish' && this.covered);
     }
 
     /** 接電話、切去別的程式：先暫停，回來才不會手還沒放好蝦就跑了 */
@@ -339,10 +343,12 @@ export class Session {
         if (!(huge && this.talk('big', 1))) this.talk('win', 1);
     }
 
-    /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿 */
+    /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿。等不到就離開座位的，人在店裡或櫃台再給 */
     private handSlip(): void {
         const { hourSlip: hour, game } = this;
-        if (!hour || this.screen.value !== 'fish' || game.fishing.phase !== 'ready' || this.world.aiming || game.duel) return;
+        const at = this.screen.value;
+        const idle = at === 'fish' ? game.fishing.phase === 'ready' && !this.world.aiming && !game.duel : at === 'seats' || at === 'counter';
+        if (!hour || !idle) return;
         this.hourSlip = null;
         this.push({ kind: 'hour', hour });
     }
@@ -692,7 +698,6 @@ export class Session {
 
     private go(screen: Screen): void {
         this.screen.value = screen;
-        this.hourSlip = null;
         this.sheet.value = null;
         this.bubble.value = null;
         this.shout.value = null;
@@ -729,11 +734,14 @@ export class Session {
         this.byMirror = this.screen.value === 'seats';
         this.go('look');
     }
-    /** 沒報過名的人還不能到櫃台 */
     leaveLook(): void {
         void this.syncRoll();
         if (this.byMirror) this.go('seats');
-        else if (this.game.save.me.name) this.toCounter();
+        else this.comeIn();
+    }
+    /** 沒報過名的人還不能到櫃台 */
+    private comeIn(): void {
+        if (this.game.save.me.name) this.toCounter();
         else this.toTitle();
     }
     finishLook(me: Me): void {
@@ -960,7 +968,9 @@ export class Session {
         this.syncTv();
         this.syncMe();
         this.persist();
-        this.leaveLook();
+        this.hourSlip = null;
+        void this.syncRoll();
+        this.comeIn();
     }
 
     photo(species: SpeciesId, color?: ColorId): string {

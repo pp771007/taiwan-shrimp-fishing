@@ -35,7 +35,7 @@ const second = (e: PointerEvent, press: () => void) => {
     if (!e.isPrimary && e.pointerType === 'touch') press();
 };
 const key = (e: KeyboardEvent) => {
-    if (rehearsal || s.sheet.value || e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target instanceof HTMLButtonElement) return;
+    if (rehearsal || s.covered || e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target instanceof HTMLButtonElement) return;
     e.preventDefault();
     act();
 };
@@ -62,7 +62,7 @@ const traits = computed(() => {
 <template>
     <div class="seats">
         <button class="btn small green back" @click="s.toCounter()" @pointerup="second($event, () => s.toCounter())"><Icon name="door" />櫃台</button>
-        <WalkPad v-if="!s.sheet.value" class="walk" />
+        <WalkPad v-if="!s.covered" class="walk" />
         <Transition name="rise">
             <div v-if="picked !== null" class="paper foot">
                 <div class="which"><b class="sign">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tape">{{ t }}</span></div>

@@ -40,7 +40,7 @@ const click = (e: Event) => {
     <div class="app" @click.capture="click">
         <!-- 鐵門還關著：紙做的畫面先在後面攤開一次，瀏覽器第一次畫紙紋和紙邊要準備一兩百毫秒 -->
         <template v-if="!ready"><CounterScreen inert /><SeatsScreen inert /><GearSheet inert /><FishScreen inert /></template>
-        <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" :inert="sheet !== null || modal !== null" /></Transition>
+        <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" :inert="s.covered" /></Transition>
         <Overlays />
         <Transition name="fade"><div v-if="paper" class="veil low" @click.self="sheet = null" /></Transition>
         <Transition name="rise"><component :is="paper" v-if="paper" :inert="modal !== null" /></Transition>
