@@ -13,6 +13,8 @@ const MARGIN = 12;
 /** 大字貼在浮標尖上面：眼睛本來就在看那裡 */
 const ABOVE_PX = 12;
 const TOP_PX = 60;
+/** 上面那排牌子的底 */
+const HUD_PX = 66;
 /** 剛釣到的蝦，頭的周圍留這麼多不准蓋 */
 const FACE_PX = 34;
 const stick = () => {
@@ -33,7 +35,11 @@ const follow = () => {
     const w = el.offsetWidth;
     const x = at?.x ?? window.innerWidth / 2;
     const left = Math.min(window.innerWidth - w - MARGIN, Math.max(MARGIN, x - w / 2));
-    const top = Math.max(66, (at?.y ?? 160) - el.offsetHeight - 14);
+    // 頭頂沒位置就放到下巴底下，尾巴朝上，不然會變成水在講話
+    const above = (at?.y ?? 160) - el.offsetHeight - 14;
+    const under = !!at && above < HUD_PX;
+    const top = under ? Math.max(HUD_PX, at.chin + 14) : Math.max(HUD_PX, above);
+    el.classList.toggle('under', under);
     // 矮螢幕的櫃台會頂到老闆頭上，橫著拿的大字會跟人頭同高；沒地方放就先不放，不要互相蓋住
     const taken = [...document.querySelectorAll('.desk, .shout > *, .gift, .card .sign, .card .streak')].map((other) => other.getBoundingClientRect());
     const prize = world.prize();
@@ -73,6 +79,7 @@ onUnmounted(() => onFrame.delete(follow));
 .bubble { position: absolute; top: 0; left: 0; max-width: min(100% - 24px, 300px); padding: 9px 16px 10px; border: 3px solid var(--ink); border-radius: 26px 18px 30px 20px / 20px 28px 18px 26px; background: #fff; box-shadow: 0 4px 8px rgb(0 0 0 / 0.3); font-size: 20px; line-height: 1.3; }
 .bubble::before, .bubble::after { content: ''; position: absolute; top: 100%; left: var(--tail, 50%); border: 11px solid transparent; border-top: 13px solid var(--ink); border-bottom: 0; translate: -50% 0; }
 .bubble::after { border-width: 7px; border-top: 9px solid #fff; border-bottom: 0; }
+.bubble.under::before, .bubble.under::after { top: auto; bottom: 100%; rotate: 180deg; }
 .bubble p { text-wrap: pretty; animation: pop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1); }
 
 .shout { position: absolute; top: 27%; left: 50%; width: max-content; max-width: 100%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }

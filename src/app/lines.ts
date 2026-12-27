@@ -1,19 +1,22 @@
 /** 店裡的人講的話 */
 import type { NpcId } from '../engine/game.ts';
 
-/** 什麼時候開口：閒著、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、下一隻很老實、蝦王、下戰帖、比輸你、比贏你 */
-export type Cue = 'idle' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
+/** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、蝦王、下戰帖、比輸你、比贏你 */
+export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     uncle: {
-        idle: ['蝦子不用找，牠自己會來。', '我這支竿比你年紀還大。', '電風扇吹到就很涼了。', '水泡旁邊的蝦比較有精神。'],
+        idle: ['蝦窟會跑，人也要跟著跑。', '不咬就是不咬，急也沒用。', '我這支竿比你年紀還大。', '水泡旁邊的蝦比較有精神。'],
+        stock: ['放蝦了，前十五分鐘最會咬。'],
+        dry: ['老闆，沒蝦啊！', '頭家，蝦是跑去哪？'],
+        jeer: ['有啦，是蝦不想理你。'],
         own: ['來了來了。', '又一隻，歹勢喔。', '這就叫手感。'],
-        win: ['不錯喔，有在看浮標。', '手有穩。'],
-        double: ['雙弓！少年仔有你的。'],
+        win: ['不錯喔，有在看浮標。', '你是坐到蝦窟喔？'],
+        double: ['雙弓！少年仔有你的。', '雙弓喔，飲料記得拿。'],
         big: ['這隻可以拍照了。'],
         lose: ['線不要繃那麼緊。', '牠彈你就放，放完再收。'],
-        early: ['太早，太早。', '牠還在考慮，你急什麼。'],
+        early: ['看到影就開槍，當然沒有。', '牠還在考慮，你急什麼。'],
         dark: ['暗的時候蝦最敢吃，顧好竿子。'],
         king: ['三十年了……真的有。'],
         dare: ['少年仔，輸贏一下。', '來，讓你見識一下。'],
@@ -22,6 +25,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     },
     kid: {
         idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！'],
+        stock: ['放蝦了！放蝦了！'],
+        dry: ['老闆，沒蝦啊！'],
         own: ['有了有了有了！', '阿公你看！'],
         win: ['哇，借我看！'],
         double: ['一次兩隻！怎麼弄的！'],
@@ -35,9 +40,11 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['我贏了！阿公我贏了！'],
     },
     him: {
-        idle: ['我以前釣很多，今天讓妳。', '這個要看手感啦。', '不是沒蝦，是牠們在休息。'],
-        own: ['看到沒！看到沒！'],
-        win: ['運氣啦，運氣。'],
+        idle: ['我以前釣很多，今天讓妳。', '老闆說好釣，他每次都說好釣。', '今天大跌倒，不要問。'],
+        stock: ['還是沒蝦啊！'],
+        dry: ['老闆，沒蝦啊！', '老闆，你是不是忘記放蝦？'],
+        own: ['看到沒！看到沒！', '回本一半了。'],
+        win: ['運氣啦，運氣。', '你那個位子先讓我坐。'],
         double: ['……兩隻喔。'],
         lose: ['這個我也常常這樣。'],
         dark: ['別怕，有我在。'],
@@ -47,7 +54,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['看到沒，這就是手感。'],
     },
     her: {
-        idle: ['你不是說你很會嗎？', '我的浮標好像在動。', '等一下要吃鹽酥雞喔。'],
+        idle: ['你不是說你很會嗎？', '釣這麼久，用買的比較便宜。', '等一下要吃鹽酥雞喔。'],
+        jeer: ['有啊，我剛剛才中。', '人家就一直中。'],
         own: ['欸，我又中了。', '好簡單喔。'],
         win: ['你看人家！'],
         double: ['人家一次兩隻耶。'],
@@ -59,7 +67,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['嘿嘿，承讓。'],
     },
     pro: {
-        idle: ['先看流水，再看人。', '我的鉤子一支三千。', '餌要掛直，不要偷懶。'],
+        idle: ['先看流水，再看人。', '我的鉤子一支三千。', '沒訊號就換點，不要死守。'],
+        jeer: ['不能怪老闆，要怪手。', '有蝦，是你沒找到蝦窟。'],
         own: ['正常發揮。', '下一隻。'],
         win: ['時機抓得可以。'],
         double: ['這個練不來的。'],
@@ -73,7 +82,9 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['差距就在這裡。'],
     },
     rider: {
-        idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '餐點還是熱的，沒事。'],
+        idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '剛剛放槍，當作沒看到喔。'],
+        stock: ['出餐了，衝啊！'],
+        dry: ['老闆，蝦還沒出餐喔？'],
         own: ['這隻算我的小費。'],
         win: ['讚喔，五顆星。'],
         double: ['一趟兩單，會跑喔！'],
@@ -87,6 +98,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     },
     teacher: {
         idle: ['腰打直，眼睛看前面。', '以前學生比蝦子難帶。'],
+        stock: ['放蝦了，各就各位。'],
+        jeer: ['不要怪池子，先檢討自己。'],
         own: ['示範動作，看清楚。'],
         win: ['很好，再來一次。'],
         double: ['加分。'],
@@ -96,6 +109,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     },
     chef: {
         idle: ['這池的可以做胡椒蝦。', '火要大，蝦要活。'],
+        stock: ['這桶有漂亮。'],
+        dry: ['老闆，沒蝦啊！', '老闆，蝦咧？'],
         own: ['今天加菜。'],
         win: ['這隻鹽烤剛好。'],
         double: ['一盤的量有了。'],
@@ -108,10 +123,12 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
 /** 老闆在櫃台講的。{name} 是玩家的名字 */
 export const BOSS = {
     first: ['{name}喔？第一次來，先開一小時就好。'],
-    welcome: ['{name}來啦，今天水不錯。', '{name}，坐幾小時？', '竿子自己拿，餌在旁邊。'],
+    welcome: ['{name}來啦，今天好釣，每天都好釣。', '{name}，坐幾小時？', '竿子自己拿，餌在旁邊。'],
+    /** 有人喊沒蝦 */
+    dry: ['剛剛才倒一整桶！', '有啦，在水裡。', '整點就放，再等一下。', '你昨天也這樣講。'],
     ticket: ['位子自己挑，看誰一直中。', '還有時間，趕快坐。'],
     net: ['有喔？拿來秤。', '來，放秤上。'],
-    bigNet: ['釣這麼多，你是來上班的喔。'],
+    bigNet: ['釣這麼多，你是來上班的喔。', '留幾隻給別人釣啦。'],
     cheap: ['最近收太多了，算便宜一點啦。'],
     broke: ['沒錢沒關係，池子幫我刷一刷。'],
     chore: ['刷得比我還乾淨。半小時，去釣。'],

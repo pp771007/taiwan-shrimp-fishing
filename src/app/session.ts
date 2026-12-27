@@ -1,7 +1,7 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
-import { RIVALS, baitOf, colorOf, sizeRank, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { HOUR_MS, RIVALS, baitOf, colorOf, sizeRank, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { EASY_CAUGHT, Game, newSave, type GameEvent, type Match, type NpcId, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import type { Me, Wear, WearKind } from '../engine/look.ts';
@@ -55,6 +55,8 @@ export interface Bubble {
     who: NpcId | 'boss';
     text: string;
     key: number;
+    /** 為了什麼開口 */
+    cue?: Cue;
 }
 /** 示範的手在浮標旁邊做什麼 */
 export type Guide = 'drag' | 'tap' | 'hold' | 'release';
@@ -67,6 +69,11 @@ const NOTE_MS = 3200;
 const bubbleMs = (text: string) => 1400 + text.length * 190;
 /** 面對著池子、客人可以隨口搭話的畫面 */
 const CHATTY: readonly Screen[] = ['title', 'fish'];
+/** 一小時裡，前四分之一是剛放完蝦（池子還熱），過了一半就有人嫌沒蝦 */
+const FRESH_PART = 0.25;
+const DRY_PART = 0.5;
+/** 開口的時候，多常是在講池子 */
+const POOL_TALK = 0.6;
 const CARD_MIN_MS = 450;
 /** 畫面剛換掉時的點擊不算。Android 把 300 毫秒內的第二下當連點 */
 const DOUBLE_TAP_MS = 350;
@@ -226,10 +233,20 @@ export class Session {
         this.sinceSave += dt;
         if (this.sinceSave > SAVE_EVERY_S && this.screen.value === 'fish') this.persist();
         this.chat -= dt;
-        if (this.chat <= 0) {
-            this.chat = 13 + Math.random() * 14;
-            if (this.screen.value !== 'fish' || !this.watching) this.talk('idle', 1);
-        }
+        // 在看浮標就先憋著，收竿了再講
+        if (this.chat <= 0 && this.gossip()) this.chat = 13 + Math.random() * 14;
+    }
+
+    /** 閒聊。剛放完蝦、很久沒放蝦，講的都是池子 */
+    private gossip(): boolean {
+        const { game } = this;
+        const { ms } = game.save.window;
+        const about: Cue = this.screen.value !== 'fish' ? 'dry'
+            : game.match ? 'idle'
+            : ms < HOUR_MS * FRESH_PART ? 'stock'
+            : ms > HOUR_MS * DRY_PART ? 'dry'
+            : 'idle';
+        return this.talk(about, POOL_TALK) || this.talk('idle', 1);
     }
 
     private speed(): number {
@@ -248,7 +265,12 @@ export class Session {
 
     private fade(dt: number): void {
         const ms = dt * 1000;
-        if (this.bubble.value && (this.bubbleLeft -= ms) <= 0) this.bubble.value = null;
+        this.wowLeft -= ms;
+        if (this.bubble.value && (this.bubbleLeft -= ms) <= 0) {
+            const { who, cue } = this.bubble.value;
+            this.bubble.value = null;
+            if (cue === 'dry') this.retort(who);
+        }
         if (this.shout.value && (this.shoutLeft -= ms) <= 0) this.shout.value = null;
         // 後面這些是有東西入帳、規則變了：被獎狀或紙蓋住的時候不倒數，不然等他關掉已經不見了
         if (this.paused) return;
@@ -522,28 +544,43 @@ export class Session {
     }
 
     /** 挑一個看得到的人開口。`sees` 只算鏡頭方向，不知道中間隔著布簾或號碼牌，所以先看人在哪個畫面 */
-    private talk(cue: Cue, chance: number, only?: NpcId): void {
-        if (!CHATTY.includes(this.screen.value) || this.bubble.value || (this.screen.value === 'fish' && this.watching) || Math.random() > chance) return;
+    private talk(cue: Cue, chance: number, only?: NpcId): boolean {
+        if (!this.quiet || Math.random() > chance) return false;
         const able = this.game.npcs.filter((n) => (!only || n.id === only) && LINES[n.id][cue] && this.world.sees(n.id));
         const who = able[Math.floor(Math.random() * able.length)];
-        if (!who) return;
-        this.speak(who.id, this.lineOf(who.id, cue));
+        if (who) this.speak(who.id, this.lineOf(who.id, cue), cue);
+        return !!who;
+    }
+    /** 沒有人在講話，而且講了不會吵到看浮標的人 */
+    private get quiet(): boolean {
+        return CHATTY.includes(this.screen.value) && !this.bubble.value && !(this.screen.value === 'fish' && this.watching);
+    }
+    /** 有人喊沒蝦，老闆或旁邊的人回一句 */
+    private retort(to: Bubble['who']): void {
+        if (!this.quiet) return;
+        const able: Bubble['who'][] = this.game.npcs.filter((n) => n.id !== to && LINES[n.id].jeer && this.world.sees(n.id)).map((n) => n.id);
+        if (this.world.sees('boss')) able.push('boss');
+        const who = able[Math.floor(Math.random() * able.length)];
+        if (who) this.speak(who, who === 'boss' ? this.bossLine('dry') : this.lineOf(who, 'jeer'));
     }
     private lineOf(id: NpcId, cue: Cue): string {
         const lines = LINES[id][cue]!;
         return lines[Math.floor(Math.random() * lines.length)]!;
     }
 
-    private speak(who: NpcId | 'boss', text: string): void {
-        this.bubble.value = { who, text, key: ++this.key };
+    private speak(who: NpcId | 'boss', text: string, cue?: Cue): void {
+        this.bubble.value = { who, text, key: ++this.key, ...(cue ? { cue } : {}) };
         this.bubbleLeft = bubbleMs(text);
         this.audio.speak(who, text.length);
     }
 
-    boss(cue: BossCue): void {
+    private bossLine(cue: BossCue): string {
         const lines = BOSS[cue];
         // 用函式給：直接給字串的話，名字裡的 $ 會被當成取代的記號
-        this.speak('boss', lines[Math.floor(Math.random() * lines.length)]!.replace('{name}', () => this.game.save.me.name));
+        return lines[Math.floor(Math.random() * lines.length)]!.replace('{name}', () => this.game.save.me.name);
+    }
+    boss(cue: BossCue): void {
+        this.speak('boss', this.bossLine(cue));
         this.bubbleLeft = Infinity;
     }
 

@@ -57,6 +57,8 @@ const LIFT_TOP_M = 0.4;
 const LIFT_FROM_M = -0.3;
 /** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
 const SECOND_LOWER_M = 0.11;
+/** 頭頂到下巴 */
+const HEAD_M = 0.32;
 const AWE_S = 1.3;
 /** 剛勾到的蝦子連尾巴到多深 */
 const SHRIMP_DEEP_M = 0.45;
@@ -450,22 +452,27 @@ export class World {
         return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
     }
 
+    private personOf(id: string) {
+        return id === 'boss' ? this.boss : this.people.find((p) => p.person.id === id)?.person;
+    }
+
     /** 這個人現在有沒有在畫面裡 */
     sees(id: string): boolean {
-        const p = this.people.find((k) => k.person.id === id);
-        if (!p?.person.root.visible) return false;
-        const v = p.person.top(new THREE.Vector3()).project(this.camera);
+        const person = this.personOf(id);
+        if (!person?.root.visible) return false;
+        const v = person.top(new THREE.Vector3()).project(this.camera);
         return v.z < 1 && Math.abs(v.x) < 0.92 && Math.abs(v.y) < 0.95;
     }
 
     /** 誰在講話：對話泡泡的尾巴要指到他頭上 */
-    speaker(id: string): { x: number; y: number } | null {
-        const person = id === 'boss' ? this.boss : this.people.find((p) => p.person.id === id)?.person;
+    speaker(id: string): { x: number; y: number; chin: number } | null {
+        const person = this.personOf(id);
         if (!person) return null;
         person.talk = Math.max(person.talk, 0.3);
         const v = person.top(new THREE.Vector3());
         const behind = v.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3())) < 0;
-        return behind ? null : this.toScreen(v);
+        const chin = this.toScreen(v.clone().setY(v.y - HEAD_M)).y;
+        return behind ? null : { ...this.toScreen(v), chin };
     }
 
     syncPeople(): void {
