@@ -6,6 +6,7 @@ import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds
 import { EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
+import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
@@ -86,6 +87,8 @@ const SHOUT_MS = 1700;
 const NOTE_MS = 3200;
 /** 收完蝦，重量飛到上面去要半秒；飛完再拿獎出來 */
 const PRIZE_AFTER_S = 0.55;
+/** 回蝦：每多這麼多錢就多飛一枚，最多幾枚 */
+const HANDFUL = { each: 150, most: 4 };
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
 const bubbleMs = (text: string) => 1400 + text.length * 190;
 /** 面對著池子、客人可以隨口搭話的畫面 */
@@ -206,6 +209,9 @@ export class Session {
         this.world = new World(canvas, this.game);
         this.world.setGame(this.game);
         this.world.onPour = (stage, nth) => this.pour(stage, nth);
+        const { counter } = this.world.hall;
+        counter.onBeat = (beat) => this.dealt(beat);
+        counter.onCount = (v) => this.audio.count(v);
         this.syncTv();
         this.syncMe();
         void this.world.hangRoll(honors(this.game.save).map((r) => ({ ...r, shots: [] })));
@@ -421,7 +427,7 @@ export class Session {
     /** 手上沒事：線不在水裡、沒在瞄、老闆沒在倒蝦；或是人在店裡、在櫃台 */
     private get idle(): boolean {
         const at = this.screen.value;
-        return at === 'fish' ? this.game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring : at === 'seats' || at === 'counter';
+        return at === 'fish' ? this.game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring : at === 'seats' || (at === 'counter' && !this.dealing.value);
     }
     /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿。等不到就離開座位的，人在店裡或櫃台再給 */
     private handSlip(): void {
@@ -806,6 +812,7 @@ export class Session {
         this.guide.value = null;
         this.flights.value = [];
         this.incoming.value = { coins: 0, drinks: 0 };
+        this.dealing.value = false;
         this.world.aiming = false;
         this.world.syncPeople();
         this.world.setView(screen === 'chore' ? 'counter' : screen);
@@ -966,18 +973,49 @@ export class Session {
     renew(): boolean {
         return this.paid(this.game.renew());
     }
-    sell(): number {
-        const total = this.game.sell();
-        this.paid(true, 'coins');
-        this.settle();
-        this.boss('sold');
-        return total;
+    /** 老闆在秤蝦、拿錢 */
+    readonly dealing = ref(false);
+    sell(): void {
+        const { net } = this.game.save;
+        const { g } = this.game.quote();
+        this.deal({ net, g, total: this.game.sell() });
     }
     returnRemote(): void {
-        if (!this.game.returnRemote()) return;
-        this.paid(true, 'coins');
+        const total = this.game.returnRemote();
+        if (!total) return;
         this.syncTv();
+        this.world.gladBoss();
+        this.deal({ net: [], g: 0, total });
         this.boss('returned');
+    }
+    /** 錢當下就入帳、存好，畫面上的數字等錢飛到才跳。不用看完，隨時可以走 */
+    private deal(what: Deal): void {
+        // 上一筆還在飛的算已經到了，不然它一落地會把這一筆也一起算進去
+        this.flights.value = [];
+        this.incoming.value = { coins: what.total, drinks: 0 };
+        this.dealing.value = true;
+        this.bubble.value = null;
+        this.world.deal(what);
+        this.persist();
+        this.settle();
+        this.touch();
+    }
+    private dealt(beat: Beat): void {
+        const { audio } = this;
+        if (beat === 'drop') audio.play('weigh');
+        else if (beat === 'read') audio.play('beep');
+        else if (beat === 'ring') audio.play('till');
+        else if (beat === 'shut') audio.play('close');
+        else if (beat === 'pay') {
+            const { coins } = this.incoming.value;
+            this.pocket(Array.from({ length: Math.min(HANDFUL.most, 1 + Math.floor(coins / HANDFUL.each)) }, () => ({ icon: 'coin', ...this.world.cashAt })));
+            // 還遙控器的那一句留著
+            if (!this.bubble.value) this.boss('sold');
+        } else this.dealing.value = false;
+    }
+    /** 不想等：錢馬上給 */
+    hurry(): void {
+        if (this.dealing.value) this.world.hall.counter.skip();
     }
     private syncTv(): void {
         this.world.hall.tv.channel = this.game.save.remote === 'returned' ? 'baseball' : 'stock';

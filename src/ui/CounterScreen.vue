@@ -30,15 +30,15 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
 </script>
 
 <template>
-    <div class="counter">
+    <div class="counter" :class="{ solid: s.dealing.value }" @click="s.hurry()">
         <div class="top">
             <button class="bare" :aria-label="edition === 'ready' ? '設定，有新版' : '設定'" @click="s.sheet.value = 'settings'"><span :class="{ news: edition === 'ready' }"><Icon name="gear" /></span></button>
             <Coins v-show="s.sheet.value !== 'gear'" />
         </div>
 
         <div ref="desk" class="desk"><div class="pile">
-            <button v-if="g.save.remote === 'held'" class="btn gold wide" @click="s.returnRemote()"><Icon name="remote" />還老闆遙控器</button>
-            <div v-if="selling || !timed" class="paper slip">
+            <button v-if="g.save.remote === 'held'" class="btn gold wide" @click.stop="s.returnRemote()"><Icon name="remote" />還老闆遙控器</button>
+            <div v-if="selling || (!timed && !s.dealing.value)" class="paper slip">
                 <template v-if="selling">
                     <header><Icon name="scale" /><h2>回蝦</h2><i v-if="cut" class="seal flat cut">{{ cut }} 折</i><span class="end pen">{{ jin(quote.g) }}</span></header>
                     <div class="body list">
@@ -49,7 +49,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                             <span class="pen sum">{{ money(l.coins) }}</span>
                         </div>
                     </div>
-                    <footer><button class="btn red big wide" @click="s.sell()">回蝦<Price :n="quote.total" /></button></footer>
+                    <footer><button class="btn red big wide" @click.stop="s.sell()">回蝦<Price :n="quote.total" /></button></footer>
                 </template>
 
                 <template v-else-if="g.broke">

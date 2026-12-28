@@ -4,7 +4,7 @@ import { Desk, pitch } from './desk.ts';
 import { Jukebox, type Mood } from './music.ts';
 
 export type Sound =
-    | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit'
+    | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit' | 'weigh' | 'beep' | 'till'
     | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
@@ -39,6 +39,20 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     },
     coins: (d) => d.clip({ name: 'coins', gain: 0.55, room: 0.15 }),
     equip: (d) => d.clip({ name: 'peg', gain: 0.28 }),
+    // 一籃蝦放到秤上：盤子沉一下，蝦還在跳
+    weigh: (d) => {
+        d.clip({ name: 'knock', rate: 0.75, gain: 0.32 });
+        water(d, 0.7, 0.14);
+        for (const at of [0.1, 0.19, 0.31]) d.hiss({ f: vary(3200, 0.2), q: 2, at, dur: 0.03, gain: 0.1 });
+    },
+    // 秤好了
+    beep: (d) => d.tone({ f: 1975, dur: 0.12, gain: 0.07, type: 'square' }),
+    // 收銀機：叮一聲，抽屜彈出來
+    till: (d) => {
+        for (const [f, g] of [[2093, 0.15], [2637, 0.11], [4186, 0.04]] as const) d.tone({ f, dur: 0.8, gain: g, type: 'triangle', room: 0.3 });
+        d.clip({ name: 'slide', at: 0.04, rate: 1.15, gain: 0.42 });
+        d.clip({ name: 'coin', at: 0.13, rate: 0.9, gain: 0.3 });
+    },
     sit: (d) => {
         d.tone({ f: 150, to: 82, dur: 0.12, gain: 0.3 });
         d.clip({ name: 'cloth', gain: 0.35 });

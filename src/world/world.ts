@@ -9,6 +9,7 @@ import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
+import { BOSS_AT, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
@@ -342,7 +343,7 @@ export class World {
         this.roll.receiveShadow = true;
         this.hall.group.add(this.roll);
         for (const still of [this.hall.group, this.mirror.root]) catchLight(still, [this.signLight, this.warm]);
-        this.boss.root.position.set(COUNTER.x + 0.02, 0.32, COUNTER.z - 0.56);
+        this.boss.root.position.set(BOSS_AT.x, BOSS_AT.y, BOSS_AT.z);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
         this.marker = this.makeMarker();
@@ -499,6 +500,7 @@ export class World {
     }
 
     setView(view: View): void {
+        this.hall.counter.stop(this.boss);
         if (view === this.view) return;
         const { pos, look, fov } = this.pose;
         this.hop = { pos: pos.clone(), ...facing(pos, look), fov, done: 0, secs: 0 };
@@ -623,6 +625,17 @@ export class World {
     /** 老闆正在倒蝦，玩家坐著看 */
     get pouring(): boolean {
         return this.view === 'fish' && this.pour.showing;
+    }
+    gladBoss(): void {
+        this.boss.cheer(this.camera.position, 1.1);
+    }
+    /** 老闆把蝦秤一秤、把錢遞過來 */
+    deal(what: Deal): void {
+        this.hall.counter.begin(what);
+    }
+    /** 老闆遞過來的錢在畫面上哪裡 */
+    get cashAt(): { x: number; y: number } {
+        return this.toScreen(this.hall.counter.cash);
     }
     set onPour(tell: Pour['onStage']) {
         this.pour.onStage = (stage, nth) => {
@@ -889,6 +902,7 @@ export class World {
             this.renderer.shadowMap.needsUpdate = true;
         }
         if (this.boss.root.visible) this.boss.tick(dt, t, false);
+        this.hall.counter.tick(dt, t, this.boss);
         this.dog.tick(t);
         this.hall.tick(dt, t);
         this.grill(dt, t);
@@ -978,8 +992,8 @@ export class World {
             look.set(0, tall ? 0.5 : 0.8, -5);
             this.want.fov = tall ? 60 : 44;
         } else if (this.view === 'counter') {
-            pos.set(COUNTER.x + 0.2, 1.34, COUNTER.z + (tall ? 1.72 : 1.75));
-            look.set(COUNTER.x + (tall ? 0.14 : 0.62), tall ? 0.42 : 0.72, COUNTER.z - 0.5);
+            pos.set(COUNTER.x + (tall ? 0.04 : 0.2), 1.34, COUNTER.z + 1.75);
+            look.set(COUNTER.x + (tall ? -0.02 : 0.62), tall ? 0.42 : 0.72, COUNTER.z - 0.5);
             this.want.fov = tall ? 66 : 50;
         } else if (this.view === 'seats') this.stroll.lens(dt, tall, this.want);
         else if (this.view === 'grill') {
