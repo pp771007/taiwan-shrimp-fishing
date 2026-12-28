@@ -23,8 +23,14 @@ export const ROLL = { x: 0, y: 0.7, z: -ROOM.z + 0.09, w: 2.3, h: 0.95 };
 /** 老闆背後的日曆，貼著價目表的左下角：直的手機在櫃台看得到整張 */
 export const CALENDAR = { x: -4.39, y: 1.09, w: 0.4, h: 0.55 };
 export const DOOR = { x: 0, w: 3.2, h: 2.35 };
+/** 左右兩面牆上的窗。`s`：-1 左、1 右 */
+export const WINDOWS = { w: 1.4, h: 0.85, y: 1.55, z: (s: number) => 0.1 * s - 0.2 };
 /** 靠牆放的：洗手台、疊著的備用椅、飲料籃、保麗龍箱。`w` 是沿著牆多長、`d` 是離牆多深 */
 export const SINK = { x: ROOM.x - 0.32, z: 1.9, w: 1.25, d: 0.5 };
 export const SPARES = { x: ROOM.x - 0.35, z: 3.35, w: 0.42, d: 0.42 };
 export const CRATES = { x: ROOM.x - 0.29, z: -1.1, w: 0.54, d: 0.38 };
 export const FOAM = { x: -ROOM.x + 0.34, z: 1.6, w: 0.82, d: 0.48 };
+/** 拖把和水桶、分類垃圾桶；滅火器靠著門那面牆，`w` 一樣是沿著牆 */
+export const MOP = { x: ROOM.x - 0.27, z: 2.83, w: 0.34, d: 0.36 };
+export const BINS = { x: -ROOM.x + 0.27, z: 2.42, w: 0.66, d: 0.34 };
+export const EXTINGUISHER = { x: -2.2, z: ROOM.z - 0.17, w: 0.2, d: 0.2 };

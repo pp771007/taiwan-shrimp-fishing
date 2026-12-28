@@ -178,7 +178,9 @@ export class Batch {
     }
 }
 
-export const box = (w: number, h: number, d: number, r = 0.02, seg = 2) =>
+/** 圓角不到一公分、管子不到半公分粗的，再圓也看不出來，少切幾段 */
+const TINY = { corner: 0.0085, pipe: 0.0055, sides: 5 };
+export const box = (w: number, h: number, d: number, r = 0.02, seg = r < TINY.corner ? 1 : 2) =>
     r > 0 ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d);
 /** 轉角的 L 形薄板（椅腳、籃子的角）：角在原點，兩片往 -x 和 +z 伸出去，從 y = 0 往上長 */
 export function angle(w: number, h: number, wall: number, r = 0.014): THREE.BufferGeometry {
@@ -200,10 +202,10 @@ export function splay(geo: THREE.BufferGeometry, top: number, dx: number, dz: nu
 export const cyl = (top: number, bottom: number, h: number, seg = 20, open = false) => new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
 export const ball = (r: number, seg = 20) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7)));
 export const pill = (r: number, len: number, seg = 14) => new THREE.CapsuleGeometry(r, len, 5, seg);
-export const ring = (r: number, tube: number, seg = 28, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, 8, seg, arc);
+export const ring = (r: number, tube: number, seg = 28, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, tube < TINY.pipe ? TINY.sides : 8, seg, arc);
 export const lathe = (points: readonly (readonly [number, number])[], seg = 24) =>
     new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-export const tube = (points: readonly (readonly [number, number, number])[], r: number, seg = 20, radial = 8) =>
+export const tube = (points: readonly (readonly [number, number, number])[], r: number, seg = 20, radial = r < TINY.pipe ? TINY.sides : 8) =>
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, radial);
 
 /**

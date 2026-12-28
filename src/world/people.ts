@@ -213,6 +213,10 @@ const FULL_PACE = 1.8;
 /** 側身走的時候，步子剩幾成：一前一後的桶子就在腳前腳後 */
 const SIDLE_STEP = 0.35;
 
+/** 伸手：手臂最短縮到幾成、最長伸到幾倍、多快到 */
+const REACH = { least: 0.8, most: 1.6, rate: 15 };
+const [turned, crooked, toward, resting] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
+
 export class Person {
     readonly root = new THREE.Group();
     readonly id: PersonId | 'me';
@@ -231,11 +235,21 @@ export class Person {
     /** 在替人高興，還剩幾秒 */
     private joy = 0;
     private glee = 0;
+    /** 手有多空：0 正在拿東西 */
+    private spare = 1;
     /** 坐著（站著）的時候身體多高 */
     private readonly waist: number;
     private readonly stance: Stance;
-    /** 走路時會擺的手腳，左右各一 */
+    /** 會動的手腳，左右各一 */
     private readonly limbs: { legs: THREE.Group[]; arms: THREE.Group[] } = { legs: [], arms: [] };
+    /** 手掌平常在肩膀的哪裡 */
+    private readonly rests: THREE.Vector3[] = [];
+    private readonly goals: (THREE.Vector3 | null)[] = [null, null];
+    /** 伸手的時候手肘往上抬幾弧度 */
+    private readonly crooks = [0, 0];
+    /** 站櫃台的人：往前彎幾弧度、低頭幾弧度 */
+    lean = 0;
+    dip = 0;
     /** 現在走多快（公尺／秒） */
     pace = 0;
     /** 側身：上半身轉幾弧度，腳和臉還是朝著走的方向 */
@@ -255,7 +269,7 @@ export class Person {
     gaze = 1;
     /** 兩手一起拿東西的時候，東西掛在這裡 */
     readonly grip = new THREE.Group();
-    /** 會走路的人左右兩隻手，從肩膀轉 */
+    /** 左右兩隻手，從肩膀轉。坐著的人兩手握著竿子，沒有分開 */
     get hands(): readonly THREE.Group[] {
         return this.limbs.arms;
     }
@@ -302,18 +316,19 @@ export class Person {
         // 手：袖子到哪裡、皮膚到哪裡
         const both = new Batch();
         for (const s of [-1, 1]) {
-            const arms = stance === 'walk' ? new Batch() : both;
+            const arms = stance === 'sit' ? both : new Batch();
             const shoulder: [number, number, number] = [s * 0.142, 0.315, 0];
             const elbow: [number, number, number] = stance === 'walk' ? [s * 0.212, 0.185, 0] : stance === 'stand' ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
             const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
             armOf(arms, o, s, shoulder, elbow, hand);
-            if (stance !== 'walk') continue;
+            if (stance === 'sit') continue;
             const pivot = new THREE.Group();
             pivot.position.set(...shoulder);
             const arm = arms.build();
             arm.position.set(-shoulder[0], -shoulder[1], -shoulder[2]);
             pivot.add(arm);
             this.limbs.arms.push(pivot);
+            this.rests.push(new THREE.Vector3(...hand).sub(pivot.position));
         }
 
         o.dress(parts);
@@ -322,7 +337,9 @@ export class Person {
         this.torso.add(body.build());
         this.arms = both.build();
         this.head.position.y = 0.55;
-        this.torso.add(this.head, this.arms, this.grip, ...this.limbs.legs, ...this.limbs.arms);
+        this.torso.add(this.head, this.arms, this.grip, ...this.limbs.legs);
+        // 站著的人兩手一起舉（`cheer`），走路的各擺各的
+        for (const arm of this.limbs.arms) (stance === 'stand' ? this.arms : this.torso).add(arm);
         this.face = new Face(skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined, twin?.face);
         this.head.add(this.face.mesh);
 
@@ -378,6 +395,30 @@ export class Person {
         this.wantLook = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(turn), Math.cos(turn))));
         this.nextLook = secs;
     }
+    /** 站著的人伸手到 `at`（世界座標），搆不到就伸長一點；`null` 放回原來的地方。0 是他的右手。`crook`：手肘繞著手臂轉幾弧度，前面有東西擋著要抬起來越過去 */
+    reach(hand: 0 | 1, at: THREE.Vector3 | null, crook = 0): void {
+        this.goals[hand] = at;
+        this.crooks[hand] = crook;
+    }
+    /** 手掌現在在哪裡（世界座標） */
+    palm(hand: 0 | 1, out: THREE.Vector3): THREE.Vector3 {
+        return this.limbs.arms[hand]!.localToWorld(out.copy(this.rests[hand]!));
+    }
+    private stretch(dt: number): void {
+        this.limbs.arms.forEach((arm, i) => {
+            const [rest, goal] = [this.rests[i]!, this.goals[i]];
+            let size = 1;
+            turned.identity();
+            if (goal) {
+                this.arms.worldToLocal(toward.copy(goal)).sub(arm.position);
+                size = Math.max(REACH.least, Math.min(REACH.most, toward.length() / rest.length()));
+                turned.setFromUnitVectors(resting.copy(rest).normalize(), toward.normalize());
+                turned.premultiply(crooked.setFromAxisAngle(toward, this.crooks[i]!));
+            }
+            arm.quaternion.slerp(turned, 1 - Math.exp(-REACH.rate * dt));
+            arm.scale.setScalar(chase(arm.scale.x, size, REACH.rate, dt));
+        });
+    }
     /** 往那邊看，跟著歡呼 */
     cheer(at: THREE.Vector3, secs: number): void {
         this.watch(at, secs);
@@ -398,12 +439,17 @@ export class Person {
         this.look = chase(this.look, this.wantLook * (1 - this.pull), 3.2, dt);
         this.nod = chase(this.nod, this.talk > 0 ? 1 : 0, 8, dt);
         this.talk = Math.max(0, this.talk - dt);
-        this.head.rotation.set(0.14 - this.pull * 0.25 + Math.sin(p * 1.3) * 0.02 + this.nod * Math.sin(t * 15) * 0.055, this.look, Math.sin(p * 0.7) * 0.03 + this.nod * Math.sin(t * 6) * 0.05);
-        this.torso.rotation.x = 0.05 - this.pull * 0.13;
+        this.head.rotation.set(0.14 + this.dip - this.pull * 0.25 + Math.sin(p * 1.3) * 0.02 + this.nod * Math.sin(t * 15) * 0.055, this.look, Math.sin(p * 0.7) * 0.03 + this.nod * Math.sin(t * 6) * 0.05);
+        this.torso.rotation.x = 0.05 + this.lean - this.pull * 0.13;
         this.arms.position.y = Math.sin(p * 1.6) * 0.0035;
         this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008;
         // 手上沒竿子的才舉得起來
-        if (this.stance === 'stand') this.arms.rotation.x -= this.glee * (1.5 + Math.sin(t * 13) * 0.25);
+        if (this.stance === 'stand') {
+            // 高興歸高興，手上有事就先做事
+            this.spare = chase(this.spare, this.goals.some(Boolean) ? 0 : 1, 12, dt);
+            this.arms.rotation.x -= this.glee * this.spare * (1.5 + Math.sin(t * 13) * 0.25);
+            this.stretch(dt);
+        }
         if (this.stance === 'walk') this.walk(dt);
         this.catch.visible = this.pull > 0.4;
         if (this.catch.visible) this.catch.rotation.set(this.arms.rotation.x * -1 + Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
@@ -489,38 +535,58 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
     if (before !== sitter) before?.person.dispose();
     return url;
 }
-/** 門口那隻躺著的土狗 */
+/** 門口那隻躺著的土狗：脖子上有項圈，睡著了偶爾抖一下耳朵、搖一下尾巴 */
 export class Dog {
     readonly root = new THREE.Group();
     private readonly tail: THREE.Group;
     private readonly chest: THREE.Group;
+    private readonly ears: THREE.Group[];
 
     constructor() {
-        const fur = '#c98a4b';
+        const [fur, back, cream] = ['#d39a58', '#b57a3c', '#f6e3c4'];
         const b = new Batch();
-        b.add(pill(0.115, 0.27, 16), fur, { y: 0.115, rx: Math.PI / 2 }, 'matte', (_x, _y, z) => 0.93 + z * 0.3);
-        b.add(ball(0.092, 14), '#f0d9b5', { y: 0.075, z: 0.16, s: [1, 0.8, 1] });
+        // 躺平之前 -z 是背：背上顏色深一點
+        b.add(pill(0.115, 0.27, 28), fur, { y: 0.115, rx: Math.PI / 2 }, 'matte', (_x, _y, z) => 0.97 - 0.2 * Math.max(0, -z / 0.115) ** 2);
+        b.add(ball(0.094, 20), cream, { y: 0.076, z: 0.165, s: [1, 0.82, 1] });
         for (const s of [-1, 1]) {
-            b.add(pill(0.032, 0.17, 10), fur, { x: s * 0.075, y: 0.036, z: 0.31, rx: Math.PI / 2 });
-            b.add(ball(0.036, 10), '#f0d9b5', { x: s * 0.075, y: 0.034, z: 0.42, s: [1, 0.8, 1.2] });
-            b.add(pill(0.055, 0.1, 12), fur, { x: s * 0.105, y: 0.075, z: -0.12, rx: 1.1 });
-            b.add(pill(0.028, 0.11, 8), fur, { x: s * 0.135, y: 0.03, z: -0.03, rx: Math.PI / 2 });
+            b.add(pill(0.033, 0.17, 14), fur, { x: s * 0.075, y: 0.037, z: 0.31, rx: Math.PI / 2 });
+            b.add(ball(0.038, 14), cream, { x: s * 0.075, y: 0.035, z: 0.42, s: [1.05, 0.8, 1.2] });
+            for (const k of [-1, 0, 1]) b.add(ball(0.0135, 10), cream, { x: s * 0.075 + k * 0.02, y: 0.027, z: 0.459 - Math.abs(k) * 0.006 }, 'matte', () => 0.95);
+            b.add(pill(0.06, 0.1, 18), fur, { x: s * 0.105, y: 0.078, z: -0.12, rx: 1.1 });
+            b.add(pill(0.029, 0.11, 12), fur, { x: s * 0.137, y: 0.031, z: -0.03, rx: Math.PI / 2 });
+            b.add(ball(0.031, 12), cream, { x: s * 0.137, y: 0.03, z: 0.045, s: [1, 0.8, 1.15] });
         }
+        // 項圈和牌子
+        b.add(ring(0.083, 0.0125, 30), '#d6231c', { y: 0.118, z: 0.262, rx: 0.24, s: [1, 1, 1] }, 'plastic');
+        b.add(cyl(0.017, 0.017, 0.005, 18), '#ffcf33', { x: 0.052, y: 0.052, z: 0.292, rx: Math.PI / 2 - 0.3 }, 'metal');
         this.chest = b.build();
         const h = new Batch();
-        h.add(ball(0.098, 20), fur, { s: [1, 0.94, 1] });
-        h.add(ball(0.055, 14), '#f0d9b5', { y: -0.028, z: 0.082, s: [0.95, 0.78, 1.2] });
-        h.add(ball(0.019, 10), '#17110f', { y: -0.004, z: 0.146, s: [1.2, 0.85, 0.8] }, 'plastic');
+        h.add(ball(0.098, 28), fur, { s: [1, 0.94, 1] });
+        for (const s of [-1, 1]) h.add(ball(0.044, 16), cream, { x: s * 0.044, y: -0.03, z: 0.052, s: [1, 0.86, 1] });
+        h.add(ball(0.054, 20), cream, { y: -0.028, z: 0.084, s: [0.92, 0.76, 1.2] });
+        h.add(ball(0.0195, 16), '#17110f', { y: -0.003, z: 0.146, s: [1.25, 0.85, 0.8] }, 'plastic');
+        h.add(tube([[-0.02, -0.043, 0.136], [-0.008, -0.036, 0.146], [0, -0.03, 0.149], [0.008, -0.036, 0.146], [0.02, -0.043, 0.136]], 0.0022, 14, 6), '#5a3a26');
         for (const s of [-1, 1]) {
-            h.add(new THREE.ConeGeometry(0.036, 0.085, 12), '#a86a33', { x: s * 0.064, y: 0.098, z: -0.012, rz: s * -0.24 });
-            // 睡著的眼睛：一條彎線
-            h.add(ring(0.0165, 0.0036, 10, Math.PI), '#3a2417', { x: s * 0.042, y: 0.02, z: 0.0865, rz: Math.PI });
+            // 睡著的眼睛：一條彎線；上面兩點眉毛
+            h.add(ring(0.0165, 0.0036, 14, Math.PI), '#3a2417', { x: s * 0.042, y: 0.02, z: 0.0865, rz: Math.PI });
+            h.add(ball(0.0095, 10), cream, { x: s * 0.034, y: 0.052, z: 0.0815, s: [1.2, 0.8, 0.5] });
         }
         const head = h.build();
+        this.ears = [-1, 1].map((s) => {
+            const ear = new Batch()
+                .add(new THREE.ConeGeometry(0.037, 0.088, 18), back, { y: 0.036, s: [1, 1, 0.62] })
+                .add(new THREE.ConeGeometry(0.023, 0.06, 14), '#f0b79a', { y: 0.03, z: 0.0115, s: [1, 1, 0.55] })
+                .build();
+            ear.position.set(s * 0.056, 0.066, -0.01);
+            ear.rotation.z = s * -0.24;
+            head.add(ear);
+            return ear;
+        });
         head.position.set(0, 0.125, 0.33);
         head.rotation.set(0.28, 0.35, 0.1);
         const t = new Batch();
-        t.add(tube([[0, 0, 0], [0, 0.03, -0.09], [0.06, 0.05, -0.16], [0.13, 0.05, -0.15]], 0.021, 16, 8), fur);
+        t.add(tube([[0, 0, 0], [0, 0.03, -0.09], [0.06, 0.05, -0.16], [0.13, 0.05, -0.15]], 0.022, 18, 12), back);
+        t.add(ball(0.0225, 12), cream, { x: 0.13, y: 0.05, z: -0.15, s: [1.3, 1, 1] });
         this.tail = t.build();
         this.tail.position.set(0, 0.1, -0.23);
         this.root.add(this.chest, head, this.tail);
@@ -531,5 +597,7 @@ export class Dog {
         this.chest.scale.set(breath, breath, 1);
         const wag = Math.max(0, Math.sin(t * 0.23)) ** 6;
         this.tail.rotation.y = Math.sin(t * 9) * 0.45 * wag;
+        const twitch = Math.max(0, Math.sin(t * 0.61 + 1)) ** 40;
+        this.ears.forEach((ear, i) => (ear.rotation.x = Math.sin(t * 38 + i) * 0.3 * twitch * (i ? 1 : 0.35)));
     }
 }
