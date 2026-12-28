@@ -8,7 +8,7 @@ export type Sound =
     | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
-    | 'gift' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
+    | 'gift' | 'unveil' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle';
 
 const arp = (d: Desk, notes: string, gap: number, gain: number, dur: number, type: OscillatorType = 'triangle') =>
@@ -158,6 +158,13 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         d.hiss({ f: 2600, to: 5600, q: 0.8, dur: 0.22, gain: 0.16 });
         d.tone({ f: 880, at: 0.18, dur: 0.12, gain: 0.13, type: 'triangle', room: 0.3 });
         d.tone({ f: 1318, at: 0.29, dur: 0.35, gain: 0.13, type: 'triangle', room: 0.3 });
+    },
+    // 紅布一把抽走，底下亮起來，旁邊的人拍手
+    unveil: (d) => {
+        d.clip({ name: 'cloth', gain: 0.6 });
+        d.hiss({ f: 500, to: 3200, q: 0.8, dur: 0.42, gain: 0.4, attack: 0.16 });
+        arp(d, 'C6 E6 G6 C7 E7', 0.06, 0.06, 0.8, 'sine');
+        clap(d, 32, 1.4);
     },
     drink: (d) => {
         d.hiss({ f: 5200, to: 2600, q: 0.7, dur: 0.28, gain: 0.26 });

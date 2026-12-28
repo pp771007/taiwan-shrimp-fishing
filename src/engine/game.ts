@@ -2,7 +2,7 @@
 import {
     BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
-    type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
+    type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { PLAIN, wearKey, type Me, type Wear, type WearKind } from './look.ts';
@@ -64,6 +64,29 @@ export interface Save {
     me: Me;
     /** 買過的衣服帽子 */
     closet: string[];
+    /** 還沒領的獎，先拿到的在前面 */
+    prizes: Prize[];
+}
+
+/** 一個還沒領的獎：雙弓、彩帶蝦、贏了隔壁、贏過榜上第幾個人、蝦王賽冠軍、第一次釣到鎮店蝦 */
+export type Prize =
+    | { kind: 'double' | 'duel'; drink: DrinkId }
+    | { kind: 'ribbon'; drink: DrinkId; coins: number }
+    | { kind: 'rank'; rank: number }
+    | { kind: 'match'; first: boolean }
+    | { kind: 'king' };
+/** 這個獎領下去，多少錢、哪幾罐飲料 */
+export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } {
+    switch (p.kind) {
+        case 'double': case 'duel': return { coins: 0, drinks: [p.drink] };
+        case 'ribbon': return { coins: p.coins, drinks: [p.drink] };
+        case 'rank': {
+            const { coins = 0, drinks = [] } = RIVALS[p.rank - 1]!.reward;
+            return { coins, drinks };
+        }
+        case 'match': return { coins: MATCH_PRIZE, drinks: [] };
+        case 'king': return { coins: 0, drinks: [] };
+    }
 }
 
 /** 剛釣到的這一隻，跟以前釣過的比 */
@@ -133,6 +156,7 @@ export function newSave(): Save {
         taught: [],
         me: { name: '', look: { ...PLAIN } },
         closet: [],
+        prizes: [],
     };
 }
 
@@ -161,11 +185,10 @@ export type GameEvent =
     | { type: 'hourOver'; hour: HourResult }
     | { type: 'ticketEnd'; hour: HourResult }
     | { type: 'kingCaught'; g: number }
-    | { type: 'gift'; drink: DrinkId; why: 'double' | 'ribbon' | 'duel' }
-    | { type: 'prize'; coins: number }
+    | { type: 'gift'; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
     | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId }
-    | { type: 'rankUp'; rival: Rival; rank: number }
+    | { type: 'rankUp'; rank: number }
     | { type: 'npc'; id: NpcId }
     | { type: 'blackout'; on: boolean };
 
@@ -176,8 +199,6 @@ export interface Match {
     rivals: { id: string; name: string; count: number; g: number; at: number[] }[];
     done: boolean;
     won: boolean;
-    /** 第一次當上蝦王 */
-    first: boolean;
 }
 
 /** 鄰座的人找你比一場：先釣到幾隻的贏。不理他就算了，輸了也不扣東西 */
@@ -225,6 +246,8 @@ const SEASON_CAUGHT = 70;
 const NOODLE_CHANCE = 0.55;
 const RIBBON_CHANCE = 0.45;
 const RIBBON_PER_CAST = 0.19;
+/** 彩帶上綁的紅包 */
+export const RIBBON_COINS = [50, 100, 100, 150, 200] as const;
 const BLACKOUT_CHANCE = 0.14;
 const BLACKOUT_MS = 22_000;
 const CHORE_HOURS = 0.5;
@@ -308,8 +331,22 @@ export class Game {
         return true;
     }
 
+    /** 還有獎金沒領的不算 */
     get broke(): boolean {
-        return this.save.ticketMs <= 0 && this.save.coins < TICKETS[0]!.price && this.save.net.length === 0;
+        const { ticketMs, coins, net, prizes } = this.save;
+        return ticketMs <= 0 && net.length === 0 && prizes.reduce((sum, p) => sum + lootOf(p).coins, coins) < TICKETS[0]!.price;
+    }
+
+    /** 領最前面那個獎。錢和飲料這時候才進口袋 */
+    claim(): Prize | null {
+        const { save } = this;
+        const prize = save.prizes.shift();
+        if (!prize) return null;
+        const { coins, drinks } = lootOf(prize);
+        save.coins += coins;
+        if (prize.kind === 'match') save.stats.earned += coins;
+        for (const d of drinks) save.drinks[d] = (save.drinks[d] ?? 0) + 1;
+        return prize;
     }
 
     /** 刷池子換半小時 */
@@ -550,6 +587,7 @@ export class Game {
             if (c.species === 'remote' && save.remote === 'lost') save.remote = 'held';
             if (c.species === 'king') {
                 save.kingAt = save.playedMs;
+                if (!entry) save.prizes.push({ kind: 'king' });
                 out.push({ type: 'kingCaught', g: c.g });
             }
         }
@@ -596,7 +634,7 @@ export class Game {
         if (!this.pay(MATCH_FEE)) return false;
         this.save.seat = null;
         this.match = {
-            leftMs: MATCH_MS, count: 0, g: 0, done: false, won: false, first: false,
+            leftMs: MATCH_MS, count: 0, g: 0, done: false, won: false,
             rivals: MATCH_RIVALS.map((r) => {
                 const n = Math.max(4, Math.round(r.count + this.rng.range(-2.2, 2.2)));
                 return {
@@ -645,9 +683,7 @@ export class Game {
             // 同隻數比重量
             m.won = m.rivals.every((r) => m.count > r.count || (m.count === r.count && m.g > r.g));
             if (m.won) {
-                this.save.coins += MATCH_PRIZE;
-                this.save.stats.earned += MATCH_PRIZE;
-                m.first = !this.save.champion;
+                this.save.prizes.push({ kind: 'match', first: !this.save.champion });
                 this.save.champion = true;
             }
             this.fishing.reset();
@@ -687,16 +723,8 @@ export class Game {
 
     private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon' | 'duel'): void {
         const drink = this.rng.weighted(DRINKS, (d) => d.weight).id;
-        this.addDrink(save, drink);
-        out.push({ type: 'gift', drink, why });
-        if (why === 'ribbon') {
-            const coins = this.rng.pick([50, 100, 100, 150, 200]);
-            save.coins += coins;
-            out.push({ type: 'prize', coins });
-        }
-    }
-    private addDrink(save: Save, id: DrinkId): void {
-        save.drinks[id] = (save.drinks[id] ?? 0) + 1;
+        save.prizes.push(why === 'ribbon' ? { kind: why, drink, coins: this.rng.pick(RIBBON_COINS) } : { kind: why, drink });
+        out.push({ type: 'gift', why });
     }
 
     /** 這一小時的重量超過榜上下一位，當場就換名次；一隻夠大可以一次贏過好幾個 */
@@ -704,9 +732,8 @@ export class Game {
         if (save.window.g > save.best.g) save.best = { g: save.window.g, count: save.window.count };
         for (let next = RIVALS[save.rank]; next && save.best.g >= next.hourG; next = RIVALS[save.rank]) {
             save.rank++;
-            save.coins += next.reward.coins ?? 0;
-            for (const d of next.reward.drinks ?? []) this.addDrink(save, d);
-            out.push({ type: 'rankUp', rival: next, rank: save.rank });
+            save.prizes.push({ kind: 'rank', rank: save.rank });
+            out.push({ type: 'rankUp', rank: save.rank });
         }
     }
 

@@ -53,6 +53,8 @@ const roll = (dt: number) => {
 s.onFrame.add(roll);
 onUnmounted(() => s.onFrame.delete(roll));
 const drinks = computed(() => Object.values(g.value.save.drinks).reduce((a, b) => a + b, 0));
+/** 還在飛過來的先不算 */
+const cans = computed(() => drinks.value - s.incoming.value.drinks);
 const uses = computed(() => g.value.save.baits[g.value.save.bait]);
 const ranking = computed(() => {
     const m = g.value.match;
@@ -100,10 +102,10 @@ const watching = computed(() => g.value && s.watching);
             <div v-if="settled && !card && !fighting" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
-                <button v-if="g.save.sip || drinks" class="cell" @click="s.sheet.value = 'drinks'">
+                <button v-if="g.save.sip || drinks" class="cell" data-bag="drink" @click="s.sheet.value = 'drinks'">
                     <Icon :name="g.save.sip ? `drink:${g.save.sip.drink}` : 'drink'" />
                     <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
-                    <span v-if="drinks" class="count">{{ drinks }}</span>
+                    <span v-if="cans > 0" :key="cans" class="count">{{ cans }}</span>
                 </button>
                 <span v-if="g.save.fullness" class="cell"><Icon name="grill" /><span class="tape">手穩</span></span>
             </div>
@@ -167,5 +169,6 @@ const watching = computed(() => g.value && s.watching);
 
 .tools { position: absolute; right: var(--edge-r); bottom: var(--edge-b); left: var(--edge-l); display: flex; align-items: flex-end; gap: 6px; }
 .tools .icon { width: 54px; height: 54px; }
+.tools .count { animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

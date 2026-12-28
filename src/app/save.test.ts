@@ -28,6 +28,12 @@ describe('帶走與放入存檔', () => {
         expect(fromCode(`  ${toCode(save)}\n`)).toEqual(save);
     });
 
+    it('沒領的獎關掉再開還在；看不懂的獎丟掉', () => {
+        const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }];
+        expect(cleanSave({ ...newSave(), prizes: [...prizes, { kind: 'rank', rank: 99 }, { kind: 'ribbon', drink: 'tea', coins: 9e9 }, null] })?.prizes).toEqual(prizes);
+        expect(cleanSave({ ...newSave(), prizes: undefined })?.prizes).toEqual([]);
+    });
+
     it('少複製一段、貼錯東西都認得出來', () => {
         const code = toCode(newSave());
         for (const bad of ['', 'hello', code.slice(0, 80), code.slice(3), 'SHRIMP1.e30=x']) expect(fromCode(bad)).toBeNull();

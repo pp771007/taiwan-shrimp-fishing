@@ -15,6 +15,7 @@ import MatchSheet from './MatchSheet.vue';
 import Modals from './Modals.vue';
 import NetSheet from './NetSheet.vue';
 import Overlays from './Overlays.vue';
+import PrizeCard from './PrizeCard.vue';
 import SeatsScreen from './SeatsScreen.vue';
 import SettingsSheet from './SettingsSheet.vue';
 import TimeSheet from './TimeSheet.vue';
@@ -39,7 +40,7 @@ const click = (e: Event) => {
 <template>
     <div class="app" @click.capture="click">
         <!-- 鐵門還關著：紙做的畫面先在後面攤開一次，瀏覽器第一次畫紙紋和紙邊要準備一兩百毫秒 -->
-        <template v-if="!ready"><CounterScreen inert /><SeatsScreen inert /><GearSheet inert /><FishScreen inert /></template>
+        <template v-if="!ready"><CounterScreen inert /><SeatsScreen inert /><GearSheet inert /><FishScreen inert /><PrizeCard :prize="{ kind: 'match', first: false }" inert /></template>
         <Transition name="fade" mode="out-in"><component :is="SCREENS[screen]" :key="screen" :inert="s.covered" /></Transition>
         <Overlays />
         <Transition name="fade"><div v-if="paper" class="veil low" @click.self="sheet = null" /></Transition>

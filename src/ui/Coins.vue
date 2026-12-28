@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import Icon from './Icon.vue';
 import { money } from './text.ts';
 
-const { g, onFrame } = useSession();
-const shown = ref(g.value.save.coins);
+const { g, incoming, onFrame } = useSession();
+/** 還在飛過來的先不算 */
+const coins = computed(() => g.value.save.coins - incoming.value.coins);
+const shown = ref(coins.value);
 const bump = ref(0);
 const ROLL_S = 0.45;
 let from = shown.value;
 let left = 0;
 watch(
-    () => g.value.save.coins,
+    coins,
     (now, before) => {
         if (now > before) bump.value++;
         from = shown.value;
@@ -22,7 +24,7 @@ watch(
 const roll = (dt: number) => {
     if (left <= 0) return;
     left = Math.max(0, left - dt);
-    const goal = g.value.save.coins;
+    const goal = coins.value;
     shown.value = goal + (from - goal) * (left / ROLL_S) ** 3;
 };
 onFrame.add(roll);
@@ -30,7 +32,7 @@ onUnmounted(() => onFrame.delete(roll));
 </script>
 
 <template>
-    <span :key="bump" class="led cash" :class="{ bump }"><Icon name="coin" />{{ money(shown) }}</span>
+    <span :key="bump" class="led cash" data-bag="coin" :class="{ bump }"><Icon name="coin" />{{ money(shown) }}</span>
 </template>
 
 <style scoped>

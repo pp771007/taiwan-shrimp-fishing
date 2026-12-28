@@ -3,7 +3,7 @@ import {
     BAITS, COLORFUL, COLORS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
-import { HOURS_KEPT, SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
+import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 
 const KEY = 'taiwan-shrimp-fishing/save';
@@ -23,6 +23,22 @@ const counts = <T extends string>(list: readonly { id: T }[], v: unknown): Parti
         if (n > 0) out[id] = n;
     }
     return out;
+};
+
+const prize = (raw: unknown): Prize[] => {
+    const p = obj(raw);
+    const drink = known(DRINKS, p.drink);
+    switch (p.kind) {
+        case 'double': case 'duel': return drink ? [{ kind: p.kind, drink }] : [];
+        case 'ribbon': {
+            const coins = RIBBON_COINS.find((n) => n === p.coins);
+            return drink && coins ? [{ kind: p.kind, drink, coins }] : [];
+        }
+        case 'rank': return RIVALS[Number(p.rank) - 1] ? [{ kind: p.kind, rank: Number(p.rank) }] : [];
+        case 'match': return [{ kind: p.kind, first: p.first === true }];
+        case 'king': return [{ kind: p.kind }];
+        default: return [];
+    }
 };
 
 /** 外面來的東西一律過這裡：認得的留下，壞掉的補回預設值。整個不像存檔就回 null */
@@ -90,6 +106,7 @@ export function cleanSave(raw: unknown): Save | null {
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
         me: cleanMe(s.me),
         closet: FOR_SALE.filter((k) => Array.isArray(s.closet) && s.closet.includes(k)),
+        prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
     };
 }
 

@@ -77,6 +77,7 @@ function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onS
             release -= STEP;
             if (release <= 0) f.setHold(!red);
         } else if (f.phase === 'landed') game.stow();
+        while (game.claim());
         game.tick(STEP);
         onStep?.();
         minute += STEP;

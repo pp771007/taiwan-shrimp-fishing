@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import { computed, ref, useTemplateRef } from 'vue';
+import { useSession } from '../app/session.ts';
+import { RIVALS, drinkOf } from '../engine/balance.ts';
+import { lootOf, type Prize } from '../engine/game.ts';
+import { prizeOf } from '../engine/look.ts';
+import Icon from './Icon.vue';
+import Price from './Price.vue';
+import Words from './Words.vue';
+import { placeOf, rivalFaces } from './text.ts';
+
+/** 領獎。小的老闆撕張螢光紙直接給；大的蓋著紅布，按了才掀開 */
+const props = defineProps<{ prize: Prize }>();
+const s = useSession();
+const { g } = s;
+const p = props.prize;
+const { coins, drinks } = lootOf(p);
+const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', ribbon: '彩帶上綁著', duel: '贏來的' };
+const why = SMALL[p.kind];
+const rival = p.kind === 'rank' ? RIVALS[p.rank - 1]! : null;
+const title = rival ? `第 ${placeOf((p as { rank: number }).rank)} 名` : p.kind === 'match' ? '蝦王' : '鎮店蝦';
+const wear = rival ? prizeOf(rival.id) : p.kind === 'king' ? prizeOf('king') : p.kind === 'match' && p.first ? prizeOf('champion') : null;
+const on = computed(() => wear !== null && g.value.save.me.look[wear.kind] === wear.item.id);
+
+/** 鐵門還關著的那一次是先畫過的（見 App.vue）：布、光芒、紙花都要畫到 */
+const open = ref(!s.ready.value);
+const box = useTemplateRef<HTMLElement>('box');
+const claim = () => {
+    if (!why && !open.value) {
+        open.value = true;
+        s.claim(true);
+        return;
+    }
+    if (why) s.claim(false);
+    const spots = [...box.value!.querySelectorAll<HTMLElement>('[data-fly]')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { icon: el.dataset.fly!, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    s.closeModal();
+    s.pocket(spots);
+};
+const BITS = 22;
+const HUES = ['#ffd23f', '#e0372c', '#fff8e7', '#3fb8a0', '#ff86ad'];
+/** 紙花從布的位置往外噴；每一片的方向固定，不用亂數，才不會剛好全擠在一邊 */
+const bits = Array.from({ length: BITS }, (_, i) => {
+    const a = (i / BITS) * Math.PI * 2;
+    const far = 150 + ((i * 53) % 90);
+    return { '--x': `${Math.cos(a) * far}px`, '--y': `${Math.sin(a) * far * 0.8 - 90}px`, '--r': `${((i * 137) % 720) - 360}deg`, '--hue': HUES[i % HUES.length]!, '--late': `${(i % 4) * 0.03}s` };
+});
+</script>
+
+<template>
+    <div class="veil">
+        <i v-if="open && !why" class="rays" />
+        <div v-if="why" ref="box" class="board pop small" role="dialog" aria-modal="true">
+            <h2 class="title">{{ why }}</h2>
+            <div class="goods">
+                <p v-if="coins" class="coins"><Icon name="coin" data-fly="coin" /><Price :n="coins" /></p>
+                <div v-for="d in drinks" :key="d" class="can"><Icon :name="`drink:${d}`" :data-fly="`drink:${d}`" /><b>{{ drinkOf(d).name }}</b><p><Words :text="drinkOf(d).effect" /></p></div>
+            </div>
+            <button class="btn red big wide" @click="claim">領取</button>
+        </div>
+
+        <div v-else ref="box" class="board award" :class="{ open }" role="dialog" aria-modal="true">
+            <h2 class="title">{{ title }}</h2>
+            <div v-if="rival" class="who faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
+            <div v-else-if="p.kind === 'match'" class="who cup"><img :src="s.face('me')" alt="" /><Icon name="trophy" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
+            <p v-if="rival" class="quote"><Words :text="rival.line" /></p>
+            <div class="stand">
+                <div class="goods">
+                    <span v-if="coins" class="thing"><Icon name="coin" data-fly="coin" /><Price :n="coins" /></span>
+                    <span v-for="d in drinks" :key="d" class="thing"><Icon :name="`drink:${d}`" :data-fly="`drink:${d}`" />{{ drinkOf(d).name }}</span>
+                    <button v-if="wear" class="thing" :disabled="on || !open" @click="s.putOn(wear.kind, wear.item.id)">
+                        <img :src="s.tryOn(wear.kind, wear.item.id)" alt="" />{{ wear.item.name }}<b class="tape">{{ on ? (wear.kind === 'top' ? '穿著' : '戴著') : wear.kind === 'top' ? '穿上' : '戴上' }}</b>
+                    </button>
+                </div>
+                <svg class="cloth" viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M14 20Q80 4 150 7t136 13l12 112q-13 15-26 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-13 14-24-1z" fill="#c01f1a" />
+                    <path d="M62 14l-14 120M112 9l-8 126M160 8l2 127M208 10l10 125M252 14l20 118" fill="none" stroke="#7f0d0b" stroke-width="7" opacity=".5" />
+                    <path d="M80 12l-12 118M130 8l-5 124M184 9l6 124M230 12l14 118" fill="none" stroke="#f0604f" stroke-width="5" opacity=".55" />
+                    <path d="M2 129q13 15 24 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 13 14 26-3" fill="none" stroke="#ffd23f" stroke-width="5" />
+                </svg>
+            </div>
+            <button class="btn red big wide" @click="claim">{{ open ? '收下' : '領取' }}</button>
+        </div>
+        <span v-if="open && !why" class="bits" aria-hidden="true"><i v-for="(b, i) in bits" :key="i" :style="b" /></span>
+    </div>
+</template>
+
+<style scoped>
+.board { z-index: 1; }
+.small { gap: 10px; width: min(100%, 320px); }
+.goods { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 16px; }
+.can { display: grid; justify-items: center; font-size: 18px; line-height: 1.3; }
+.can .icon { width: 96px; height: 96px; margin-bottom: 4px; }
+.can b { color: var(--red); font-size: 27px; font-weight: 400; }
+.small .icon { animation: wobble 0.7s 0.25s ease-in-out 2; }
+@keyframes wobble { 25% { rotate: -9deg; } 75% { rotate: 9deg; } }
+.coins { display: flex; align-items: center; gap: 6px; }
+.coins .icon { width: 62px; height: 62px; }
+.coins .price { font-size: 30px; rotate: none; }
+.price::before { display: none; }
+.price :deep(.icon) { display: none; }
+
+.who { position: relative; display: flex; justify-content: center; }
+.who img { width: 96px; height: 104px; border: 5px solid #fff; background: #a9cfe8; box-shadow: 0 2px 6px rgb(60 30 0 / 0.45); object-fit: cover; rotate: -2.5deg; }
+.faces img + img { margin-left: -14px; rotate: 3deg; }
+.who .seal { right: -52px; }
+.cup .icon { position: absolute; left: -48px; bottom: -8px; width: 74px; height: 74px; }
+.quote { position: relative; padding: 7px 15px 8px; border: 3px solid var(--ink); border-radius: 26px 18px 30px 20px / 20px 28px 18px 26px; background: #fff; font-size: 20px; line-height: 1.3; }
+.quote::before { content: ''; position: absolute; bottom: 100%; left: 50%; border: 10px solid transparent; border-top: 0; border-bottom: 12px solid var(--ink); translate: -50% 0; }
+
+/* 布往上抽走：超出台子的部分藏起來 */
+.stand { position: relative; flex: none; display: grid; place-items: center; width: 100%; min-height: 156px; padding: 10px 2px; overflow: hidden; }
+.cloth { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 4px 4px rgb(60 0 0 / 0.4)); transform-origin: 50% 0; animation: breathe 1.5s ease-in-out infinite; will-change: transform; }
+@keyframes breathe { 50% { transform: scale(1.015, 0.965) skewX(0.8deg); } }
+.open .cloth { animation: lift 0.55s cubic-bezier(0.6, -0.25, 0.7, 0.6) both; pointer-events: none; }
+@keyframes lift { 30% { transform: scale(0.96, 1.06); } to { transform: translate(12%, -165%) rotate(9deg) scale(0.8, 1.1); } }
+.thing { display: grid; justify-items: center; gap: 3px; min-width: 76px; font-size: 19px; line-height: 1.2; opacity: 1; }
+.thing .icon { width: 74px; height: 74px; }
+.thing .price { font-size: 24px; rotate: none; }
+.thing img { width: 88px; height: 88px; border: 4px solid #fff; background: #a9cfe8; box-shadow: 0 2px 5px rgb(60 30 0 / 0.45); object-fit: cover; }
+.thing .tape { min-height: 30px; background: var(--grain), var(--yellow); font-size: 18px; font-weight: 400; }
+.thing:disabled .tape { opacity: 0.6; }
+.open .thing { animation: burst 0.5s 0.32s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
+.open .thing:nth-child(2) { animation-delay: 0.42s; }
+.open .thing:nth-child(n + 3) { animation-delay: 0.52s; }
+@keyframes burst { from { transform: scale(0.3); } }
+
+/* 紙後面的光芒：畫到剛好露出紙邊就好，再大慢的手機轉不動 */
+.rays { --size: min(190vmin, 1000px); position: absolute; top: 50%; left: 50%; width: var(--size); aspect-ratio: 1; margin: calc(var(--size) / -2); background: repeating-conic-gradient(#ffdc5e 0 10deg, transparent 10deg 20deg), radial-gradient(circle, #ffd23f, transparent 70%); -webkit-mask: radial-gradient(circle, rgb(0 0 0 / 0.85) 38%, transparent 68%); mask: radial-gradient(circle, rgb(0 0 0 / 0.85) 38%, transparent 68%); animation: spin 14s linear infinite, shine 0.4s 0.25s both; pointer-events: none; will-change: transform; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes shine { from { opacity: 0; } }
+.bits { position: absolute; top: 58%; left: 50%; z-index: 2; pointer-events: none; }
+.bits i { position: absolute; width: 11px; height: 17px; background: var(--hue); opacity: 0; animation: scatter 1.25s calc(0.3s + var(--late)) cubic-bezier(0.15, 0.7, 0.4, 1) both; will-change: transform; }
+@keyframes scatter { from { opacity: 1; transform: none; } 55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); } to { opacity: 0; transform: translate(calc(var(--x) * 1.08), calc(var(--y) + 150px)) rotate(calc(var(--r) * 1.8)); } }
+
+@media (max-height: 660px) {
+    .award { gap: 7px; }
+    .award .title { font-size: 34px; }
+    .who img { width: 74px; height: 80px; }
+    .who .seal { font-size: 19px; }
+    .cup .icon { left: -50px; width: 58px; height: 58px; }
+    .quote { font-size: 18px; }
+    .stand { min-height: 142px; }
+}
+/* 橫著拿：人一欄、獎品一欄，鈕才不會蓋住 */
+@media (max-height: 440px) and (min-aspect-ratio: 1/1) {
+    .award { display: grid; grid-template-columns: auto minmax(0, 1fr); place-items: center; gap: 5px 14px; width: min(100%, 560px); padding-block: 0 4px; }
+    .award > * { grid-column: 2; }
+    .award > .title, .award > .btn { grid-column: 1 / -1; }
+    .award > .who { grid-column: 1; margin: 0 56px 8px 52px; }
+    .award > .quote { display: none; }
+    .award > .stand:nth-child(2) { grid-column: 1 / -1; }
+    .award > .stand { min-height: 128px; padding-block: 4px; }
+    .thing .icon, .thing img { width: 62px; height: 62px; }
+    .small { display: grid; grid-template-columns: 1fr; gap: 6px; width: min(100%, 420px); padding-block: 18px 16px; }
+    .small .title { font-size: 28px; }
+    .can .icon { width: 64px; height: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cloth, .rays, .thing, .small .icon { animation: none !important; }
+    .open .cloth, .bits { display: none; }
+}
+</style>

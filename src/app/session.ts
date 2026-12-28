@@ -1,8 +1,8 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
-import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
-import { EASY_CAUGHT, Game, featOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Save } from '../engine/game.ts';
+import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import type { Look, Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
@@ -23,7 +23,7 @@ export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'settings' | 'net' | 
 export type Modal =
     | { kind: 'ticketEnd'; hour: HourResult }
     | { kind: 'hour'; hour: HourResult }
-    | { kind: 'rankUp'; rival: Rival; rank: number }
+    | { kind: 'prize'; prize: Prize; key: number }
     | { kind: 'matchEnd'; match: Match }
     | { kind: 'king'; g: number }
     | { kind: 'cooked'; stars: number; why: Uneaten }
@@ -47,9 +47,13 @@ export interface Shout {
 }
 /** 沒什麼吃到的原因：焦了、沒熟、放太少隻 */
 export type Uneaten = 'burnt' | 'raw' | 'few';
-interface Gift {
-    drink: DrinkId;
-    why: string;
+/** 領到的東西從紙上飛出去。`bag`：飛到哪裡 */
+export interface Flight {
+    icon: string;
+    bag: 'coin' | 'drink';
+    x: number;
+    y: number;
+    nth: number;
     key: number;
 }
 export interface Note {
@@ -76,6 +80,8 @@ const SAVE_EVERY_S = 12;
 const ARRIVE_S = 0.7;
 const SHOUT_MS = 1700;
 const NOTE_MS = 3200;
+/** 收完蝦，重量飛到上面去要半秒；飛完再拿獎出來 */
+const PRIZE_AFTER_S = 0.55;
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
 const bubbleMs = (text: string) => 1400 + text.length * 190;
 /** 面對著池子、客人可以隨口搭話的畫面 */
@@ -147,9 +153,9 @@ export class Session {
     readonly tally = ref(1);
     readonly shout = shallowRef<Shout | null>(null);
     readonly notes = shallowRef<Note[]>([]);
-    readonly gift = shallowRef<Gift | null>(null);
-    /** 一次拿到兩罐的時候，一罐一罐來 */
-    private readonly gifts: Gift[] = [];
+    readonly flights = shallowRef<readonly Flight[]>([]);
+    /** 已經入帳、還在飛的：飛到了畫面上的數字才跳 */
+    readonly incoming = shallowRef({ coins: 0, drinks: 0 });
     /** 下戰帖的人說的那句 */
     readonly dare = ref('');
     readonly bubble = shallowRef<Bubble | null>(null);
@@ -183,7 +189,8 @@ export class Session {
     private shoutLeft = 0;
     private chat = 9;
     private wowLeft = 0;
-    private giftLeft = 0;
+    /** 手上沒事多久了 */
+    private idleS = 0;
     private warnedStorage = false;
     readonly taps = new TapGuard();
 
@@ -334,9 +341,9 @@ export class Session {
         if (this.paused) return;
         this.weigh(ms);
         this.handSlip();
+        this.offer(dt);
         const stale = this.notes.value.filter((n) => (n.left -= ms) <= 0);
         if (stale.length) this.notes.value = this.notes.value.filter((n) => !stale.includes(n));
-        if (this.gift.value && (this.giftLeft -= ms) <= 0) this.nextGift();
     }
 
     /** 剛釣到的放上磅秤，跳完才慶祝 */
@@ -394,14 +401,46 @@ export class Session {
         }
     }
 
+    /** 手上沒事：線不在水裡、沒在瞄、老闆沒在倒蝦；或是人在店裡、在櫃台 */
+    private get idle(): boolean {
+        const at = this.screen.value;
+        return at === 'fish' ? this.game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring : at === 'seats' || at === 'counter';
+    }
     /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿。等不到就離開座位的，人在店裡或櫃台再給 */
     private handSlip(): void {
-        const { hourSlip: hour, game } = this;
-        const at = this.screen.value;
-        const idle = at === 'fish' ? game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring && !game.duel : at === 'seats' || at === 'counter';
-        if (!hour || !idle) return;
+        const { hourSlip: hour } = this;
+        if (!hour || !this.idle || (this.screen.value === 'fish' && this.game.duel)) return;
         this.hourSlip = null;
         this.push({ kind: 'hour', hour });
+    }
+    /** 有獎沒領就拿出來，一次一個。沒領就關掉網頁的，下次進來走到櫃台一樣會拿出來 */
+    private offer(dt: number): void {
+        const [prize] = this.game.save.prizes;
+        this.idleS = prize && this.idle && !this.covered && !this.flights.value.length ? this.idleS + dt : 0;
+        if (prize && this.idleS > PRIZE_AFTER_S) this.push({ kind: 'prize', prize, key: ++this.key });
+    }
+    /** 按了領取：錢和飲料這時候才進口袋。`grand`：掀開紅布的大獎 */
+    claim(grand: boolean): void {
+        const prize = this.game.claim();
+        if (!prize) return;
+        const { coins, drinks } = lootOf(prize);
+        this.incoming.value = { coins, drinks: drinks.length };
+        this.audio.play(grand ? 'unveil' : 'gift');
+        if (grand) this.audio.play(prize.kind === 'rank' ? 'rank' : 'king');
+        buzz(grand ? [30, 60, 40, 40, 160] : 30);
+        this.persist();
+        this.touch();
+    }
+    /** 把領到的收起來：從紙上飛進錢包跟飲料那裡 */
+    pocket(spots: readonly { icon: string; x: number; y: number }[]): void {
+        if (!spots.length) this.incoming.value = { coins: 0, drinks: 0 };
+        this.flights.value = spots.map((spot, nth) => ({ ...spot, nth, bag: spot.icon === 'coin' ? 'coin' : 'drink', key: ++this.key }));
+    }
+    landed(flight: Flight): void {
+        this.flights.value = this.flights.value.filter((f) => f !== flight);
+        const { coins, drinks } = this.incoming.value;
+        this.incoming.value = flight.bag === 'coin' ? { coins: 0, drinks } : { coins, drinks: Math.max(0, drinks - 1) };
+        this.audio.play(flight.bag === 'coin' ? 'coins' : 'equip');
     }
     /** 磅單上的數字跳完，比以前都多 */
     bestHour(g: number): void {
@@ -409,11 +448,6 @@ export class Session {
         buzz([30, 40, 90]);
         this.world.cheer(false);
         this.world.hall.ticker.say(`${this.seatNo} 號 一小時 ${g} 克 最高紀錄`, '#ffd23f');
-    }
-
-    private nextGift(): void {
-        this.gift.value = this.gifts.shift() ?? null;
-        this.giftLeft = NOTE_MS;
     }
 
     /** 規則那邊的東西變了，叫畫面重讀 */
@@ -555,9 +589,6 @@ export class Session {
                 break;
             case 'gift':
                 if (e.why === 'double') audio.announce(6);
-                else audio.play('gift');
-                this.gifts.push({ drink: e.drink, why: { double: '老闆請你', ribbon: '彩帶蝦換到', duel: '你贏了' }[e.why], key: ++this.key });
-                if (!this.gift.value) this.nextGift();
                 break;
             case 'duelAsk':
                 this.dare.value = this.lineOf(e.id, 'dare');
@@ -583,14 +614,9 @@ export class Session {
                 audio.play('bell');
                 this.yell('平手', 'plain');
                 break;
-            case 'prize':
-                audio.play('coins');
-                this.note(`彩帶上綁著 ${e.coins} 元`, 'coin');
-                break;
             case 'rankUp':
-                audio.play('rank');
+                audio.announce(6);
                 this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 登上高手榜第 ${RIVALS.length + 1 - e.rank} 名`, '#ffd23f');
-                this.push({ kind: 'rankUp', rival: e.rival, rank: e.rank });
                 void this.syncRoll();
                 break;
             case 'npc':
@@ -755,6 +781,8 @@ export class Session {
         this.shout.value = null;
         this.card.value = null;
         this.guide.value = null;
+        this.flights.value = [];
+        this.incoming.value = { coins: 0, drinks: 0 };
         this.world.aiming = false;
         this.world.syncPeople();
         this.world.setView(screen === 'chore' ? 'counter' : screen);

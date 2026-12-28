@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onUnmounted, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
-import { drinkOf } from '../engine/balance.ts';
+import Flights from './Flights.vue';
 import Icon from './Icon.vue';
 import Words from './Words.vue';
 
-/** 不用按、自己會消失的東西：旁人講話、大字、小條、老闆請的飲料 */
-const { bubble, shout, notes, gift, screen, world, onFrame } = useSession();
+/** 不用按、自己會消失的東西：旁人講話、大字、小條、飛進口袋的獎 */
+const { bubble, shout, notes, screen, world, onFrame } = useSession();
 const box = useTemplateRef<HTMLElement>('box');
 const words = useTemplateRef<HTMLElement>('words');
 const MARGIN = 12;
@@ -48,7 +48,7 @@ const follow = () => {
     const hit = heads.filter((r) => r.right > left && r.left < left + w && r.bottom > top && r.top < top + el.offsetHeight);
     if (hit.length && !under) top = Math.max(lid, Math.min(...hit.map((r) => r.top)) - el.offsetHeight - 4);
     // 矮螢幕的櫃台會頂到老闆頭上，橫著拿的大字會跟人頭同高；沒地方放就先不放，不要互相蓋住
-    const taken = [...document.querySelectorAll('.desk, .shout > *, .gift, .card .sign, .card .streak, .telling')].map((other) => other.getBoundingClientRect());
+    const taken = [...document.querySelectorAll('.desk, .shout > *, .card .sign, .card .streak, .telling')].map((other) => other.getBoundingClientRect());
     taken.push(...heads);
     const crowded = taken.some((r) => r.left < left + w && r.right > left && r.top < top + el.offsetHeight && r.bottom > top);
     el.style.visibility = crowded ? 'hidden' : '';
@@ -71,12 +71,7 @@ onUnmounted(() => onFrame.delete(follow));
             <p v-for="n in notes" :key="n.key" class="led"><Icon :name="n.icon" />{{ n.text }}</p>
         </TransitionGroup>
 
-        <Transition name="pop">
-            <div v-if="gift" :key="gift.key" class="gift">
-                <Icon :name="`drink:${gift.drink}`" />
-                <div><p>{{ gift.why }}</p><b>{{ drinkOf(gift.drink).name }}</b><p class="dim"><Words :text="drinkOf(gift.drink).effect" /></p></div>
-            </div>
-        </Transition>
+        <Flights />
     </div>
 </template>
 
@@ -98,11 +93,5 @@ onUnmounted(() => onFrame.delete(follow));
 .notes { position: absolute; top: calc(var(--edge-t) + 106px); right: 0; left: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .notes .led { font-size: 20px; }
 
-/* 老闆順手撕一張螢光紙寫的 */
-.gift { position: absolute; top: 24%; left: 50%; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 28px); padding: 16px 24px 17px 14px; background: var(--grain), var(--neon); clip-path: var(--cut); translate: -50% 0; line-height: 1.3; }
-.gift .icon { width: 64px; height: 64px; animation: wobble 0.7s ease-in-out 2; }
-.gift b { color: var(--red); font-size: 28px; font-weight: 400; }
-.gift .dim { font-size: 18px; }
-@keyframes wobble { 25% { rotate: -9deg; } 75% { rotate: 9deg; } }
 @media (min-aspect-ratio: 1/1) { .notes { top: var(--edge-t); } }
 </style>

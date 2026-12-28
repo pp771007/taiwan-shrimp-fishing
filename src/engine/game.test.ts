@@ -284,13 +284,14 @@ describe('釣', () => {
         expect([of('female', 50), of('female', 51), of('male', 91), of('roe', 60), of('female', 40, 'gold')]).toEqual([[], ['破紀錄'], ['破紀錄', '最重'], ['第一次'], ['第一次']]);
     });
 
-    it('雙弓送一罐飲料', () => {
+    it('雙弓送一罐飲料，按了領取才進冰箱', () => {
         const game = seated();
-        game.fishing.catches = netOf(['female', 50], ['male', 80]);
-        game.fishing.phase = 'landed';
+        const cans = () => Object.values(game.save.drinks).reduce((a, b) => a + b, 0);
+        landed(game, ['female', 50], ['male', 80]);
         game.stow();
-        expect(Object.values(game.save.drinks).reduce((a, b) => a + b, 0)).toBe(1);
-        expect(game.drain().some((e) => e.type === 'gift' && e.why === 'double')).toBe(true);
+        expect([cans(), game.save.prizes.map((p) => p.kind)]).toEqual([0, ['double']]);
+        game.claim();
+        expect([cans(), game.save.prizes]).toEqual([1, []]);
     });
 
     it('雙弓很少見：一般鉤子幾乎碰不到，等久一點也不會變多；天秤明顯多，但還是驚喜', () => {
@@ -511,21 +512,26 @@ it('老闆倒蝦的時候沒有蝦來咬，倒完就會', () => {
 });
 
 describe('高手榜、蝦王賽與鎮店蝦', () => {
-    it('這一小時超過榜上的人就換名次、拿到獎勵', () => {
+    it('這一小時超過榜上的人就換名次；獎金領了才入帳，重複按不會多給', () => {
         const game = seated();
         const coins = game.save.coins;
-        game.fishing.catches = netOf(['male', RIVALS[0]!.hourG + 10]);
-        game.fishing.phase = 'landed';
+        landed(game, ['male', RIVALS[0]!.hourG + 10]);
         game.stow();
-        expect(game.save.rank).toBe(1);
+        expect([game.save.rank, game.save.coins]).toEqual([1, coins]);
+        game.claim();
+        game.claim();
         expect(game.save.coins).toBe(coins + RIVALS[0]!.reward.coins!);
     });
 
-    it('以前最好的成績已經超過門檻，打開遊戲就補上名次和獎勵', () => {
+    it('以前最好的成績已經超過門檻，打開遊戲就補上名次，獎一個一個領', () => {
         const game = new Game({ ...newSave(), best: { g: RIVALS[1]!.hourG, count: 9 } }, 1);
-        expect(game.save.rank).toBe(2);
-        expect(game.save.coins).toBe(newSave().coins + RIVALS[0]!.reward.coins!);
-        expect(game.drain().filter((e) => e.type === 'rankUp')).toHaveLength(2);
+        expect(game.save).toMatchObject({ rank: 2, prizes: [{ kind: 'rank', rank: 1 }, { kind: 'rank', rank: 2 }] });
+    });
+
+    it('身上沒錢，但還沒領的獎金夠開單，就不算沒錢', () => {
+        const broke = (rank: number) => new Game({ ...newSave(), coins: 0, prizes: [{ kind: 'rank', rank }] }, 1).broke;
+        expect([RIVALS[0]!.reward.coins! < TICKETS[0]!.price, broke(1)]).toEqual([true, true]);
+        expect([RIVALS[4]!.reward.coins! >= TICKETS[0]!.price, broke(5)]).toEqual([true, false]);
     });
 
     it('一隻夠大，一次贏過好幾個人', () => {
@@ -613,6 +619,7 @@ describe('鄰座的戰帖', () => {
         game.fishing.phase = 'landed';
         game.fishing.catches = [{ species: 'female', g: 50 }];
         game.stow();
+        game.claim();
         expect([game.duel, drinks(), game.save.stats.duels]).toEqual([null, 1, 1]);
     });
 });
