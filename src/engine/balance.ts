@@ -56,7 +56,7 @@ export const SPECIES: readonly Species[] = [
     { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 320, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, moves: { flick: 1, grip: 0.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
     { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 1450, weight: 0.8, fromRank: 5, cunning: 0.55, strength: 1.2, moves: { flick: 1, grip: 0.8, run: 0.8 }, every: [900, 1600], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
     { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 1600, weight: 0.6, fromRank: 6, cunning: 0.8, strength: 1.6, moves: { flick: 1, grip: 1, run: 1 }, every: [820, 1350], flickFor: [420, 640], combo: [1, 2], frail: 1, male: true, big: true },
-    { id: 'king', name: '蝦王', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1700, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, moves: { flick: 1, grip: 1, run: 1 }, every: [720, 1250], flickFor: [420, 640], combo: [1, 3], frail: 1, male: true, big: true },
+    { id: 'king', name: '鎮店蝦', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1700, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, moves: { flick: 1, grip: 1, run: 1 }, every: [720, 1250], flickFor: [420, 640], combo: [1, 3], frail: 1, male: true, big: true },
 ];
 
 export const speciesOf = (id: SpeciesId): Species => SPECIES.find((s) => s.id === id)!;
@@ -71,7 +71,7 @@ export const COLORS: readonly { id: ColorId; name: string; weight: number; worth
 ];
 export const COLOR_CHANCE = 1 / 40;
 export const colorOf = (id: ColorId) => COLORS.find((c) => c.id === id)!;
-/** 身上有東西的（彩帶、遙控器、金項鍊、蝦王）不變色 */
+/** 身上有東西的（彩帶、遙控器、金項鍊、鎮店蝦）不變色 */
 export const COLORFUL: readonly SpeciesId[] = ['female', 'male', 'roe', 'soft', 'kuruma', 'blue'];
 interface Named {
     species: SpeciesId;
@@ -265,5 +265,5 @@ export const MATCH_RIVALS: readonly { id: string; name: string; count: number }[
 export const MATCH_PRIZE = 5000;
 /** 報名費抵得過場地費：比賽釣到的蝦歸自己，不收錢就變成免費的一小時 */
 export const MATCH_FEE = 400;
-/** 蝦王：拿到冠軍之後才會出來，隔這麼多小時一次，時候到了每次下竿的機率 */
+/** 鎮店蝦（「蝦王」只用來叫蝦王賽的冠軍）：拿到冠軍之後才會出來，隔這麼多小時一次，時候到了每次下竿的機率 */
 export const KING = { everyHours: 4, chance: 0.07 };

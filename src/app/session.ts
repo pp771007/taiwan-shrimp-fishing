@@ -259,7 +259,7 @@ export class Session {
         this.taps.hold(ms);
     }
 
-    /** 現在該放什麼音樂。停電和蝦王靠近的時候要安靜 */
+    /** 現在該放什麼音樂。停電和鎮店蝦靠近的時候要安靜 */
     private tune(): void {
         const { game } = this;
         this.audio.setMood(
@@ -550,7 +550,7 @@ export class Session {
                 break;
             case 'kingCaught':
                 audio.play('king');
-                this.world.hall.ticker.say(`${this.seatNo} 號 釣到蝦王！！！`, '#ff5a5a');
+                this.world.hall.ticker.say(`${this.seatNo} 號 釣到鎮店蝦！！！`, '#ff5a5a');
                 this.push({ kind: 'king', g: e.g });
                 break;
             case 'gift':

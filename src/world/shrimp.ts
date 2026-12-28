@@ -310,7 +310,7 @@ export class Shrimp {
             b.add(cyl(0.005, 0.005, 0.05, 6), '#ffc93c', { y: 0.094, z: 0.54, rz: Math.PI / 2 }, 'metal');
             for (const s of [-1, 1]) b.add(cyl(0.004, 0.004, 0.16, 6), '#ffc93c', { x: s * 0.098, y: 0.09, z: 0.45, rx: Math.PI / 2 }, 'metal');
         } else {
-            // 蝦王：背上長的藤壺與青苔、身上掛的舊鉤子、頭上的金冠
+            // 鎮店蝦：背上長的藤壺與青苔、身上掛的舊鉤子、頭上的金冠
             const spots: [number, number, number][] = [[0.07, 0.1, 0.16], [-0.06, 0.115, 0.22], [0.03, 0.135, 0.1], [-0.085, 0.07, 0.09], [0.095, 0.05, 0.25]];
             for (const [x, y, z] of spots) b.add(cyl(0.009, 0.02, 0.022, 9), '#d8cfb4', { x: x * fat, y: y * fat, z, rz: -x * 8, rx: 0.2 });
             for (let i = 0; i < 9; i++) b.add(ball(0.02, 7), i % 2 ? '#4c7a3a' : '#6a9a45', { x: Math.sin(i * 2.4) * 0.07, y: 0.128 * fat - Math.abs(Math.sin(i * 2.4)) * 0.03, z: 0.06 + (i % 5) * 0.045, s: [1.4, 0.5, 1.2] });

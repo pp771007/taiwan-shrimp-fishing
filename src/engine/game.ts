@@ -51,7 +51,7 @@ export interface Save {
     /** 老闆最近收了多少蝦 */
     soldG: number;
     champion: boolean;
-    /** 上次遇到蝦王是玩到什麼時候 */
+    /** 上次遇到鎮店蝦是玩到什麼時候 */
     kingAt: number;
     /** 遙控器：還沒釣到、在身上、還給老闆了 */
     remote: 'lost' | 'held' | 'returned';
@@ -137,7 +137,7 @@ export function newSave(): Save {
     };
 }
 
-/** 從來沒遇過蝦王 */
+/** 從來沒遇過鎮店蝦 */
 const NEVER = -1e12;
 
 export type NpcId = 'uncle' | 'kid' | 'him' | 'her' | 'pro' | 'rider' | 'teacher' | 'chef';

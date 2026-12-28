@@ -248,7 +248,7 @@ const PARTS: Record<string, () => void> = {
     bait() {
         console.table(Object.fromEntries(BAITS.map((b) => [b.name, rates(SKILLS[1]!, (g) => { veteran(g); Object.assign(g.save, { rank: 5, rod: 'soft', hook: 'sharp', bait: b.id }); }, HOURS, 400)])));
     },
-    /** 最後兩關：蝦王賽的勝率、蝦王拉不拉得上來 */
+    /** 最後兩關：蝦王賽的勝率、鎮店蝦拉不拉得上來 */
     finale() {
         for (const s of SKILLS) for (const gear of ['中段', '頂級'] as const) {
             const rng = new Rng(9);
@@ -271,7 +271,7 @@ const PARTS: Record<string, () => void> = {
                 met += game.drain().filter((e) => e.type === 'omen').length;
                 if (game.save.dex.king) king++;
             }
-            console.log(s.name, gear, `比賽平均 ${(count / 40).toFixed(1)} 隻、勝率 ${(won / 0.4).toFixed(0)}%；一小時遇到蝦王 ${(met / 40).toFixed(1)} 次、釣起 ${(king / 0.4).toFixed(0)}%`);
+            console.log(s.name, gear, `比賽平均 ${(count / 40).toFixed(1)} 隻、勝率 ${(won / 0.4).toFixed(0)}%；一小時遇到鎮店蝦 ${(met / 40).toFixed(1)} 次、釣起 ${(king / 0.4).toFixed(0)}%`);
         }
     },
     choice() {

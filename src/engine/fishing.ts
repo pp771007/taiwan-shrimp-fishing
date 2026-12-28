@@ -71,7 +71,7 @@ export interface FishingEnv {
     rank: number;
     /** 0 第一次玩 … 1 老手：訊號多複雜 */
     seasoned: number;
-    /** 下一隻指定是誰（彩帶蝦、蝦王） */
+    /** 下一隻指定是誰（彩帶蝦、鎮店蝦） */
     lure: SpeciesId | null;
     /** 停電的時候蝦子以為天黑了，比較敢吃。用問的：線在水裡才停電也算 */
     dark: () => boolean;
@@ -255,7 +255,7 @@ export class Fishing {
     get baited(): BaitId {
         return this.env?.bait.id ?? 'dry';
     }
-    /** 蝦王正在這條線附近 */
+    /** 鎮店蝦正在這條線附近 */
     get stalked(): boolean {
         return this.env?.lure === 'king' && (this.phase === 'flying' || this.phase === 'soak' || this.phase === 'bite' || this.phase === 'fight');
     }
@@ -287,7 +287,7 @@ export class Fishing {
         if (last && Math.hypot(last.x - this.spot.x, last.z - this.spot.z) >= SAME_SPOT_M) this.scatter();
         this.lastSpot = { ...this.spot };
         const hurry = 1 - clamp(heldMs / BALANCE_SETTLE_MS, 0, 1);
-        // 蝦王的預兆都出現了，不可以輸給運氣
+        // 鎮店蝦的預兆都出現了，不可以輸給運氣
         this.tangled = env.lure === 'king' ? null : env.rig.balance && this.rng.chance(hurry * BALANCE_TANGLE_MAX) ? 'tangle'
             : this.rng.chance(env.noodle(this.spot.x, this.spot.z)) ? 'noodle' : null;
         this.enter('flying', FLY_MS);

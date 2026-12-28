@@ -118,7 +118,7 @@ const trying = computed(() => (Object.keys(CLOSET) as WearKind[]).flatMap((kind)
     const item = (CLOSET[kind] as readonly Wear[]).find((x) => x.id === look[kind])!;
     return mine(kind, item) ? [] : [{ kind, item }];
 }));
-const prizeFrom = (prize: string) => (prize === 'champion' ? '拿到蝦王賽冠軍' : prize === 'king' ? '釣到蝦王' : `贏過${RIVALS.find((r) => r.id === prize)!.name}`);
+const prizeFrom = (prize: string) => (prize === 'champion' ? '拿到蝦王賽冠軍' : prize === 'king' ? '釣到鎮店蝦' : `贏過${RIVALS.find((r) => r.id === prize)!.name}`);
 const locked = computed(() => trying.value.find((t) => t.item.prize)?.item);
 const cost = computed(() => trying.value.reduce((sum, t) => sum + (t.item.price ?? 0), 0));
 const short = computed(() => cost.value - g.value.save.coins);

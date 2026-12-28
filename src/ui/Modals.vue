@@ -87,7 +87,7 @@ const look = computed(() => {
             </template>
 
             <template v-else-if="m.kind === 'king'">
-                <h2 class="title">蝦王</h2>
+                <h2 class="title">鎮店蝦</h2>
                 <div class="king"><img :src="s.photo('king')" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
                 <p class="sum"><span class="pen">{{ m.g }}</span> 克</p>
                 <WonWear v-if="g.save.dex.king?.count === 1" from="king" />

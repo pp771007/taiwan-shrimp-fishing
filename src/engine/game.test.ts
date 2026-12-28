@@ -390,7 +390,7 @@ describe('釣', () => {
         expect(game.drain().some((e) => e.type === 'scatter')).toBe(true);
     });
 
-    it('最爛的裝備、勾在嘴邊的蝦王，線紅就放、不紅就拉也拉得上來', () => {
+    it('最爛的裝備、勾在嘴邊的鎮店蝦，線紅就放、不紅就拉也拉得上來', () => {
         const took = Array.from({ length: 12 }, (_, i) => {
             const game = seated({}, i + 1);
             fight(game);
@@ -529,7 +529,7 @@ it('老闆倒蝦的時候沒有蝦來咬，倒完就會', () => {
     run(game, () => game.fishing.phase === 'bite', 25_000);
 });
 
-describe('蝦王榜與蝦王', () => {
+describe('蝦王榜、蝦王賽與鎮店蝦', () => {
     it('這一小時超過榜上的人就換名次、拿到獎勵', () => {
         const game = seated();
         const coins = game.save.coins;
@@ -565,7 +565,7 @@ describe('蝦王榜與蝦王', () => {
         expect(game.startMatch()).toBe(false);
     });
 
-    it('蝦王賽贏了才會遇到蝦王', () => {
+    it('蝦王賽贏了才會遇到鎮店蝦', () => {
         const omens = (champion: boolean) => {
             const game = seated({ champion, rank: 8 });
             let n = 0;

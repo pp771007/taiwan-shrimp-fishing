@@ -30,7 +30,7 @@ export const MOUTHS = [
     { id: 'tongue', name: '吐舌' }, { id: 'open', name: '張嘴' }, { id: 'flat', name: '抿嘴' }, { id: 'pout', name: '嘟嘴' }, { id: 'lips', name: '口紅' },
 ] as const;
 export const BEARDS = [{ id: 'none', name: '沒鬍子' }, { id: 'mustache', name: '八字鬍' }, { id: 'goatee', name: '山羊鬍' }, { id: 'full', name: '落腮鬍' }] as const;
-/** 沒寫價錢也沒寫 `prize` 的一開始就有。`prize`：贏過榜上的誰、拿到冠軍、釣到蝦王 */
+/** 沒寫價錢也沒寫 `prize` 的一開始就有。`prize`：贏過榜上的誰、拿到冠軍、釣到鎮店蝦 */
 export interface Wear<T extends string = string> {
     id: T;
     name: string;
