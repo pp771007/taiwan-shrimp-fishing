@@ -24,7 +24,7 @@
 
 同一種蝦還有白玉、粉紅、墨黑、黃金。哪一竿會中，老闆也不知道。
 
-<p align="center"><img src="docs/readme/rivals.webp" alt="蝦王榜：小寶、阿哲與小雯、阿凱、陳會計、鴻哥、林老師、小高、阿土伯" width="640"></p>
+<p align="center"><img src="docs/readme/rivals.webp" alt="高手榜：小寶、阿哲與小雯、阿凱、陳會計、鴻哥、林老師、小高、阿土伯" width="640"></p>
 
 一小時釣得比他重，名字就換你的。贏過阿土伯，去報名**蝦王賽**。聽說池底有一隻，開幕那天就在了。
 

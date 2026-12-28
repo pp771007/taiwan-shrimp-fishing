@@ -48,7 +48,7 @@ const high = (n: number) => `${(n / full) * 100}%`;
         </figure>
         <div v-if="before || recent.length > 1" class="chart" role="img" :aria-label="`最近 ${recent.length} 小時：${recent.join('、')} 克`">
             <i v-for="(n, i) in recent" :key="i" :class="{ now: i === recent.length - 1 }" :style="{ height: i === recent.length - 1 ? high(shown) : high(n) }" />
-            <span v-if="before" class="mark" :style="{ bottom: high(before) }"><Icon name="crown" />{{ money(before) }}</span>
+            <span v-if="before" class="mark" :style="{ bottom: high(before) }"><Icon name="medal" />{{ money(before) }}</span>
         </div>
     </div>
   </div>
@@ -70,7 +70,7 @@ const high = (n: number) => `${(n / full) * 100}%`;
 figure { flex: none; margin: 0; rotate: -2deg; }
 figure img { display: block; width: 104px; height: 92px; border: 4px solid #fff; background: #a9cfe8; box-shadow: 0 2px 5px rgb(60 30 0 / 0.4); object-fit: contain; }
 figcaption { margin-top: 5px; font-size: 17px; }
-/* 最近幾小時，一根一小時；皇冠那條線是以前最好的一次 */
+/* 最近幾小時，一根一小時；獎牌那條線是以前最好的一次 */
 .chart { position: relative; display: flex; flex: 1; align-items: flex-end; gap: 6px; max-width: 170px; height: 100px; margin-top: 24px; border-bottom: 2px solid var(--red); }
 .chart i { flex: 1; max-width: 26px; min-height: 2px; background: #eab6ad; }
 .chart .now { background: var(--red); }

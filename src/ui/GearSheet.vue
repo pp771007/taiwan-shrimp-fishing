@@ -63,12 +63,12 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 
         <template v-for="(r, i) in rows" :key="`${tab}${r.id}`">
         <!-- 後面這些要名次夠才買得到：先講自己第幾名，點了看榜 -->
-        <button v-if="locked(r) && !locked(rows[i - 1]!)" class="mine" @click="s.sheet.value = 'board'"><Icon name="crown" /><span>你現在<b>第 {{ placeOf(g.save.rank) }} 名</b></span><span class="end">看蝦王榜 ›</span></button>
+        <button v-if="locked(r) && !locked(rows[i - 1]!)" class="mine" @click="s.sheet.value = 'board'"><Icon name="podium" /><span>你現在<b>第 {{ placeOf(g.save.rank) }} 名</b></span><span class="end">看高手榜 ›</span></button>
         <div class="line" :class="{ using: r.using, locked: locked(r) }">
             <span class="pack"><Icon :name="`${tab}:${r.id}`" /></span>
             <div class="grow"><h3>{{ r.name }}<small v-if="r.left"> 剩 {{ r.left }}</small></h3><p class="dim"><Words :text="r.note" /></p></div>
             <div class="act">
-                <p v-if="locked(r)" class="dim lock"><Icon name="crown" />第 {{ placeOf(r.fromRank) }} 名開賣</p>
+                <p v-if="locked(r)" class="dim lock"><Icon name="podium" />第 {{ placeOf(r.fromRank) }} 名開賣</p>
                 <template v-else>
                     <span v-if="r.using" class="now"><Icon name="check" />用這個</span>
                     <button v-else-if="r.has" class="btn small green" @click="use(r)">換上</button>

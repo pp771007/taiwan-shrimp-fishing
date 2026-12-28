@@ -1,4 +1,4 @@
-/** 一整間蝦場：錢、時間、座位、鄰座、裝備、蝦王榜。釣一隻蝦的過程在 `fishing.ts` */
+/** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
     BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
@@ -46,7 +46,7 @@ export interface Save {
     /** 最近幾個小時各釣幾克，新的在後面 */
     hours: number[];
     best: { g: number; count: number };
-    /** 蝦王榜贏過幾個人 */
+    /** 高手榜贏過幾個人 */
     rank: number;
     /** 老闆最近收了多少蝦 */
     soldG: number;

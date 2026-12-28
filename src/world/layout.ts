@@ -18,7 +18,7 @@ export const FRIDGE = { x: -5.75, z: -4.65 };
 export const GRILL = { x: 4.5, z: -3.95, top: FLOOR_Y + 0.86 };
 /** 牆上的全身鏡，在電視底下 */
 export const MIRROR = { x: 2.95, y: FLOOR_Y + 0.98, z: -ROOM.z + 0.115, w: 0.78, h: 1.72 };
-/** 牆上的蝦王榜，在跑馬燈底下 */
+/** 牆上的高手榜，在跑馬燈底下 */
 export const ROLL = { x: 0, y: 0.7, z: -ROOM.z + 0.09, w: 2.3, h: 0.95 };
 /** 老闆背後的日曆，貼著價目表的左下角：直的手機在櫃台看得到整張 */
 export const CALENDAR = { x: -4.39, y: 1.09, w: 0.4, h: 0.55 };

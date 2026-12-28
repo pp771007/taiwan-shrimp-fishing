@@ -49,7 +49,7 @@ canvas, #app { visibility: hidden; }
 .step p { margin: 4px 0 0; font-size: 22px; line-height: 1.32; text-wrap: balance; }
 .step i { position: absolute; top: 20px; left: 22px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--red); color: #fff; font: 900 24px 'Shrimp Sign'; }
 
-/* 蝦王榜 */
+/* 高手榜 */
 .honorp { position: relative; padding: 0 54px 24px; background: var(--grain), #f7cf2e; }
 .honorp::before, .honorp::after { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; width: 42px; padding-top: 88px; background: var(--grain), #1a3fa0; color: #ffe27a; font: 26px 'Shrimp Hand'; letter-spacing: .7em; writing-mode: vertical-rl; }
 .honorp::before { content: '竿竿不落空'; right: 0; }
@@ -213,19 +213,25 @@ async function panels() {
             { hair: 'side', hairColor: 4, eyes: 'droop', brow: 'thick', mouth: 'smile', beard: 'mustache', glasses: 'square', skin: 2, top: 'team', topColor: 5, shape: 'square', mark: 'wrinkle' },
         ];
         const HIDDEN = 3;
+        /** 全部用同一台相機拍，要一張拍完再拍下一張 */
+        const each = async (list, take) => {
+            const out = [];
+            for (const [i, x] of list.entries()) out.push(await take(x, i));
+            return out;
+        };
         return {
             hand: ICONS.hand,
-            shrimp: photograph(renderer, scene.environment, 'male', 420),
-            rivals: RIVALS.map((r) => ({ ...r, faces: (r.id === 'couple' ? ['him', 'her'] : [r.id]).map((id) => portrait(renderer, id, 260)) })),
-            species: SPECIES.map((x, i) => ({ name: i < SPECIES.length - HIDDEN ? x.name : '？？？', none: i >= SPECIES.length - HIDDEN, url: photograph(renderer, scene.environment, x.id, 260) })),
-            faces: FACES.map((f) => portrait(renderer, { ...PLAIN, ...f }, 260, 'face')),
+            shrimp: await photograph(renderer, scene.environment, 'male', 420),
+            rivals: await each(RIVALS, async (r) => ({ ...r, faces: await each(r.id === 'couple' ? ['him', 'her'] : [r.id], (id) => portrait(renderer, id, 260)) })),
+            species: await each(SPECIES, async (x, i) => ({ name: i < SPECIES.length - HIDDEN ? x.name : '？？？', none: i >= SPECIES.length - HIDDEN, url: await photograph(renderer, scene.environment, x.id, 260) })),
+            faces: await each(FACES, (f) => portrait(renderer, { ...PLAIN, ...f }, 260, 'face')),
         };
     });
     const hand = (x, y) => `<g transform="translate(${x} ${y}) scale(1.45)"><g stroke="#fff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">${art.hand}</g>${art.hand}</g>`;
     const shots = {
         enter: `<div class="door"><span class="btn red"><i class="bulbs"></i>進場開釣</span></div>`,
         howto: `<div class="plate-y"><h2>怎麼釣</h2><div class="steps">${STEPS.map(([name, text, draw], i) => `<div class="step">${pond(draw(hand, art.shrimp))}<i>${i + 1}</i><b>${name}</b><p>${text}</p></div>`).join('')}</div></div>`,
-        rivals: `<div class="honorp"><h2>蝦王榜</h2><div class="rivals">${art.rivals.map((r) => `<div class="rival"><span class="pics">${r.faces.map((u) => `<img src="${u}">`).join('')}</span><span><strong>${r.name}</strong><small>${r.title}</small></span><q>${r.line}</q></div>`).join('')}</div></div>`,
+        rivals: `<div class="honorp"><h2>高手榜</h2><div class="rivals">${art.rivals.map((r) => `<div class="rival"><span class="pics">${r.faces.map((u) => `<img src="${u}">`).join('')}</span><span><strong>${r.name}</strong><small>${r.title}</small></span><q>${r.line}</q></div>`).join('')}</div></div>`,
         shrimps: `<div class="wallp"><h2 class="sign">池底有什麼</h2><div class="shots">${art.species.map((x) => `<div class="shot${x.none ? ' none' : ''}"><b><img src="${x.url}"></b><span>${x.name}</span></div>`).join('')}</div></div>`,
         faces: `<div class="album"><h2 class="sign">先拍張大頭貼</h2><div class="stick">${art.faces.map((u) => `<img src="${u}">`).join('')}</div></div>`,
     };

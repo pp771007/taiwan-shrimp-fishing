@@ -51,7 +51,7 @@ export type Place = 'mirror' | 'grill' | 'board';
 const PLACES: readonly { id: Place; stand: Spot; tag: THREE.Vector3; draw: (g: CanvasRenderingContext2D, x: number, y: number) => void }[] = [
     { id: 'mirror', stand: { x: MIRROR.x, z: MIRROR.z + 0.93 }, tag: new THREE.Vector3(MIRROR.x, MIRROR.y + MIRROR.h / 2 + TAG.h * 0.75, MIRROR.z + 0.2), draw: drawFace },
     { id: 'grill', stand: { x: GRILL.x, z: GRILL.z + 0.75 }, tag: new THREE.Vector3(GRILL.x, GRILL.top + 0.62, GRILL.z), draw: drawFire },
-    { id: 'board', stand: { x: ROLL.x, z: ROLL.z + 1 }, tag: new THREE.Vector3(ROLL.x, ROLL.y + ROLL.h / 2 + 0.06, ROLL.z + 0.2), draw: drawCrown },
+    { id: 'board', stand: { x: ROLL.x, z: ROLL.z + 1 }, tag: new THREE.Vector3(ROLL.x, ROLL.y + ROLL.h / 2 + 0.06, ROLL.z + 0.2), draw: drawPodium },
 ];
 /** 一塊牌子對一個地方，椅子排前面 */
 const TAGS = SEATS.length + PLACES.length;
@@ -83,19 +83,23 @@ function drawFire(g: CanvasRenderingContext2D, x: number, y: number): void {
     g.stroke();
 }
 
-function drawCrown(g: CanvasRenderingContext2D, x: number, y: number): void {
-    g.beginPath();
-    for (const [dx, dy] of [[-32, -14], [-15, 2], [0, -30], [15, 2], [32, -14], [25, 28], [-25, 28]] as const) g.lineTo(x + dx, y + dy);
-    g.closePath();
-    g.fillStyle = '#ffb21a';
-    g.fill();
+/** 頒獎台，跟介面上高手榜的圖示同一個樣子 */
+function drawPodium(g: CanvasRenderingContext2D, x: number, y: number): void {
     g.strokeStyle = '#2b2320';
     g.lineWidth = 6;
-    g.stroke();
-    g.fillStyle = '#d6231c';
+    g.lineCap = 'round';
+    for (const [left, top, color] of [[-35, -4, '#dfe6e9'], [12, 7, '#e0955a'], [-12, -29, '#fffdf0']] as const) {
+        g.beginPath();
+        g.rect(x + left, y + top, left === -12 ? 24 : 23, 28 - top);
+        g.fillStyle = color;
+        g.fill();
+        g.stroke();
+    }
     g.beginPath();
-    g.arc(x, y + 11, 6, 0, Math.PI * 2);
-    g.fill();
+    g.moveTo(x - 4, y - 11);
+    g.lineTo(x + 1, y - 15);
+    g.lineTo(x + 1, y + 10);
+    g.stroke();
 }
 
 /** 照鏡子的人頭 */

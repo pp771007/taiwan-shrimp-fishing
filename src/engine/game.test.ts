@@ -529,7 +529,7 @@ it('老闆倒蝦的時候沒有蝦來咬，倒完就會', () => {
     run(game, () => game.fishing.phase === 'bite', 25_000);
 });
 
-describe('蝦王榜、蝦王賽與鎮店蝦', () => {
+describe('高手榜、蝦王賽與鎮店蝦', () => {
     it('這一小時超過榜上的人就換名次、拿到獎勵', () => {
         const game = seated();
         const coins = game.save.coins;

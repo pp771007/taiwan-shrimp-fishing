@@ -589,7 +589,7 @@ export class Session {
                 break;
             case 'rankUp':
                 audio.play('rank');
-                this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 登上蝦王榜第 ${RIVALS.length + 1 - e.rank} 名`, '#ffd23f');
+                this.world.hall.ticker.say(`恭喜 ${this.seatNo} 號 登上高手榜第 ${RIVALS.length + 1 - e.rank} 名`, '#ffd23f');
                 this.push({ kind: 'rankUp', rival: e.rival, rank: e.rank });
                 void this.syncRoll();
                 break;
@@ -818,7 +818,7 @@ export class Session {
     }
 
     private rollKey = '';
-    /** 牆上的蝦王榜：名次、成績、長相有變才重寫 */
+    /** 牆上的高手榜：名次、成績、長相有變才重寫 */
     private async syncRoll(): Promise<void> {
         const { save } = this.game;
         const rows = honors(save);

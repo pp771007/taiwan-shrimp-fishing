@@ -25,7 +25,7 @@ export const rivalFaces = (id: string): PersonId[] => (id === 'couple' ? ['him',
 /** 贏過 `rank` 個人之後是第幾名 */
 export const placeOf = (rank: number) => RIVALS.length + 1 - rank;
 
-/** 蝦王榜上的一個人。牆上那張跟點開看的都用這一份 */
+/** 高手榜上的一個人。牆上那張跟點開看的都用這一份 */
 export interface Honor {
     id: string;
     place: number;

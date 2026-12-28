@@ -26,7 +26,7 @@ export interface Species {
     pricePerJin: number;
     /** 平常被抽到的份量；0 = 只由事件放進來 */
     weight: number;
-    /** 蝦王榜爬到第幾階才開始出現 */
+    /** 高手榜爬到第幾階才開始出現 */
     fromRank: number;
     /** 0 老實 … 1 狡猾：試探次數、會不會搬餌、停留多短 */
     cunning: number;
@@ -230,7 +230,7 @@ export const RENEW_PRICE = 400;
 /** 老闆的肚量：最近回蝦超過這麼重就開始降價，最多降到這個比例 */
 export const BUYBACK = { fullG: 3.3 * JIN_G, perJin: 0.06, floor: 0.7, recoverGPerHour: 1.65 * JIN_G };
 
-// ------ 蝦王榜：一小時釣幾公克
+// ------ 高手榜：一小時釣幾公克
 
 export interface Rival {
     id: string;

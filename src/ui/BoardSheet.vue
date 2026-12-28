@@ -42,7 +42,7 @@ const rest = computed(() => {
 </script>
 
 <template>
-    <Paper :title="mine ? '我的紀錄' : '蝦王榜'" :icon="mine ? 'medal' : 'crown'" look="honor">
+    <Paper :title="mine ? '我的紀錄' : '高手榜'" :icon="mine ? 'medal' : 'podium'" look="honor">
         <div ref="tabs" class="tabs" role="tablist">
             <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="s.sheet.value === t.id" :class="{ on: s.sheet.value === t.id }" @click="s.sheet.value = t.id">{{ t.name }}</button>
         </div>

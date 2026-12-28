@@ -135,7 +135,7 @@ export interface RollEntry {
     beaten: boolean;
     faces: readonly CanvasImageSource[];
 }
-/** 貼在牆上的蝦王榜：跟點開看的那張同一種紙，直著寫，第一名在最右邊 */
+/** 貼在牆上的高手榜：跟點開看的那張同一種紙，直著寫，第一名在最右邊 */
 export function honorRoll(rows: readonly RollEntry[]): THREE.CanvasTexture {
     const [w, h] = [1536, 634];
     const [post, head] = [64, 104];
@@ -165,7 +165,7 @@ export function honorRoll(rows: readonly RollEntry[]): THREE.CanvasTexture {
         g.fillStyle = '#ffe27a';
         g.fillRect(0, head - 5, w, 5);
         g.font = `76px ${FONT.hand}`;
-        [...'蝦王榜'].forEach((c, i) => g.fillText(c, w / 2 + (i - 1) * 150, head / 2));
+        [...'高手榜'].forEach((c, i) => g.fillText(c, w / 2 + (i - 1) * 150, head / 2));
 
         const col = (w - post * 2) / rows.length;
         rows.forEach((r, i) => {

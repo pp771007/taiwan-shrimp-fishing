@@ -194,7 +194,7 @@ export class World {
     /** 蝦王的照片，掛在價目表跟招牌中間 */
     private readonly kingFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.62, (0.62 * KING_PHOTO.h) / KING_PHOTO.w), new THREE.MeshStandardMaterial({ roughness: 0.45 }));
     private kingFace: Promise<string> | null = null;
-    /** 牆上的蝦王榜 */
+    /** 牆上的高手榜 */
     private readonly roll = texturedPlane(ROLL.w, ROLL.h, honorRoll([]));
     private rollOf: unknown = null;
     /** 開店前的準備做完了 */
@@ -475,7 +475,7 @@ export class World {
         this.kingFrame.visible = map !== null;
     }
 
-    /** 重寫牆上的蝦王榜。照片洗好了才換上去 */
+    /** 重寫牆上的高手榜。照片洗好了才換上去 */
     async hangRoll(rows: readonly (Omit<RollEntry, 'faces'> & { shots: readonly Promise<string>[] })[]): Promise<void> {
         this.rollOf = rows;
         const entries = await Promise.all(rows.map(async (r) => ({ ...r, faces: await Promise.all(r.shots.map(picture)) })));
