@@ -1,6 +1,7 @@
 /** 店裡看得到字的東西：招牌、手寫價目表、海報、跑馬燈、電視、時鐘 */
 import * as THREE from 'three';
 import { RENEW_PRICE, TICKETS } from '../engine/balance.ts';
+import type { Almanac } from './almanac.ts';
 import { canvasTexture, penOf, scatter } from './kit.ts';
 import { MARK, drawMark } from './mark.ts';
 
@@ -482,6 +483,34 @@ export function clockFace(): THREE.CanvasTexture {
         g.fillStyle = '#d6231c';
         g.font = `20px ${FONT.ui}`;
         g.fillText('蝦友會敬贈', 0, 42);
+    });
+}
+
+/** 日撕日曆的一張：平日綠字、放假紅字 */
+export function calendarPage({ year, month, day, week, lunar, off }: Almanac): THREE.CanvasTexture {
+    const [w, h] = [384, 528];
+    return canvasTexture(w, h, (g) => {
+        const ink = off ? '#d6231c' : '#127a45';
+        g.fillStyle = '#fdfaf0';
+        g.fillRect(0, 0, w, h);
+        g.textBaseline = 'middle';
+        g.fillStyle = g.strokeStyle = ink;
+        g.font = `42px ${FONT.hand}`;
+        g.textAlign = 'left';
+        g.fillText(`${year}年`, 26, 56);
+        g.textAlign = 'right';
+        g.fillText(`${month}月`, w - 26, 56);
+        g.textAlign = 'center';
+        g.font = `900 270px ${FONT.sign}`;
+        g.fillText(String(day), w / 2, 214);
+        g.fillRect(20, 344, w - 40, 72);
+        g.lineWidth = 4;
+        g.strokeRect(20, 344, w - 40, 164);
+        g.font = `44px ${FONT.hand}`;
+        if (lunar) g.fillText(`農曆${lunar}`, w / 2, 464, w - 64);
+        g.fillStyle = '#fdfaf0';
+        g.font = `900 50px ${FONT.sign}`;
+        [...week].forEach((c, i) => g.fillText(c, w / 2 + (i - 1) * 92, 381));
     });
 }
 

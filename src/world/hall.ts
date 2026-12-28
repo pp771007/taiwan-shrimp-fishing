@@ -1,9 +1,10 @@
 /** 整間店：鐵皮屋、池子、櫃台、冰箱、烤台、電動、門口的夜市街 */
 import * as THREE from 'three';
 import { BUBBLES, POOL, SEATS } from '../engine/pool.ts';
-import { COUNTER, CEILING_Y, CRATES, DOOR, FLOOR_Y, FOAM, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, SINK, SPARES, STOOL_Y, TUBES } from './layout.ts';
+import { almanac } from './almanac.ts';
+import { CALENDAR, COUNTER, CEILING_Y, CRATES, DOOR, FLOOR_Y, FOAM, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, SINK, SPARES, STOOL_Y, TUBES } from './layout.ts';
 import { Batch, angle, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, splay, texturedPlane, tube } from './kit.ts';
-import { FONT, Television, Ticker, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
+import { FONT, Television, Ticker, calendarPage, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
 
 const RED = '#e02b22';
 const STEEL = '#9fb0b3';
@@ -16,7 +17,7 @@ export interface Hall {
     plates: THREE.Mesh[];
     /** 1 = 正常、0 = 停電 */
     setPower: (k: number) => void;
-    /** 牆上的鐘走的是真的時間 */
+    /** 牆上的鐘和日曆是真的時間 */
     tell: (now: Date) => void;
     tick: (dt: number, t: number) => void;
 }
@@ -360,6 +361,31 @@ function lights(group: THREE.Group): THREE.Mesh[] {
     }
     group.add(b.build(false));
     return glow;
+}
+
+/** 日撕日曆：紅底板上釘一疊紙，過了半夜換下一張 */
+function calendar(group: THREE.Group): (now: Date) => void {
+    const { x, y, w, h } = CALENDAR;
+    const z = -ROOM.z + 0.07;
+    const b = new Batch().origin({ x, y, z });
+    b.add(box(w + 0.07, h + 0.13, 0.014, 0.006), '#c8241d', { y: 0.02 });
+    // 還沒撕的那一疊，越底下越歪一點
+    for (let i = 0; i < 3; i++) b.add(box(w + 0.004, h, 0.013, 0), i % 2 ? '#e9e3d2' : '#f7f2e4', { x: (1 - i) * 0.0025, z: 0.0135 + i * 0.013 });
+    b.add(box(w + 0.02, 0.05, 0.05, 0.006), '#e8b53a', { y: h / 2, z: 0.024 });
+    b.add(cyl(0.011, 0.011, 0.02, 12), '#8d9698', { y: h / 2 + 0.056, z: 0.01, rx: Math.PI / 2 }, 'metal');
+    group.add(b.build());
+    let shown = new Date();
+    const page = texturedPlane(w, h, calendarPage(almanac(shown)));
+    page.position.set(x, y, z + 0.047);
+    page.receiveShadow = true;
+    group.add(page);
+    return (now) => {
+        if (now.toDateString() === shown.toDateString()) return;
+        shown = now;
+        const mat = page.material as THREE.MeshLambertMaterial;
+        mat.map!.dispose();
+        mat.map = calendarPage(almanac(now));
+    };
 }
 
 /** 招牌、跑馬燈、價目表、海報、電視、時鐘 */
@@ -775,6 +801,7 @@ export function buildHall(): Hall {
     seats(group);
     alongWalls(group);
     const { glow, hands } = wallThings(group, ticker, tv);
+    const turnPage = calendar(group);
     const halos = [...lights(group), ...glow];
     const paw = counter(group);
     halos.push(fridge(group));
@@ -802,6 +829,7 @@ export function buildHall(): Hall {
         tell(now) {
             const [s, m] = [now.getSeconds(), now.getMinutes()];
             [(now.getHours() + m / 60) / 12, m / 60, s / 60].forEach((k, i) => (hands[i]!.rotation.z = -k * Math.PI * 2));
+            turnPage(now);
         },
         tick(dt, t) {
             if (power > 0.5) {

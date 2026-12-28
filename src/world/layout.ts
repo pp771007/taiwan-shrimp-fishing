@@ -20,6 +20,8 @@ export const GRILL = { x: 4.5, z: -3.95, top: FLOOR_Y + 0.86 };
 export const MIRROR = { x: 2.95, y: FLOOR_Y + 0.98, z: -ROOM.z + 0.115, w: 0.78, h: 1.72 };
 /** 牆上的蝦王榜，在跑馬燈底下 */
 export const ROLL = { x: 0, y: 0.7, z: -ROOM.z + 0.09, w: 2.3, h: 0.95 };
+/** 老闆背後的日曆，貼著價目表的左下角：直的手機在櫃台看得到整張 */
+export const CALENDAR = { x: -4.39, y: 1.09, w: 0.4, h: 0.55 };
 export const DOOR = { x: 0, w: 3.2, h: 2.35 };
 /** 靠牆放的：洗手台、疊著的備用椅、飲料籃、保麗龍箱。`w` 是沿著牆多長、`d` 是離牆多深 */
 export const SINK = { x: ROOM.x - 0.32, z: 1.9, w: 1.25, d: 0.5 };
