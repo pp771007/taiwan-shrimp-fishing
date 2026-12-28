@@ -211,8 +211,6 @@ export class Stroll {
     /** 被牆擋住之後實際退多遠：靠過去馬上到，離開牆慢慢退 */
     private back = HOME.dist;
     private fov = FOV.tall;
-    /** 設定裡的「鏡頭反向」：往右滑是頭往右轉 */
-    flip = false;
     private readonly focus = { ...START };
 
     constructor() {
@@ -270,12 +268,13 @@ export class Stroll {
     }
 
     /**
-     * 店裡的東西跟著手指走，跟瞄準、挑造型一樣：往右滑，房間就往右移。走道窄，滿眼都是房間，
-     * 照「往右滑是頭往右轉」的話房間會往反方向跑，看起來就是轉反了。
+     * 店裡的東西跟著手指走，跟瞄準、挑造型一樣：往右滑，房間就往右移。網頁 3D 的觸控都是這個方向
+     * （A-Frame `look-controls` 的 touch、Pannellum）。搖桿遊戲常見的「往右滑是頭往右轉」（Roblox）不要用：
+     * 走道窄，滿眼都是房間，房間往反方向跑看起來就是轉反了。
      * 按著時不緩衝：慢半拍的話，來回轉的時候也像轉反
      */
     turn(dx: number, dy: number, height: number): void {
-        const k = ((SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2)) * (this.flip ? -1 : 1);
+        const k = (SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2);
         this.yaw += dx * k;
         this.pitch = Math.max(this.lowest, Math.min(PITCH.max, this.pitch - dy * k * PITCH_SHARE));
     }

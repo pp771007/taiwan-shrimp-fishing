@@ -9,10 +9,8 @@ export interface Settings {
     vibrate: boolean;
     /** 省電：解析度降一級、關影子、更新很快的螢幕也只畫六十格左右 */
     saver: boolean;
-    /** 在店裡走的時候，往右滑是頭往右轉，不是房間往右移 */
-    flip: boolean;
 }
-const DEFAULTS: Settings = { music: 0.6, sound: 0.9, vibrate: true, saver: false, flip: false };
+const DEFAULTS: Settings = { music: 0.6, sound: 0.9, vibrate: true, saver: false };
 
 function read(): Settings {
     try {
@@ -23,7 +21,6 @@ function read(): Settings {
             sound: level(s.sound, DEFAULTS.sound),
             vibrate: s.vibrate ?? DEFAULTS.vibrate,
             saver: s.saver ?? DEFAULTS.saver,
-            flip: s.flip ?? DEFAULTS.flip,
         };
     } catch {
         return { ...DEFAULTS };
