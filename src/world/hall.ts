@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BUBBLES, POOL, SEATS } from '../engine/pool.ts';
 import { almanac } from './almanac.ts';
+import { shiny } from './lamps.ts';
 import { CALENDAR, COUNTER, CEILING_Y, CRATES, DOOR, FLOOR_Y, FOAM, FRIDGE, GRILL, LED, RIM_TOP, RIM_W, ROOM, SIGN, SINK, SPARES, STOOL_Y, TUBES } from './layout.ts';
 import { Batch, angle, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, pill, ring, scatter, splay, texturedPlane, tube } from './kit.ts';
 import { FONT, Television, Ticker, calendarPage, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
@@ -52,7 +53,7 @@ function corrugated(w: number, h: number, color: string): THREE.BufferGeometry {
 }
 
 function shell(group: THREE.Group): void {
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.38, metalness: 0.05, envMapIntensity: 0.8 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z * 2).rotateX(-Math.PI / 2), shiny(new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.38, metalness: 0.05, envMapIntensity: 0.8 })));
     floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
     // 大半塊壓在池子底下，最後畫，被擋住的就不用算

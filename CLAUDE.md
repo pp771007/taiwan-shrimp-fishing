@@ -29,5 +29,6 @@
 - `AGENTS.md` 是給 AI 看的聲明，打包時整份放進首頁與程式檔開頭（`vite.config.ts` 的 `postNotice`）。工作規矩寫在這份，不要寫進那份。
 - 不放真實品牌、酒、真錢。飲料與人名都是自創的。
 - 第一次畫到的東西會頓一下，所以都在鐵門後面先畫過（`world.warmUp`、`session.prepare`）。加了新的材質、貼圖、特效，就要跟著進去。
+- 招牌和烤台那兩盞燈在模型的點上算（`lamps.ts`）。店裡新加大片的牆或板子，要在 `world.ts` 叫 `catchLight` 之前就掛進去，不然光暈會不見；反光少了看得出來的材質包一層 `shiny()`。
 - 不反光的東西用 `kit.ts` 的 `matte()`。每一格都在動的字和光寫在著色器裡，不要每一格重畫貼圖。
 - 送出之前：`npm run lint && npm test && npm run build && npm run perf`。推上 `main` 就會自動上線。`perf` 要在沒有別的東西在跑的時候量。

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { shiny } from './lamps.ts';
 
 export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow';
 
@@ -14,7 +15,7 @@ export const matte = (look: THREE.MeshLambertMaterialParameters) => new THREE.Me
 const FINISH: Record<Finish, () => THREE.Material> = {
     matte: () => matte({ vertexColors: true }),
     plastic: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.9 }),
-    metal: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 }),
+    metal: () => shiny(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 })),
     skin: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
     hair: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.7 }),
     glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),

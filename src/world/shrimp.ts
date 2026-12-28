@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { speciesOf, type ColorId, type SpeciesId } from '../engine/balance.ts';
 import { Batch, ball, box, cyl, joined, lerp, piece, pill, placed, ring, snapshot, tube, type Place } from './kit.ts';
+import { shiny } from './lamps.ts';
 
 interface Look {
     shell: string;
@@ -52,10 +53,10 @@ interface CookUniforms {
 }
 
 function shellMaterial(alpha: number, cook: CookUniforms): THREE.MeshStandardMaterial {
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = shiny(new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.27, metalness: 0.02, envMapIntensity: 1.15,
         transparent: alpha < 1, opacity: alpha, emissive: '#221108', emissiveIntensity: 0.55,
-    });
+    }));
     // 烤熟：藍灰轉橘紅；烤過頭：發黑
     mat.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, cook);

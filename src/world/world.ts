@@ -9,6 +9,7 @@ import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
+import { catchLight } from './lamps.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { POUR_SPOTS, backoff, type PourSpot } from './floor.ts';
 import { Dog, Person } from './people.ts';
@@ -338,6 +339,7 @@ export class World {
 
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
+        for (const still of [this.hall.group, this.mirror.root]) catchLight(still, [this.signLight, this.warm]);
         scene.add(
             this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
