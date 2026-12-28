@@ -1,7 +1,7 @@
 /** 用程式堆模型的工具：同一種材質的東西合成一個網格，整間店只要十幾次繪製 */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow';
 
@@ -29,7 +29,8 @@ export function finish(kind: Finish): THREE.Material {
 /** 深色的東西乘再多倍還是黑的，亮的地方要另外加一點光 */
 const GLINT = 0.11;
 const tint = new THREE.Color();
-export function paint(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
+type Shade = (x: number, y: number, z: number) => number;
+function colorsOf(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: Shade): THREE.BufferAttribute {
     const pos = geo.attributes.position!;
     const colors = new Float32Array(pos.count * 3);
     /** 每個點自己帶的深淺 */
@@ -42,9 +43,69 @@ export function paint(geo: THREE.BufferGeometry, color: THREE.ColorRepresentatio
         colors[i * 3 + 1] = tint.g * k + lift;
         colors[i * 3 + 2] = tint.b * k + lift;
     }
-    if (own) geo.deleteAttribute('shade');
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return geo;
+    return new THREE.BufferAttribute(colors, 3);
+}
+export const paint = (geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: Shade) => geo.setAttribute('color', colorsOf(geo, color, shade));
+
+const facing = new THREE.Matrix3();
+const indexFor = (points: number, length: number) => (points > 65535 ? new Uint32Array(length) : new Uint16Array(length));
+/**
+ * 一個零件：上好色、擺到 `where`，只留位置、朝向、顏色。
+ * 幾片共用的點只存一次，不照三角形拆開：拆開的話捏一個人要多花好幾倍時間，顯示卡也要多算好幾倍的點
+ */
+export function piece(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, where: THREE.Matrix4, shade?: Shade): THREE.BufferGeometry {
+    const { count } = geo.attributes.position!;
+    const [p, n] = [geo.attributes.position!.array, geo.attributes.normal!.array];
+    const [pos, normal] = [new Float32Array(count * 3), new Float32Array(count * 3)];
+    const m = where.elements;
+    const f = facing.getNormalMatrix(where).elements;
+    for (let i = 0; i < count * 3; i += 3) {
+        const [x, y, z] = [p[i]!, p[i + 1]!, p[i + 2]!];
+        pos[i] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
+        pos[i + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
+        pos[i + 2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!;
+        const [a, b, c] = [n[i]!, n[i + 1]!, n[i + 2]!];
+        const nx = f[0]! * a + f[3]! * b + f[6]! * c;
+        const ny = f[1]! * a + f[4]! * b + f[7]! * c;
+        const nz = f[2]! * a + f[5]! * b + f[8]! * c;
+        const long = Math.hypot(nx, ny, nz) || 1;
+        normal[i] = nx / long;
+        normal[i + 1] = ny / long;
+        normal[i + 2] = nz / long;
+    }
+    const index = indexFor(count, geo.index?.count ?? count);
+    if (geo.index) index.set(geo.index.array);
+    else for (let i = 0; i < count; i++) index[i] = i;
+    return new THREE.BufferGeometry()
+        .setAttribute('position', new THREE.BufferAttribute(pos, 3))
+        .setAttribute('normal', new THREE.BufferAttribute(normal, 3))
+        .setAttribute('color', colorsOf(geo, color, shade))
+        .setIndex(new THREE.BufferAttribute(index, 1));
+}
+/** 好幾個 `piece` 併成一個 */
+export function joined(list: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+    const points = list.reduce((sum, g) => sum + g.attributes.position!.count, 0);
+    const geo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) {
+        const all = new Float32Array(points * 3);
+        let at = 0;
+        for (const g of list) {
+            const { array } = g.attributes[name]!;
+            all.set(array, at);
+            at += array.length;
+        }
+        geo.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
+    const index = indexFor(points, list.reduce((sum, g) => sum + g.index!.count, 0));
+    let at = 0;
+    let first = 0;
+    for (const g of list) {
+        const { array } = g.index!;
+        for (let i = 0; i < array.length; i++) index[at + i] = array[i]! + first;
+        at += array.length;
+        first += g.attributes.position!.count;
+    }
+    return geo.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
 export interface Place {
@@ -80,11 +141,8 @@ export class Batch {
         return this;
     }
 
-    add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: (x: number, y: number, z: number) => number): this {
-        const g = geo.index ? geo.toNonIndexed() : geo.clone();
-        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'shade') g.deleteAttribute(name);
-        paint(g, color, shade);
-        g.applyMatrix4(placed(p)).applyMatrix4(this.base);
+    add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: Shade): this {
+        const g = piece(geo, color, placed(p).premultiply(this.base), shade);
         const list = this.parts.get(kind);
         if (list) list.push(g);
         else this.parts.set(kind, [g]);
@@ -94,7 +152,7 @@ export class Batch {
     /** 同樣的東西擺很多個：形狀只算一次，其他的整組複製過來 */
     stamp(model: Batch, p: Place): this {
         for (const [kind, list] of model.parts) {
-            if (list.length > 1) list.splice(0, list.length, mergeGeometries(list));
+            if (list.length > 1) list.splice(0, list.length, joined(list));
             const g = list[0]!.clone().applyMatrix4(placed(p));
             const mine = this.parts.get(kind);
             if (mine) mine.push(g);
@@ -106,7 +164,7 @@ export class Batch {
     build(shadow = true): THREE.Group {
         const group = new THREE.Group();
         for (const [kind, list] of this.parts) {
-            const mesh = new THREE.Mesh(mergeGeometries(list), finish(kind));
+            const mesh = new THREE.Mesh(joined(list), finish(kind));
             mesh.castShadow = shadow && kind !== 'glow';
             mesh.receiveShadow = kind !== 'glow';
             group.add(mesh);

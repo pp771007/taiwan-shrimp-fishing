@@ -1,8 +1,7 @@
 /** 蝦子模型：頭胸甲、六節會捲的身體、尾扇、長螯。十種外型都從同一副骨架長出來 */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { speciesOf, type ColorId, type SpeciesId } from '../engine/balance.ts';
-import { Batch, ball, box, cyl, lerp, paint, pill, placed, ring, snapshot, tube, type Place } from './kit.ts';
+import { Batch, ball, box, cyl, joined, lerp, piece, pill, placed, ring, snapshot, tube, type Place } from './kit.ts';
 
 interface Look {
     shell: string;
@@ -75,14 +74,11 @@ function shellMaterial(alpha: number, cook: CookUniforms): THREE.MeshStandardMat
 class Part {
     private list: THREE.BufferGeometry[] = [];
     add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: Place = {}, shade?: (x: number, y: number, z: number) => number): this {
-        const g = geo.index ? geo.toNonIndexed() : geo.clone();
-        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
-        paint(g, color, shade);
-        this.list.push(g.applyMatrix4(placed(p)));
+        this.list.push(piece(geo, color, placed(p), shade));
         return this;
     }
     build(): THREE.BufferGeometry {
-        return mergeGeometries(this.list);
+        return joined(this.list);
     }
 }
 
@@ -377,11 +373,7 @@ export class Shrimp {
 /** 水底下成群的蝦：一次畫完 */
 export function shoalGeometry(): THREE.BufferGeometry {
     const p: THREE.BufferGeometry[] = [];
-    const add = (geo: THREE.BufferGeometry, color: string, at: Place = {}) => {
-        const g = geo.index ? geo.toNonIndexed() : geo.clone();
-        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
-        p.push(paint(g, color).applyMatrix4(placed(at)));
-    };
+    const add = (geo: THREE.BufferGeometry, color: string, at: Place = {}) => p.push(piece(geo, color, placed(at)));
     add(new THREE.SphereGeometry(1, 10, 6), '#8fb7a8', { z: 0.075, s: [0.026, 0.024, 0.075] });
     for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(1, 8, 5), i % 2 ? '#6f978c' : '#8fb7a8', { z: -0.012 - i * 0.033, y: -i * i * 0.0012, s: [0.023 - i * 0.003, 0.021 - i * 0.003, 0.023] });
     add(new THREE.SphereGeometry(1, 8, 4), '#d98a5e', { z: -0.155, y: -0.012, s: [0.032, 0.004, 0.022] });
@@ -389,7 +381,7 @@ export function shoalGeometry(): THREE.BufferGeometry {
         add(tube([[s * 0.02, 0, 0.1], [s * 0.05, 0, 0.15], [s * 0.036, 0, 0.23]], 0.0062, 8, 5), '#4f86d8');
         add(tube([[s * 0.01, 0.01, 0.14], [s * 0.09, 0.02, 0.17], [s * 0.15, 0.01, 0.04]], 0.0016, 10, 3), '#d98a5e');
     }
-    return mergeGeometries(p);
+    return joined(p);
 }
 
 /** 圖鑑、戰利品卡用的照片：直接拍模型 */
