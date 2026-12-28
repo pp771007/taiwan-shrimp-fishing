@@ -69,6 +69,8 @@ export interface Bubble {
 export type Guide = 'drag' | 'tap' | 'hold' | 'release';
 
 const PULSE_S = 0.2;
+/** 省電的時候兩格隔到這麼久都算順：一秒六十格，多留一毫秒給螢幕的誤差 */
+const SAVER_GAP_MS = 1000 / 60 + 1;
 const SAVE_EVERY_S = 12;
 /** 換了畫面，鏡頭走到定位要多久。這之前喊放蝦的話，跑馬燈換字、老闆出場會跟鏡頭擠在同一格，看得出一頓 */
 const ARRIVE_S = 0.7;
@@ -167,6 +169,8 @@ export class Session {
     private hourSlip: HourResult | null = null;
     private readonly darkroom = new Darkroom();
     private last = 0;
+    /** 螢幕上一次更新的時間，那次不一定有畫 */
+    private refreshed = 0;
     private pulse = 0;
     private sinceSave = 0;
     private sinceGo = 0;
@@ -205,7 +209,7 @@ export class Session {
     }
 
     start(): void {
-        this.last = performance.now();
+        this.last = this.refreshed = performance.now();
         requestAnimationFrame(this.frame);
     }
 
@@ -213,6 +217,10 @@ export class Session {
 
     private readonly frame = (now: number): void => {
         requestAnimationFrame(this.frame);
+        const gap = now - this.refreshed;
+        this.refreshed = now;
+        // 省電：螢幕一秒更新一百多次的話，等下一次再畫也還有六十格，這次就不畫
+        if (settings.saver && now + gap - this.last <= SAVER_GAP_MS) return;
         const real = Math.max(0, (now - this.last) / 1000);
         const dt = Math.min(0.05, real);
         this.last = now;
