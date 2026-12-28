@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { NPC_NAMES } from '../app/lines.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
@@ -7,6 +7,7 @@ import type { Place } from '../world/stroll.ts';
 import Icon from './Icon.vue';
 import WalkPad from './WalkPad.vue';
 import Words from './Words.vue';
+import { myTitle } from './text.ts';
 
 /** 自己在店裡走，走到空椅子旁邊就坐得下去 */
 const s = useSession();
@@ -19,11 +20,17 @@ const picked = ref<number | null>(rehearsal ? 0 : null);
 const place = ref<Place | null>(null);
 const DO: Record<Place, string> = { mirror: '換造型', grill: '烤蝦', board: '看榜', counter: '到櫃台' };
 const walking = ref(false);
+const fame = useTemplateRef<HTMLElement>('fame');
 const look = () => {
     const { near } = world.stroll;
     place.value = typeof near === 'string' ? near : null;
     picked.value = typeof near === 'number' ? near : null;
     walking.value = world.stroll.walked > LEARNED_M;
+    if (!fame.value) return;
+    // 走到椅子或櫃台旁邊，那裡的牌子就在頭上，稱號先讓開
+    const at = near === null ? world.crownAt : null;
+    fame.value.classList.toggle('off', !at);
+    if (at) fame.value.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
 };
 onFrame.add(look);
 const act = () => {
@@ -62,6 +69,7 @@ const traits = computed(() => {
 <template>
     <div class="seats">
         <button class="btn small green back" @click="s.toCounter()" @pointerup="second($event, () => s.toCounter())"><Icon name="door" />櫃台</button>
+        <b v-if="myTitle(g.save)" ref="fame" class="fame off">{{ myTitle(g.save) }}</b>
         <WalkPad v-if="!s.covered" class="walk" />
         <Transition name="rise">
             <div v-if="picked !== null" class="paper foot">
@@ -80,6 +88,8 @@ const traits = computed(() => {
 <style scoped>
 .seats { position: absolute; inset: 0; }
 .back { position: absolute; top: var(--edge-t); left: var(--edge-l); }
+.fame { position: absolute; top: -10px; left: 0; transition: opacity 0.18s; pointer-events: none; }
+.fame.off { opacity: 0; }
 .walk { position: absolute; bottom: calc(var(--edge-b) + 6px); left: calc(var(--edge-l) + 4px); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* 牆上那種黃底紅框的告示，貼在搖桿右邊 */

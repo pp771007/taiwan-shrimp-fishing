@@ -13,7 +13,7 @@ import { portrait, type Crop } from '../world/people.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
-import { money } from './text.ts';
+import { money, myTitle } from './text.ts';
 
 const s = useSession();
 const { g, world, onFrame } = s;
@@ -151,7 +151,7 @@ const tidy = () => (name.value = cleanName(name.value));
 
         <div class="side">
             <div ref="plate" class="tag">
-                <label class="solid"><span class="tape">名字</span><input v-model="name" type="text" :maxlength="NAME_MAX * 2" autocomplete="off" enterkeyhint="done" @change="tidy" @keydown.enter="($event.target as HTMLElement).blur()" /></label>
+                <label class="solid"><span class="tape">名字</span><input v-model="name" type="text" :maxlength="NAME_MAX * 2" autocomplete="off" enterkeyhint="done" @change="tidy" @keydown.enter="($event.target as HTMLElement).blur()" /><b v-if="myTitle(g.save)" class="fame">{{ myTitle(g.save) }}</b></label>
                 <button class="cell" @click="shuffle"><Icon name="dice" /><span class="tape">隨機</span></button>
             </div>
             <div ref="panel" class="paper album">
@@ -210,6 +210,7 @@ const tidy = () => (name.value = cleanName(name.value));
 .tag label { position: relative; flex: 0 1 236px; min-width: 0; }
 .tag .tape { font-size: 15px; }
 .tag label .tape { position: absolute; top: -13px; left: 10px; z-index: 1; }
+.tag label .fame { position: absolute; top: -25px; right: 10px; z-index: 1; }
 .tag input { width: 100%; min-height: 54px; padding: 8px 14px 4px; border: 3px solid var(--ink); border-radius: 8px; background: #fffdf4; box-shadow: 0 4px 8px rgb(0 0 0 / 0.35), inset 0 0 0 3px #fffdf4, inset 0 0 0 4.4px var(--red); font-size: 26px; line-height: 1.2; text-align: center; user-select: text; -webkit-user-select: text; }
 .tag input:focus-visible { outline: 3px solid #ffd23f; }
 

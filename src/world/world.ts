@@ -617,6 +617,12 @@ export class World {
         return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
     }
 
+    /** 在店裡走的時候，自己的頭頂在畫面上哪裡：稱號掛在那上面 */
+    get crownAt(): { x: number; y: number } | null {
+        const { me } = this.stroll;
+        return this.view === 'seats' && me?.root.visible ? this.toScreen(me.top(new THREE.Vector3())) : null;
+    }
+
     private personOf(id: string) {
         if (id === 'boss') return this.pour.out ? this.pour.boss : this.boss;
         return this.people.find((p) => p.person.id === id)?.person;

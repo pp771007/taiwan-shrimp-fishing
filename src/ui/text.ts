@@ -44,8 +44,11 @@ export interface Honor {
     next: boolean;
 }
 /** 第一名在最前面，自己插在贏過的人上面 */
-export function honors({ rank, me, best, flair }: Save): Honor[] {
+/** 自己掛著的稱號，沒有就是空的 */
+export const myTitle = ({ flair }: Save): string => flairName({ kind: 'title', id: flair.title });
+export function honors(save: Save): Honor[] {
+    const { rank, me, best } = save;
     const list = RIVALS.map((r, i) => ({ id: r.id, name: r.name, title: r.title, hourG: r.hourG, faces: rivalFaces(r.id), me: false, beaten: i < rank, next: i === rank }));
-    const mine = { id: 'me', name: me.name, title: flairName({ kind: 'title', id: flair.title }), hourG: best.g, faces: ['me' as const], me: true, beaten: false, next: false };
+    const mine = { id: 'me', name: me.name, title: myTitle(save), hourG: best.g, faces: ['me' as const], me: true, beaten: false, next: false };
     return [...list.slice(0, rank), mine, ...list.slice(rank)].reverse().map((r, i) => ({ ...r, place: i + 1 }));
 }
