@@ -298,7 +298,10 @@ export function machines(): Machines {
         pane.rotation.y = turn;
         cabin.add(pane);
     }
-    cabin.add(marquee, grip);
+    // 兩支軌道中間一根橫桿左右走，馬達在橫桿上前後走，爪子吊在馬達底下
+    const bridge = new Batch().add(box(0.03, 0.016, 0.44, 0.004), '#aab4b7', { y: GRAB.rail }, 'metal').build(false);
+    const motor = new Batch().add(box(0.07, 0.034, 0.07, 0.008), '#ff5fa0', { y: GRAB.rail - 0.012 }, 'plastic').build(false);
+    cabin.add(marquee, grip, bridge, motor);
     root.add(cabin);
     halo('#ff8fcb', 1.7, 1.9, 0.26, home.x, FLOOR_Y + 1.15, ROOM.z - 0.98);
 
@@ -314,6 +317,8 @@ export function machines(): Machines {
         const walk = Math.floor(time / GRAB.every) * (GRAB.every - GRAB.secs) + Math.max(0, turn - GRAB.secs);
         grip.position.set(Math.sin(walk * 0.8) * 0.22, GRAB.up + (GRAB.down - GRAB.up) * reach, Math.sin(walk * 0.53 + 1) * 0.13);
         grip.rotation.z = Math.cos(walk * 0.8) * 0.09 * (1 - reach);
+        bridge.position.x = motor.position.x = grip.position.x;
+        motor.position.z = grip.position.z;
         cable.scale.y = GRAB.rail - grip.position.y - 0.05;
         for (const p of prongs) p.rotation.x = -0.42 * (1 - close);
     };

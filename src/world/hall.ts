@@ -360,7 +360,7 @@ function lights(group: THREE.Group): THREE.Mesh[] {
             b.add(cyl(0.022, 0.022, TUBES.len, 10), '#f4fff9', { z: s * 0.05, y: 0.022, rz: Math.PI / 2 }, 'glow');
             b.add(box(0.05, 0.07, 0.07, 0.01), '#cfd6d2', { x: s * (TUBES.len / 2 + 0.01), y: 0.03 });
         }
-        for (const s of [-0.7, 0.7]) b.add(cyl(0.006, 0.006, CEILING_Y - TUBES.y - 0.1, 5), '#444', { x: s, y: 0.3 });
+        for (const s of [-0.7, 0.7]) b.add(cyl(0.006, 0.006, CEILING_Y - TUBES.y - 0.09, 5), '#444', { x: s, y: (CEILING_Y - TUBES.y + 0.09) / 2 });
         const h = halo('#c9fff0', TUBES.len * 1.35, 0.75, 0.2);
         h.position.set(x, TUBES.y, z);
         h.rotation.x = Math.PI / 2;
@@ -679,6 +679,10 @@ function odds(group: THREE.Group): void {
     b.add(box(0.2, 0.02, 0.012, 0.004), '#5b656a', { y: -0.095, z: 0.03 });
     b.add(box(0.17, 0.09, 0.004, 0), '#fffdf5', { y: -0.135, z: 0.03, rx: 0.08 });
     b.add(cyl(0.011, 0.011, 0.4, 10), '#dfe5e7', { x: 0.72, y: 0.06, z: 0.03, rz: Math.PI / 2 }, 'metal');
+    for (const s of [-1, 1]) {
+        b.add(cyl(0.008, 0.008, 0.13, 8), '#dfe5e7', { x: 0.72 + s * 0.185, y: 0.06, z: -0.035, rx: Math.PI / 2 }, 'metal');
+        b.add(cyl(0.024, 0.024, 0.03, 14), '#dfe5e7', { x: 0.72 + s * 0.185, y: 0.06, z: -0.09, rx: Math.PI / 2 }, 'metal');
+    }
     b.add(box(0.24, 0.32, 0.02, 0.008), '#5fb7c9', { x: 0.72, y: -0.09, z: 0.034 });
     for (const y of [-0.2, -0.175]) b.add(box(0.242, 0.009, 0.023, 0), '#fff6dc', { x: 0.72, y, z: 0.034 });
 
@@ -739,16 +743,19 @@ function odds(group: THREE.Group): void {
     group.add(plaque);
 }
 
+const FAN_Y = 2.42;
 /** 天花板的吊扇與牆上的抽風機 */
 function fans(group: THREE.Group): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
     for (const x of [-2.1, 2.1]) {
         const b = new Batch();
-        b.add(cyl(0.012, 0.012, 0.45, 8), '#e8ece8', { y: 0.22 });
+        const up = CEILING_Y - FAN_Y;
+        b.add(cyl(0.012, 0.012, up, 8), '#e8ece8', { y: up / 2 });
+        b.add(cyl(0.03, 0.06, 0.07, 16), '#e8ece8', { y: up - 0.045 }, 'plastic');
         b.add(cyl(0.11, 0.09, 0.12, 20), '#e8ece8', {}, 'plastic');
         for (let i = 0; i < 4; i++) b.add(box(0.72, 0.012, 0.13, 0.005), '#d9ddd6', { x: Math.cos((i * Math.PI) / 2) * 0.46, z: Math.sin((i * Math.PI) / 2) * 0.46, ry: (-i * Math.PI) / 2, rx: 0.16, y: -0.02 }, 'plastic');
         const fan = b.build(false);
-        fan.position.set(x, 2.42, 1.25 * Math.sign(x));
+        fan.position.set(x, FAN_Y, 1.25 * Math.sign(x));
         group.add(fan);
         out.push(fan);
     }

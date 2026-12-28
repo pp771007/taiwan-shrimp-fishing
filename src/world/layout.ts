@@ -14,6 +14,11 @@ export const SIGN = { x: 0, y: 2.18, w: 4.1, h: 1.02 };
 export const LED = { y: 1.42, w: 4.5, h: 0.316 };
 
 export const COUNTER = { x: -3.9, z: -4.0, w: 2.3, d: 0.62, h: 0.98 };
+/**
+ * 櫃台後面的木棧板，老闆踩在上面才搆得到桌面：左邊疊兩層，靠外面那頭只有一層當階梯。
+ * 一層要比他提著的桶子離腳底矮，下層要多長出一個桶子遠，走出來的時候桶子才不會刮到
+ */
+export const PALLETS = { h: 0.16, d: 0.72, z: COUNTER.z - 0.72, left: -4.62, top: -3.5, out: -2.84 };
 export const FRIDGE = { x: -5.75, z: -4.65 };
 export const GRILL = { x: 4.5, z: -3.95, top: FLOOR_Y + 0.86 };
 /** 牆上的全身鏡，在電視底下 */

@@ -1,5 +1,6 @@
 /** 放蝦：老闆提著兩個大水桶從櫃台走過來，站到玩家看得到的那一岸，往後擺、一桶一桶甩出去。動作照真的釣蝦場（docs/research.md「放蝦」） */
 import * as THREE from 'three';
+import { BOSS_AT, deck } from './counter.ts';
 import type { Drops, Swarm } from './fx.ts';
 import { LOADED_M, blocked, route, type PourSpot, type Spot } from './floor.ts';
 import { THROW_M, landing } from './glance.ts';
@@ -22,7 +23,7 @@ const COME_MOST_S = 3.8;
 /** 有人擋在前面，停這麼近、最多等幾秒 */
 const POLITE = { m: 0.75, secs: 1.6 };
 /** 櫃台裡站的地方（貼著後面的牆，桶子才不會插進櫃台）、從旁邊繞出來、走到外面 */
-const HOME = { x: COUNTER.x + 0.02, z: COUNTER.z - 0.74, up: 0.32 };
+const HOME: Spot = { x: BOSS_AT.x, z: COUNTER.z - 0.74 };
 const GATE: Spot = { x: COUNTER.x + COUNTER.w / 2 + 0.55, z: COUNTER.z - 0.62 };
 const OUTSIDE: Spot = { x: GATE.x + 0.7, z: COUNTER.z - 0.3 };
 /** 側身的時候轉幾弧度 */
@@ -196,7 +197,7 @@ export class Pour {
     private landed = true;
     private spot: PourSpot = { x: 0, z: 0, yaw: 0, lean: 0 };
     private readonly target = { x: 0, z: 0 };
-    private way: (Spot & { up: number })[] = [];
+    private way: Spot[] = [];
     private pace = PACE;
     private yaw = 0;
     private twist = 0;
@@ -216,7 +217,6 @@ export class Pour {
         this.boss.root.rotation.order = 'YXZ';
         // 影子是一次畫好的，走來走去的人不能留在裡面
         this.boss.root.traverse((o) => void (o.castShadow = false));
-        this.shade.position.y = FLOOR_Y + 0.008;
         this.root.add(this.boss.root, this.shade, this.shrimps, this.blobs);
         this.rest();
     }
@@ -238,16 +238,16 @@ export class Pour {
     /** 玩家換位子了，他也換一邊站 */
     move(spot: PourSpot): void {
         if (!this.out || this.showing || this.act === 'go') return;
-        const { x, z, y } = this.boss.root.position;
+        const { x, z } = this.boss.root.position;
         this.spot = spot;
         // 還沒走出櫃台的，先走出來
-        this.walk(y > 0 ? leave(spot) : way({ x, z }, spot));
+        this.walk(x < GATE.x && z < COUNTER.z ? leave(spot) : way({ x, z }, spot));
         this.turnTo('come');
     }
 
     start(spot: PourSpot): void {
         this.spot = spot;
-        this.boss.root.position.set(HOME.x, HOME.up, HOME.z);
+        this.boss.root.position.set(HOME.x, deck(HOME.x), HOME.z);
         this.yaw = Math.PI / 2;
         this.twist = 0;
         this.boss.turn = SIDLE_TURN;
@@ -288,9 +288,9 @@ export class Pour {
         Object.assign(this.target, keep && Math.hypot(best.x - keep.x, best.z - keep.z) < 1.1 ? land(THROW.near) : best);
     }
 
-    private walk(way: readonly Spot[], up = 0): void {
+    private walk(way: readonly Spot[]): void {
         const { x, z } = this.boss.root.position;
-        this.way = way.map((w, i) => ({ x: w.x, z: w.z, up: i === way.length - 1 ? up : 0 }));
+        this.way = [...way];
         let far = 0;
         let from: Spot = { x, z };
         for (const w of way) {
@@ -384,7 +384,7 @@ export class Pour {
                 // 直接從轉過去的方向走掉
                 this.yaw += twist;
                 twist = this.twist = 0;
-                this.walk([...way(spot, OUTSIDE), GATE, HOME], HOME.up);
+                this.walk([...way(spot, OUTSIDE), GATE, HOME]);
                 this.turnTo('go');
                 break;
             }
@@ -405,6 +405,7 @@ export class Pour {
         boss.root.rotation.set(bend, this.yaw + twist, 0);
         this.shade.position.x = boss.root.position.x;
         this.shade.position.z = boss.root.position.z;
+        this.shade.position.y = FLOOR_Y + Math.max(0, walking ? boss.root.position.y : 0) + 0.008;
         boss.tick(dt, t, false);
         const both = one.root.parent === boss.grip || two.root.parent === boss.grip;
         this.hug = chase(this.hug, both ? 1 : 0, 13, dt);
@@ -444,10 +445,12 @@ export class Pour {
                 const turn = Math.atan2(dx, dz) - this.yaw;
                 this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 11);
             }
-            at.set(at.x + dx * k, at.y + (next.up - at.y) * k, at.z + dz * k);
+            at.x += dx * k;
+            at.z += dz * k;
             left -= far;
             if (k === 1) this.way.shift();
         }
+        at.y = at.x < GATE.x && at.z < COUNTER.z ? deck(at.x) : 0;
         if (this.way.length) return;
         if (this.act === 'go') this.rest();
         else this.turnTo('wait');

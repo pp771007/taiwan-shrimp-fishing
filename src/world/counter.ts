@@ -4,13 +4,21 @@ import type { ColorId } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import { Digits } from './digits.ts';
 import { Batch, ball, box, canvasTexture, cyl, finish, lathe, lerp, matte, pill, placed, ring, scatter, smooth01, texturedPlane, tube, type Place } from './kit.ts';
-import { COUNTER, FLOOR_Y } from './layout.ts';
+import { COUNTER, FLOOR_Y, PALLETS } from './layout.ts';
 import type { Person } from './people.ts';
 import { shoalGeometry } from './shrimp.ts';
 import { FONT } from './signs.ts';
 
-/** 老闆站的地方 */
-export const BOSS_AT = { x: COUNTER.x + 0.02, y: 0.32, z: COUNTER.z - 0.56 };
+/** 走到哪裡才上下一階：腳尖伸得到階梯裡面，太早下去、太晚上來都會插進木頭 */
+const STEP_M = { clear: 0.2, over: 0.12 };
+/** 櫃台後面 `x` 那裡，腳踩的地方比地板高多少 */
+export function deck(x: number): number {
+    const down = (edge: number) => smooth01((x - edge - STEP_M.clear) / STEP_M.over);
+    return PALLETS.h * (2 - down(PALLETS.top) - down(PALLETS.out));
+}
+const BOSS_X = COUNTER.x + 0.02;
+/** 老闆站的地方。多高是從踩的東西算出來的 */
+export const BOSS_AT = { x: BOSS_X, y: deck(BOSS_X), z: COUNTER.z - 0.56 };
 /** 桌面多高 */
 const TOP = FLOOR_Y + COUNTER.h + 0.005;
 /** 桌上的東西擺哪裡，從櫃台正中間算。直的手機只看得到中間一公尺出頭，收銀機和秤都要在裡面 */
@@ -103,11 +111,13 @@ function body(b: Batch, group: THREE.Group): void {
     b.add(box(0.62, 0.02, 0.05, 0.006), '#8d5632', { x: -0.756, y: mid + 0.014, z: back + 0.12 });
     for (let i = 0; i < 8; i++) {
         const x = -1.02 + i * 0.077;
-        b.add(box(0.062, 0.1, 0.006, 0.003), ['#f7c93a', '#fffaf0', '#e2463c', '#2f7fd0'][i % 4]!, { x, y: low + 0.09, z: back + 0.11, rx: -0.12 });
-        b.add(box(0.044, 0.052, 0.004, 0), '#eaf3f3', { x, y: low + 0.078, z: back + 0.1155, rx: -0.12 }, 'plastic');
-        b.add(ring(0.011, 0.0022, 12, Math.PI * 1.25), '#6d7a80', { x, y: low + 0.074, z: back + 0.12, rz: -2.6 }, 'metal');
-        b.add(cyl(0.0022, 0.0022, 0.022, 6), '#6d7a80', { x: x + 0.011, y: low + 0.088, z: back + 0.12 }, 'metal');
+        b.add(box(0.062, 0.1, 0.006, 0.003), ['#f7c93a', '#fffaf0', '#e2463c', '#2f7fd0'][i % 4]!, { x, y: low + 0.07, z: back + 0.11, rx: -0.12 });
+        b.add(box(0.044, 0.052, 0.004, 0), '#eaf3f3', { x, y: low + 0.058, z: back + 0.1155, rx: -0.12 }, 'plastic');
+        b.add(ring(0.011, 0.0022, 12, Math.PI * 1.25), '#6d7a80', { x, y: low + 0.054, z: back + 0.12, rz: -2.6 }, 'metal');
+        b.add(cyl(0.0022, 0.0022, 0.022, 6), '#6d7a80', { x: x + 0.011, y: low + 0.068, z: back + 0.12 }, 'metal');
     }
+    // 釣鉤一包一包插在木條的溝裡
+    b.add(box(0.62, 0.03, 0.05, 0.006), '#8d5632', { x: -0.756, y: low + 0.013, z: back + 0.104 });
     // 中間：零食和泡麵
     for (let i = 0; i < 6; i++) {
         const [x, c] = [-0.31 + i * 0.124, ['#e2463c', '#f0a02b', '#7fb63a', '#e2463c', '#8a5bc0', '#2f9fd0'][i]!];
@@ -118,9 +128,9 @@ function body(b: Batch, group: THREE.Group): void {
     for (let i = 0; i < 7; i++) {
         const [x, c] = [-0.33 + i * 0.11, ['#d6382c', '#f0b52b', '#2f9a63'][i % 3]!];
         for (let k = 0; k < (i % 3 === 1 ? 1 : 2); k++) {
-            b.add(cyl(0.046, 0.036, 0.07, 14), '#fffaf0', { x, y: low + 0.046 + k * 0.076, z: back + 0.1 }, 'plastic');
-            b.add(cyl(0.0445, 0.0405, 0.034, 14), c, { x, y: low + 0.046 + k * 0.076, z: back + 0.1012 }, 'plastic');
-            b.add(cyl(0.048, 0.048, 0.006, 14), '#e6e0d0', { x, y: low + 0.083 + k * 0.076, z: back + 0.1 }, 'plastic');
+            b.add(cyl(0.046, 0.036, 0.07, 14), '#fffaf0', { x, y: low + 0.035 + k * 0.076, z: back + 0.1 }, 'plastic');
+            b.add(cyl(0.0445, 0.0405, 0.034, 14), c, { x, y: low + 0.035 + k * 0.076, z: back + 0.1012 }, 'plastic');
+            b.add(cyl(0.048, 0.048, 0.006, 14), '#e6e0d0', { x, y: low + 0.072 + k * 0.076, z: back + 0.1 }, 'plastic');
         }
     }
     // 右邊：線軸、鉛錘罐、手套、小電池燈
@@ -132,9 +142,9 @@ function body(b: Batch, group: THREE.Group): void {
     }
     for (let i = 0; i < 5; i++) {
         const x = 0.51 + i * 0.12;
-        b.add(cyl(0.04, 0.04, 0.074, 18), '#dfeeee', { x, y: low + 0.056, z: back + 0.1 }, 'plastic');
-        b.add(cyl(0.0405, 0.0405, 0.034, 18), ['#e2463c', '#2f7fd0', '#f0b52b'][i % 3]!, { x, y: low + 0.052, z: back + 0.1 }, 'plastic');
-        b.add(cyl(0.043, 0.043, 0.018, 18), '#39424a', { x, y: low + 0.1, z: back + 0.1 }, 'plastic');
+        b.add(cyl(0.04, 0.04, 0.074, 18), '#dfeeee', { x, y: low + 0.037, z: back + 0.1 }, 'plastic');
+        b.add(cyl(0.0405, 0.0405, 0.034, 18), ['#e2463c', '#2f7fd0', '#f0b52b'][i % 3]!, { x, y: low + 0.033, z: back + 0.1 }, 'plastic');
+        b.add(cyl(0.043, 0.043, 0.018, 18), '#39424a', { x, y: low + 0.081, z: back + 0.1 }, 'plastic');
     }
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.06, high - low), matte({
         transparent: true, depthWrite: false, map: canvasTexture(512, 88, (g) => {
@@ -153,6 +163,24 @@ function body(b: Batch, group: THREE.Group): void {
     }));
     glass.position.set(COUNTER.x, FLOOR_Y + (low + high) / 2, COUNTER.z + d / 2 + 0.004);
     group.add(glass);
+}
+
+/** 一塊木棧板，`x` 從哪裡到哪裡：上面五條板子，底下三排墩子 */
+function pallet(b: Batch, from: number, to: number, y: number, seed: number): void {
+    const { h, d, z } = PALLETS;
+    const rnd = scatter(seed);
+    const w = to - from;
+    const [plank, block] = [0.022, h - 0.066];
+    const wood = () => ['#d2a56c', '#c99a60', '#dab07a', '#c39157'][Math.floor(rnd() * 4)]!;
+    b.origin({ x: (from + to) / 2, y: FLOOR_Y + y, z });
+    const grain = (x: number, _y: number, at: number) => 0.94 + 0.06 * Math.sin(x * 9 + at * 130);
+    for (let i = 0; i < 5; i++) b.add(box(w, plank, d / 5 - 0.016, 0.004), wood(), { y: h - plank / 2, z: ((i - 2) * d) / 5 }, 'matte', grain);
+    for (const s of [-1, 0, 1]) {
+        const x = s * (w / 2 - 0.05);
+        b.add(box(0.09, plank, d - 0.01, 0.004), wood(), { x, y: h - plank * 1.5 }, 'matte', () => 0.9);
+        for (const k of [-1, 0, 1]) b.add(box(0.09, block, 0.09, 0.004), wood(), { x, y: plank + block / 2, z: k * (d / 2 - 0.053) }, 'matte', () => 0.84);
+    }
+    for (const k of [-1, 0, 1]) b.add(box(w - 0.004, plank, 0.09, 0.004), wood(), { y: plank / 2, z: k * (d / 2 - 0.053) }, 'matte', () => 0.84);
 }
 
 /** 收銀機的機身，斜面上兩排數字鍵、一排彩色鍵 */
@@ -353,6 +381,11 @@ export class Counter {
         const { root } = this;
         const still = new Batch();
         body(still, root);
+        const { h, left, top, out } = PALLETS;
+        const half = (left + out) / 2;
+        pallet(still, left, half - 0.005, 0, 3);
+        pallet(still, half + 0.005, out, 0, 8);
+        pallet(still, left + 0.03, top, h, 14);
         const here = (p: { x: number; z: number; ry?: number }): Place => ({ x: COUNTER.x + p.x, y: TOP, z: COUNTER.z + p.z, ry: p.ry ?? 0 });
         register(still.origin(here(TILL)));
         scale(still.origin(here(SCALE)));
@@ -367,7 +400,12 @@ export class Counter {
         still.add(new THREE.ConeGeometry(0.005, 0.016, 10), '#e6ecec', { x: -0.0104, y: 0.026, z: 0.0772, rz: Math.PI / 2, ry: 0.9 }, 'metal');
         still.origin({ x: COUNTER.x + COUNTER.w / 2 + 0.06, y: FLOOR_Y + 0.62, z: COUNTER.z + 0.12 });
         for (let i = 0; i < 9; i++) still.add(box(0.012, 0.36 - Math.abs(i - 4) * 0.01, 0.04, 0.004), i % 2 ? '#f5f1ec' : '#e2463c', { z: (i - 4) * 0.035, x: Math.cos((i - 4) * 0.4) * 0.024 });
-        for (const s of [-1, 1]) still.add(tube([[0.01, 0.17, s * 0.13], [0.02, 0.27, s * 0.09], [0.012, 0.27, s * 0.05], [0.014, 0.17, s * 0.045]], 0.008, 16, 6), '#e2463c');
+        // 兩個提把各掛一支釘在櫃台側面的鉤子，鉤子前端往上翹
+        for (const s of [-1, 1]) {
+            still.add(tube([[0.01, 0.17, s * 0.13], [0.02, 0.27, s * 0.09], [0.012, 0.27, s * 0.05], [0.014, 0.17, s * 0.045]], 0.008, 16, 6), '#e2463c');
+            still.add(tube([[-0.062, 0.264, s * 0.07], [0.02, 0.262, s * 0.07], [0.044, 0.268, s * 0.07], [0.05, 0.292, s * 0.07]], 0.0062, 12, 8), '#c9d2d2', {}, 'metal');
+            still.add(cyl(0.017, 0.017, 0.006, 14), '#c9d2d2', { x: -0.057, y: 0.264, z: s * 0.07, rz: Math.PI / 2 }, 'metal');
+        }
         root.add(still.build());
         this.paw = fortuneCat(root);
 
