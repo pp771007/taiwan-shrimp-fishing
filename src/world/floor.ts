@@ -159,6 +159,11 @@ export function backoff(x: number, z: number, dx: number, dz: number): number {
     return Math.max(0, t);
 }
 
+/**
+ * 走路的時候鏡頭平常離人多遠。店裡大部分地方背後就剩這麼多，再遠的話一轉就被牆推近、轉過去又退開，看久了頭暈。
+ * 而且鏡頭繞著人轉，比人近的東西會往手指的反方向跑：離這麼近，畫面上才幾乎沒有比人近的東西
+ */
+export const LENS_M = { tall: 1.6, wide: 1.8 };
 /** 轉一弧度，鏡頭最多拉近幾公尺。再小的話，沿著走道看出去也會被兩旁的牆拉近 */
 const SQUEEZE = 2.5;
 const PEEK_STEP = 0.05;

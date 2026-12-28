@@ -1,26 +1,35 @@
 /** 選位子：自己在店裡走。搖桿或點地上走路，拖著轉鏡頭，兩指（滾輪）拉近拉遠，走到空椅子旁邊就能坐 */
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
-import { POOL, SEATS, type Seat } from '../engine/pool.ts';
-import { START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
+import { SEATS, type Seat } from '../engine/pool.ts';
+import { LENS_M, START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
 import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
-import { FLOOR_Y, GRILL, MIRROR, RIM_TOP, RIM_W, ROLL, STOOL_Y } from './layout.ts';
+import { FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { FONT } from './signs.ts';
 
 const DEG = Math.PI / 180;
-/** 剛站起來的樣子：斜上方看著自己的背後 */
-const HOME = { pitch: 17 * DEG, dist: 3.1 };
-/** `up`：湊到牆邊用自己的眼睛看，要抬得起頭看高處的海報 */
-const PITCH = { min: -24 * DEG, up: -52 * DEG, max: 58 * DEG };
-/** 拉到最近就是從自己的眼睛看出去，牆上的字才湊得過去看 */
-const DIST = { min: 0.15, max: 4.8 };
+/** 剛站起來的時候往下看多少 */
+const HOME_PITCH = 10 * DEG;
+/** 抬頭要看得到高處的海報 */
+const PITCH = { min: -52 * DEG, max: 58 * DEG };
+/** 平常那麼遠的幾倍。拉到最近就是從自己的眼睛看出去，牆上的字才湊得過去看 */
+const ZOOM = { min: 0.1, max: 2.2 };
 /** 手指滑一點，畫面正中央的景物移幾點。照景物算，直拿、橫拿、電腦轉起來才一樣快；照螢幕高度算的話，直拿只有橫拿的一半 */
-const SCENE_PER_FINGER = 4;
-/** 上下轉得比左右慢（Roblox 的觸控也差不多這個比例）：拇指是斜著滑的，不要左右轉的時候一直帶到抬頭低頭 */
+const SCENE_PER_FINGER = 3;
+/** 上下轉得比左右慢（Roblox 的觸控也差不多這個比例） */
 const PITCH_SHARE = 0.65;
+/** 拇指左右滑是一條弧線，一定會帶到一點上下：往旁邊滑多少，就有這個比例的上下不算 */
+const ARC = 0.5;
+/** 放開之後滑行一小段，每秒慢下來多少（Pannellum 的 `friction` 是一格 0.15，六十格換算過來） */
+const FRICTION = 9.8;
+/**
+ * 直拿一根拇指沒辦法一邊走一邊轉，所以往旁邊走的時候鏡頭自己慢慢轉過去（勇者鬥惡龍八的直式手機版、Roblox 的 Follow 都這樣）。
+ * `share`：人繞著鏡頭走多快，就跟著轉幾成。`wait`：自己轉過鏡頭以後，這麼多秒不搶（Roblox 的 `TIME_BEFORE_AUTO_ROTATE`）
+ */
+const SWING = { share: 0.7, wait: 2, ease: 4 };
 /** 鏡頭跟著人走的快慢（退到平常那麼遠的時候；靠得越近跟得越緊）。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
-const FOLLOW_RATE = 12;
+const FOLLOW_RATE = 23;
 const EASE_RATE = 14;
 /** 離開擋住鏡頭的東西以後，退回去的快慢 */
 const BACK_RATE = 9;
@@ -28,20 +37,20 @@ const WHEEL_STEP = 0.0012;
 /** 一秒走幾公尺：從櫃台到最遠的椅子五秒左右 */
 const PACE = 2.3;
 const FACE_RATE = 13;
-/** 看著自己的胸口；拉近了就換成眼睛的高度 */
-const CHEST_Y = FLOOR_Y + 0.84;
+/** 繞著頭頂上面一點轉：人在畫面下半，上半整片看得到路，背後是牆、鏡頭退不開的時候也不會滿眼都是後腦勺。拉近了換成眼睛的高度 */
+const OVER_Y = FLOOR_Y + 1.62;
 const EYE_Y = FLOOR_Y + 1.16;
-/** 背後是牆、鏡頭退不開的時候，抬高這麼多從頭頂上看出去。走道窄，面向池子走都是這樣，不抬高的話整個畫面都是後腦勺 */
-const OVER_M = 0.34;
-/** 鏡頭離自己這麼近就不畫自己，不然整個畫面都是後腦勺 */
-const HIDE_M = 0.8;
-/** 鏡頭最低、最高到哪裡：不鑽地板、退到池子上方時不泡進水裡、不撞日光燈 */
-const LENS_Y = { min: FLOOR_Y + 0.2, water: RIM_TOP + 0.22, max: 2.3 };
+/** 坐著的人離「鏡頭到自己」那條線這麼近，就會擋到自己 */
+const BLOCK_M = 0.42;
+/** 鏡頭離自己的頭這麼近就不畫自己 */
+const HIDE_M = 0.45;
+/** 鏡頭最高到哪裡，再高會撞到日光燈 */
+const LENS_TOP = 2.3;
 /** 這麼近就坐得到 */
 const REACH_M = 0.66;
 const PLACE_REACH_M = 0.8;
 /** 直拿的左右本來就窄，上下要開大一點，走路才看得到旁邊 */
-const FOV = { tall: 70, wide: 50 };
+const FOV = { tall: 78, wide: 56 };
 /** 號碼牌：多大、離椅面多高 */
 const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
 const MARK_S = { drop: 0.18, fade: 0.18, least: 0.45 };
@@ -205,11 +214,19 @@ export class Stroll {
     private goal: number | Place | null = null;
 
     private yaw = 0;
-    private pitch = HOME.pitch;
-    private dist = HOME.dist;
-    private wantDist = HOME.dist;
+    private pitch = HOME_PITCH;
+    /** 平常那麼遠的幾倍 */
+    private zoomed = 1;
+    private wantZoom = 1;
     /** 被牆擋住之後實際退多遠：靠過去馬上到，離開牆慢慢退 */
-    private back = HOME.dist;
+    private back = LENS_M.tall;
+    /** 手指按著鏡頭、這一格轉了多少、轉多快（弧度／秒）、放開多久了 */
+    private held = false;
+    private turned = 0;
+    private spin = 0;
+    private idle = Infinity;
+    /** 往旁邊走，鏡頭自己轉多快 */
+    private swing = 0;
     private fov = FOV.tall;
     private readonly focus = { ...START };
 
@@ -253,8 +270,9 @@ export class Stroll {
         // 櫃台出來沿著走道看過去，右手邊就是池子
         this.yaw = seat ? seat.yaw : -Math.PI / 2;
         this.face = this.wantFace = this.yaw + Math.PI;
-        this.pitch = HOME.pitch;
-        this.dist = this.wantDist = this.back = HOME.dist;
+        this.pitch = HOME_PITCH;
+        this.zoomed = this.wantZoom = 1;
+        this.back = LENS_M.tall;
         this.walked = 0;
     }
     leave(): void {
@@ -265,8 +283,19 @@ export class Stroll {
         this.way = [];
         this.goal = null;
         Object.assign(this.stick, { x: 0, y: 0 });
+        this.held = false;
+        this.turned = this.spin = this.swing = 0;
+        this.idle = Infinity;
     }
 
+    /** 手指按到畫面上：還在滑行的話停住 */
+    grab(): void {
+        this.held = true;
+        this.spin = this.turned = 0;
+    }
+    release(): void {
+        this.held = false;
+    }
     /**
      * 店裡的東西跟著手指走，跟瞄準、挑造型一樣：往右滑，房間就往右移。網頁 3D 的觸控都是這個方向
      * （A-Frame `look-controls` 的 touch、Pannellum）。搖桿遊戲常見的「往右滑是頭往右轉」（Roblox）不要用：
@@ -276,13 +305,14 @@ export class Stroll {
     turn(dx: number, dy: number, height: number): void {
         const k = (SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2);
         this.yaw += dx * k;
-        this.pitch = Math.max(this.lowest, Math.min(PITCH.max, this.pitch - dy * k * PITCH_SHARE));
-    }
-    private get lowest(): number {
-        return lerp(PITCH.up, PITCH.min, smooth01((this.back - 0.5) / 1.2));
+        this.turned += dx * k;
+        this.idle = 0;
+        const steep = Math.sign(dy) * Math.max(0, Math.abs(dy) - Math.abs(dx) * ARC);
+        this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch - steep * k * PITCH_SHARE));
     }
     zoom(by: number): void {
-        this.wantDist = Math.max(DIST.min, Math.min(DIST.max, this.wantDist * by));
+        this.wantZoom = Math.max(ZOOM.min, Math.min(ZOOM.max, this.wantZoom * by));
+        this.idle = 0;
     }
     wheel(delta: number): void {
         this.zoom(Math.exp(delta * WHEEL_STEP));
@@ -302,6 +332,8 @@ export class Stroll {
         const end = clear(to.x, to.z);
         this.goal = null;
         this.way = route(this.at, end);
+        // 點了要去哪，就是要看那邊
+        this.idle = Infinity;
         this.mark.position.x = end.x;
         this.mark.position.z = end.z;
         this.mark.visible = true;
@@ -317,8 +349,11 @@ export class Stroll {
     tick(dt: number, t: number, taken: (id: number) => boolean, camera: THREE.Camera): void {
         const before = { ...this.at };
         this.walk(dt);
-        const gone = Math.hypot(this.at.x - before.x, this.at.z - before.z);
+        const [dx, dz] = [this.at.x - before.x, this.at.z - before.z];
+        const gone = Math.hypot(dx, dz);
         this.walked += gone;
+        this.glide(dt);
+        this.drift(dt, dx, dz);
         const turn = this.wantFace - this.face;
         this.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-FACE_RATE * dt));
         const { me } = this;
@@ -345,6 +380,26 @@ export class Stroll {
             mesh.quaternion.copy(camera.quaternion);
         });
         this.fadeMark(dt);
+    }
+
+    /** 手指甩出去，放開再滑一小段 */
+    private glide(dt: number): void {
+        if (this.held) {
+            if (dt > 0) this.spin = lerp(this.spin, this.turned / dt, 0.5);
+            this.turned = 0;
+            return;
+        }
+        this.idle += dt;
+        this.yaw += this.spin * dt;
+        this.spin *= Math.exp(-FRICTION * dt);
+    }
+    /** 往旁邊走，鏡頭慢慢轉到背後。正面朝鏡頭走過來的不轉，不然搖桿往下拉會一直打轉 */
+    private drift(dt: number, dx: number, dz: number): void {
+        const free = !this.held && this.idle > SWING.wait && this.zoomed > 0.5 && dt > 0;
+        const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+        const side = free ? (dz * sin - dx * cos) / dt : 0;
+        this.swing = chase(this.swing, (side * SWING.share) / Math.max(LENS_M.tall / 2, this.back), SWING.ease, dt);
+        this.yaw += this.swing * dt;
     }
 
     private closest(taken: (id: number) => boolean): number | Place | null {
@@ -406,27 +461,32 @@ export class Stroll {
         this.markMat.opacity = Math.min(1, this.markLeft / MARK_S.fade);
     }
 
+    /** 這個人是不是擋在鏡頭跟自己中間 */
+    behind(who: Spot): boolean {
+        const { focus, yaw, back } = this;
+        const [dx, dz] = [who.x - focus.x, who.z - focus.z];
+        const along = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+        return along > 0 && along < back && Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < BLOCK_M;
+    }
     /** 鏡頭該在哪 */
     lens(dt: number, tall: boolean, want: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }): void {
         const { focus, at } = this;
-        const follow = 1 - Math.exp((-FOLLOW_RATE * HOME.dist * dt) / Math.max(DIST.min, this.back));
+        const usual = tall ? LENS_M.tall : LENS_M.wide;
+        const follow = 1 - Math.exp((-FOLLOW_RATE * usual * dt) / Math.max(ZOOM.min, this.back));
         focus.x += (at.x - focus.x) * follow;
         focus.z += (at.z - focus.z) * follow;
-        this.dist = chase(this.dist, this.wantDist, EASE_RATE, dt);
-        this.pitch = Math.max(this.pitch, this.lowest);
+        this.zoomed = chase(this.zoomed, this.wantZoom, EASE_RATE, dt);
         const flat = Math.cos(this.pitch);
         const [dx, dz] = [Math.sin(this.yaw) * flat, Math.cos(this.yaw) * flat];
-        const room = retreat(focus.x, focus.z, this.yaw, this.dist * flat) / flat;
+        const room = retreat(focus.x, focus.z, this.yaw, this.zoomed * usual * flat) / flat;
         this.back = room < this.back ? room : chase(this.back, room, BACK_RATE, dt);
-        const over = smooth01((this.back - 0.35) / 0.4) * smooth01(2 - this.back);
-        const y = CHEST_Y + (EYE_Y - CHEST_Y) * smooth01((1.7 - this.back) / 1.2) + OVER_M * over;
-        want.look.set(focus.x, y, focus.z);
-        const [x, z] = [focus.x + dx * this.back, focus.z + dz * this.back];
-        // 池邊有寬度，慢慢抬高：到了水面上才抬的話會跳一下
-        const rise = smooth01((Math.max(Math.abs(x) - POOL.x, Math.abs(z) - POOL.z) - RIM_W) / -RIM_W + 1);
-        const least = LENS_Y.min + (LENS_Y.water - LENS_Y.min) * rise;
-        want.pos.set(x, Math.max(least, Math.min(LENS_Y.max, y + Math.sin(this.pitch) * this.back)), z);
+        const mid = lerp(EYE_Y, OVER_Y, smooth01((this.zoomed - 0.2) / 0.5));
+        const tilt = Math.sin(this.pitch) * this.back;
+        // 抬頭的時候鏡頭留在原來的高度，只有臉往上仰：跟著降下去的話，會變成在自己的背後往上看
+        const y = Math.min(LENS_TOP, mid + Math.max(0, tilt));
+        want.pos.set(focus.x + dx * this.back, y, focus.z + dz * this.back);
+        want.look.set(focus.x, tilt > 0 ? mid : y - tilt, focus.z);
         want.fov = this.fov = tall ? FOV.tall : FOV.wide;
-        if (this.me) this.me.root.visible = this.shade.visible = this.back > HIDE_M;
+        if (this.me) this.me.root.visible = this.shade.visible = Math.hypot(this.back * flat, y - EYE_Y) > HIDE_M;
     }
 }

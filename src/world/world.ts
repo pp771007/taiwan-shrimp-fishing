@@ -925,7 +925,7 @@ export class World {
         if (this.view !== 'seats') return this.close;
         const { x, y, z } = this.camera.position;
         for (const { person, seat } of this.people) {
-            person.root.visible = Math.hypot(seat.x - x, HEAD_Y - y, seat.z - z) > BRUSH_M;
+            person.root.visible = Math.hypot(seat.x - x, HEAD_Y - y, seat.z - z) > BRUSH_M && !this.stroll.behind(seat);
             if (!person.root.visible) this.close.push(person.root);
         }
         const { boss, out } = this.pour;

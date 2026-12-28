@@ -20,7 +20,7 @@ const STEPS = [
         window.session.world.stroll.go({ x: 2.9, z: -4 });
     }],
     ['照鏡子', () => {
-        Object.assign(window.session.world.stroll, { yaw: 0.1, wantDist: 1.6 });
+        window.session.world.stroll.yaw = 0.1;
     }],
     ['坐下', () => {
         const { game } = window.session;
