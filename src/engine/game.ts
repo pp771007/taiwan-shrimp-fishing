@@ -194,9 +194,9 @@ export const DUEL_GOAL = 2;
 export const DUEL_ASK_MS = 10_000;
 const DUEL_MS = 120_000;
 const DUEL_CHANCE = 0.75;
-/** 比的時候都很認真，中得比平常快；這樣程度差不多的人大約六成會贏 */
+/** 比的時候都很認真，中得比平常快；這樣會看浮標的人大約六成多會贏，剛學的四成左右 */
 const DUEL_EVERY: Partial<Record<NpcId, readonly [number, number]>> = {
-    kid: [26_000, 50_000], her: [20_000, 41_000], him: [22_000, 43_000], rider: [16_000, 32_000], uncle: [13_000, 26_000], pro: [11_000, 23_000],
+    kid: [14_000, 27_000], her: [13_000, 25_000], him: [12_000, 23_000], rider: [10_000, 20_000], uncle: [7_500, 14_500], pro: [7_500, 13_500],
 };
 /** 會釣了才來找你 */
 const DUEL_FROM_CAUGHT = 10;
