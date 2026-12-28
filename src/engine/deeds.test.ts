@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUR_MS } from './balance.ts';
 import { Game, newSave, type Save } from './game.ts';
+import { HATS } from './look.ts';
 import { SEATS } from './pool.ts';
 
 function seated(change: Partial<Save> = {}): Game {
@@ -54,6 +55,19 @@ describe('成就', () => {
         expect(game.wear('paint', 'gold')).toBe(false);
         game.claim();
         expect(game.wear('paint', 'gold')).toBe(true);
+    });
+
+    it('贏來的衣服帽子沒領之前不能穿；換下會穿回原本那一件', () => {
+        const game = new Game({ ...newSave(), rank: 1, deeds: ['first', 'feast'], prizes: [{ kind: 'rank', rank: 1 }, { kind: 'deeds', ids: ['feast'] }] }, 1);
+        const mine = () => ['school', 'toque'].map((id) => game.hasWear('hat', HATS.find((h) => h.id === id)!));
+        expect(mine()).toEqual([false, false]);
+        game.claim();
+        expect(mine()).toEqual([true, false]);
+        game.claim();
+        expect(mine()).toEqual([true, true]);
+        const { look } = game.save.me;
+        for (const hat of ['cap', 'toque', 'school'] as const) game.dress({ ...look, hat });
+        expect(game.save.before).toEqual({ hat: 'cap' });
     });
 
     it('停電、半夜釣到的才算數', () => {

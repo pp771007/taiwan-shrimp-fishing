@@ -6,7 +6,7 @@ import {
 } from './balance.ts';
 import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
-import { PLAIN, wearKey, type Me, type Wear, type WearKind } from './look.ts';
+import { CLOSET, PLAIN, wearKey, type Look, type Me, type Wear, type WearKind } from './look.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
@@ -68,6 +68,8 @@ export interface Save {
     /** 做到了哪些成就、現在用哪些獎品的樣子 */
     deeds: DeedId[];
     flair: Flair;
+    /** 戴上獎品之前，自己平常戴的帽子、眼鏡是哪一件 */
+    before: Partial<Record<WearKind, string>>;
     /** 看過哪些教學 */
     taught: string[];
     me: Me;
@@ -167,6 +169,7 @@ export function newSave(): Save {
         sat: [],
         deeds: [],
         flair: { ...PLAIN_FLAIR },
+        before: {},
         taught: [],
         me: { name: '', look: { ...PLAIN } },
         closet: [],
@@ -432,15 +435,35 @@ export class Game {
         return true;
     }
 
-    /** 這件衣服帽子能不能穿：一開始就有的、買過的、贏來的 */
+    /** 這件衣服帽子能不能穿：一開始就有的、買過的、贏來而且領走了的 */
     hasWear(kind: WearKind, item: Wear): boolean {
+        if (item.price) return this.save.closet.includes(wearKey(kind, item.id));
+        return !item.prize || (this.won(item.prize) && !this.due(item.prize));
+    }
+    private won(prize: string): boolean {
         const { save } = this;
-        if (item.price) return save.closet.includes(wearKey(kind, item.id));
-        if (!item.prize) return true;
-        if (item.prize === 'champion') return save.champion;
-        if (item.prize === 'king') return save.dex.king !== undefined;
-        const rival = RIVALS.findIndex((r) => r.id === item.prize);
-        return rival < 0 ? this.earned.some((id) => id === item.prize) : rival < save.rank;
+        if (prize === 'champion') return save.champion;
+        if (prize === 'king') return save.dex.king !== undefined;
+        const rival = RIVALS.findIndex((r) => r.id === prize);
+        return rival < 0 ? save.deeds.some((id) => id === prize) : rival < save.rank;
+    }
+    /** 贏到的衣服帽子，還沒按領取 */
+    due(prize: string): boolean {
+        return this.save.prizes.some((p) =>
+            p.kind === 'king' ? prize === 'king'
+                : p.kind === 'match' ? p.first && prize === 'champion'
+                : p.kind === 'rank' ? RIVALS[p.rank - 1]!.id === prize
+                // 皇冠跟著獎金給，成就那一份裡的是黃金竿
+                : p.kind === 'deeds' && prize !== 'champion' && p.ids.some((id) => id === prize));
+    }
+    /** 換衣服帽子。換掉的是哪一件要記得，獎品換下的時候才穿得回去；換掉的也是獎品就不記，不然兩頂會換來換去 */
+    dress(look: Look): void {
+        const { me, before } = this.save;
+        for (const kind of Object.keys(CLOSET) as WearKind[]) {
+            const old = (CLOSET[kind] as readonly Wear[]).find((x) => x.id === me.look[kind]);
+            if (old && !old.prize && old.id !== look[kind]) before[kind] = old.id;
+        }
+        me.look = look;
     }
     /** 做到了、獎品也領走了的成就 */
     get earned(): readonly DeedId[] {

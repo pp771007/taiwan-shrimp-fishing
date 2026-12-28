@@ -101,7 +101,7 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
                 <li v-if="carry"><span>打開之後</span><b><Icon name="gear" />設定</b><b>放入存檔</b></li>
             </ol>
             <template v-else>
-                <p><Words text="金幣、裝備、圖鑑全部歸零，救不回來。" /></p>
+                <p><Words text="金幣、裝備、圖鑑、獎品全部歸零，救不回來。" /></p>
                 <label class="type">打「{{ WIPE_WORD }}」兩個字<input v-model="typed" type="text" autocomplete="off" /></label>
                 <button class="btn red big wide" :disabled="typed.trim() !== WIPE_WORD" @click="wipe">從頭開始</button>
             </template>

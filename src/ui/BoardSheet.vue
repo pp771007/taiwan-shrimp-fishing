@@ -64,7 +64,7 @@ const rest = computed(() => {
                     <div class="grow">
                         <h3>{{ d.how }}</h3>
                         <p v-if="d.goal > 1" class="far"><i class="bar"><i :style="{ width: `${(d.now / d.goal) * 100}%` }" /></i>{{ d.now }} / {{ d.goal }}</p>
-                        <p class="dim">{{ skinName(d.reward) }}</p>
+                        <p class="dim">{{ d.reward.kind === 'title' ? '稱號' : skinName(d.reward) }}</p>
                     </div>
                 </li>
                 <li v-if="secrets" class="line todo secret" :aria-label="`還有 ${secrets} 個不說`"><b v-for="i in secrets" :key="i">？</b></li>
@@ -149,7 +149,7 @@ ul { --pic: 62px; margin: 0; padding: 0; border-top: 1.5px solid #d8443a; font-f
 /* 最窄的手機只留名字跟重量，九個人才看得到一半以上 */
 @media (max-width: 350px) {
     .line { gap: 5px; padding-block: 3px; }
-    ol .line p { display: none; }
+    ol .line:not(.me) p { display: none; }
     .no { width: 20px; }
     .end { font-size: 22px; }
     .tops b, .tops .none { font-size: 32px; }

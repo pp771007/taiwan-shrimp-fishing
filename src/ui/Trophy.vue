@@ -15,7 +15,7 @@ const on = computed(() => s.wearing(props.skin));
     <button class="trophy" :class="{ on }" :disabled="off" :aria-pressed="on" @click="s.don(skin, !on)">
         <SkinPic :skin="skin" />
         <span v-if="how" class="how">{{ how }}</span>
-        <b v-if="skin.kind !== 'title'">{{ skinName(skin) }}</b>
+        <b>{{ skin.kind === 'title' ? '稱號' : skinName(skin) }}</b>
         <span class="tape">{{ on ? '換下' : '換上' }}</span>
     </button>
 </template>

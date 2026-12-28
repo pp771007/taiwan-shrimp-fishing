@@ -117,12 +117,19 @@ export function cleanSave(raw: unknown): Save | null {
             casts: num(stats.casts, 0), caught: num(stats.caught, 0), doubles: num(stats.doubles, 0),
             bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0), duels: num(stats.duels, 0),
             snaps: num(stats.snaps, 0), eaten: num(stats.eaten, 0), longestMs: num(stats.longestMs, 0),
-            dark: num(stats.dark, 0), night: num(stats.night, 0), noodles: num(stats.noodles, 0), feasts: num(stats.feasts, 0),
+            dark: num(stats.dark, 0), night: num(stats.night, 0), noodles: num(stats.noodles, 0),
+            // 沒有這個數字的舊存檔，肚子裡還留著三顆星就是烤到過
+            feasts: num(stats.feasts, s.fullness === 3 ? 1 : 0),
         },
-        tasted: among(DRINKS.map((d) => d.id), s.tasted),
+        // 還沒開始記的時候，只知道現在正在喝的這一罐
+        tasted: among(DRINKS.map((d) => d.id), s.tasted ?? [obj(s.sip).drink]),
         sat: among(SEATS.map((x) => x.id), s.sat),
         deeds,
         flair: flair(s.flair, deeds),
+        before: Object.fromEntries((Object.keys(CLOSET) as WearKind[]).flatMap((kind) => {
+            const id = known<string>(CLOSET[kind], obj(s.before)[kind]);
+            return id ? [[kind, id]] : [];
+        })),
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
         me: cleanMe(s.me),
         closet: FOR_SALE.filter((k) => Array.isArray(s.closet) && s.closet.includes(k)),

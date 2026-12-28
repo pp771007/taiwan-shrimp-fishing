@@ -21,12 +21,15 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     /** 這一次按下去已經揚過竿了：放開之前不可以又變成瞄準 */
     let struck = false;
     let pressed = false;
+    /** 紙才剛收掉就按下來的：多半是連點的第二下。拖出去才算要下竿 */
+    let hasty = false;
     const keys = new Set<string>();
 
     const playing = () => session.screen.value === 'fish' && !session.paused;
     const fishing = () => session.game.fishing;
 
     const press = () => {
+        if (session.owed) return;
         pressed = true;
         struck = false;
         downAt = performance.now();
@@ -47,7 +50,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         const held = performance.now() - downAt;
         if (world.aiming) {
             world.aiming = false;
-            session.game.cast(world.aim.x, world.aim.z, held);
+            if (!hasty || Math.hypot(x - from.x, y - from.y) > MOVE_PX) session.game.cast(world.aim.x, world.aim.z, held);
         } else if (f.phase === 'landed') {
             // 拉上岸那一下還按著的手指放開不算，要另外再點
             if (downAt > (session.card.value?.at ?? 0)) session.stow();
@@ -69,6 +72,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         stage.setPointerCapture(e.pointerId);
         x = e.clientX;
         y = e.clientY;
+        hasty = session.taps.blocks(e.timeStamp);
         if (playing()) press();
     });
     stage.addEventListener('pointermove', (e) => {
@@ -127,6 +131,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
             // 焦點留在剛按過的按鈕上時，空白鍵不可以又去按它
             e.preventDefault();
             session.audio.wake();
+            hasty = false;
             if (!e.repeat) press();
         }
     });

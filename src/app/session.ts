@@ -15,7 +15,7 @@ import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
 import { honors } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
-import { BOSS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
+import { BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
@@ -97,6 +97,8 @@ const FRESH_PART = 0.25;
 const DRY_PART = 0.5;
 /** 開口的時候，多常是在講池子 */
 const POOL_TALK = 0.6;
+/** 多常漏一句口風 */
+const HINT_TALK = 0.15;
 const CARD_MIN_MS = 450;
 /** 磅秤的數字跳多久：普通的要比收網子快；值得慶祝的慢慢來 */
 const COUNT_MS = { none: 380, pop: 1150, grand: 1150 } as const;
@@ -316,7 +318,16 @@ export class Session {
             : ms < HOUR_MS * FRESH_PART ? 'stock'
             : ms > HOUR_MS * DRY_PART ? 'dry'
             : 'idle';
-        return this.talk(about, POOL_TALK) || this.talk('idle', 1);
+        return this.hint() || this.talk(about, POOL_TALK) || this.talk('idle', 1);
+    }
+    /** 藏起來的成就，還沒做到的才漏口風 */
+    private hint(): boolean {
+        if (!this.quiet || Math.random() > HINT_TALK) return false;
+        const { npcs, save } = this.game;
+        const able = HINTS.filter((h) => !save.deeds.includes(h.deed) && npcs.some((n) => n.id === h.who) && this.world.sees(h.who));
+        const one = able[Math.floor(Math.random() * able.length)];
+        if (one) this.speak(one.who, one.text);
+        return one !== undefined;
     }
 
     private speed(): number {
@@ -418,10 +429,14 @@ export class Session {
         this.hourSlip = null;
         this.push({ kind: 'hour', hour });
     }
+    /** 馬上要拿獎出來：這半秒先不收下竿，不然手快的人一竿接一竿，攢了好幾個獎都不知道 */
+    get owed(): boolean {
+        return this.game.save.prizes.length > 0 && this.idle && !this.covered;
+    }
     /** 有獎沒領就拿出來，一次一個。沒領就關掉網頁的，下次進來走到櫃台一樣會拿出來 */
     private offer(dt: number): void {
         const [prize] = this.game.save.prizes;
-        this.idleS = prize && this.idle && !this.covered && !this.flights.value.length ? this.idleS + dt : 0;
+        this.idleS = this.owed && !this.flights.value.length ? this.idleS + dt : 0;
         if (prize && this.idleS > PRIZE_AFTER_S) this.push({ kind: 'prize', prize, key: ++this.key });
     }
     /** 按了領取：錢和飲料這時候才進口袋。`grand`：掀開紅布的大獎 */
@@ -577,6 +592,8 @@ export class Session {
                 audio.play('bell');
                 this.world.hall.ticker.say(`${this.seatNo} 號 時間到`, '#ffd23f');
                 this.hourSlip = null;
+                // 先領獎再算錢：領完可能就夠續一小時了
+                for (const prize of this.game.save.prizes) this.push({ kind: 'prize', prize, key: ++this.key });
                 this.push({ kind: 'ticketEnd', hour: e.hour });
                 this.persist();
                 break;
@@ -830,6 +847,7 @@ export class Session {
         else this.toTitle();
     }
     finishLook(me: Me): void {
+        this.game.dress(me.look);
         this.game.save.me = me;
         this.syncMe();
         this.persist();
@@ -839,7 +857,7 @@ export class Session {
         this.paid(this.game.buyWear(kind, item));
     }
     putOn(kind: WearKind, id: string): void {
-        Object.assign(this.game.save.me.look, { [kind]: id });
+        this.game.dress({ ...this.game.save.me.look, [kind]: id } as Look);
         this.audio.play('equip');
         this.syncMe();
         this.persist();
@@ -847,7 +865,7 @@ export class Session {
     /** 換上獎品；`on` 是 `false` 就換回本來的樣子 */
     don(skin: Skin, on: boolean): void {
         if (!isFlair(skin)) {
-            this.putOn(skin.kind, on ? skin.id : CLOSET[skin.kind][0]!.id);
+            this.putOn(skin.kind, on ? skin.id : this.game.save.before[skin.kind] ?? CLOSET[skin.kind][0]!.id);
             this.touch();
             return;
         }
@@ -1113,7 +1131,7 @@ export class Session {
     }
     /** 換了造型就是另一張 */
     private faceKey(id: PersonId | 'me'): string {
-        return id === 'me' ? JSON.stringify(this.game.save.me.look) : id;
+        return id === 'me' ? JSON.stringify(this.g.value.save.me.look) : id;
     }
     private pose(id: PersonId | 'me', now = false): Promise<string> {
         return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);

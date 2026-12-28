@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shiny } from './lamps.ts';
 
-export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow';
+export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow' | 'chem';
 
 /**
  * 霧面的東西（牆、衣服、招牌、池底）。看不出倒影，就不要用會算倒影的材質：
@@ -18,7 +18,10 @@ const FINISH: Record<Finish, () => THREE.Material> = {
     metal: () => shiny(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 })),
     skin: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
     hair: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.7 }),
+    /** 插電的燈，停電就暗 */
     glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    /** 螢光棒：不用電，停電一樣亮 */
+    chem: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
 const made = new Map<Finish, THREE.Material>();
 export function finish(kind: Finish): THREE.Material {
@@ -166,8 +169,9 @@ export class Batch {
         const group = new THREE.Group();
         for (const [kind, list] of this.parts) {
             const mesh = new THREE.Mesh(joined(list), finish(kind));
-            mesh.castShadow = shadow && kind !== 'glow';
-            mesh.receiveShadow = kind !== 'glow';
+            const lit = kind === 'glow' || kind === 'chem';
+            mesh.castShadow = shadow && !lit;
+            mesh.receiveShadow = !lit;
             group.add(mesh);
         }
         return group;

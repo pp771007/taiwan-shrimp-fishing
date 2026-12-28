@@ -120,6 +120,7 @@ const trying = computed(() => (Object.keys(CLOSET) as WearKind[]).flatMap((kind)
     return mine(kind, item) ? [] : [{ kind, item }];
 }));
 const prizeFrom = (prize: string) => (prize === 'champion' ? '拿到蝦王賽冠軍' : prize === 'king' ? '釣到鎮店蝦' : DEEDS.find((d) => d.id === prize)?.how ?? `贏過${RIVALS.find((r) => r.id === prize)!.name}`);
+const wayTo = (prize: string) => (g.value.due(prize) ? '獎還沒領，到櫃台領' : `${prizeFrom(prize)}就有`);
 const locked = computed(() => trying.value.find((t) => t.item.prize)?.item);
 const cost = computed(() => trying.value.reduce((sum, t) => sum + (t.item.price ?? 0), 0));
 const short = computed(() => cost.value - g.value.save.coins);
@@ -187,7 +188,7 @@ const tidy = () => (name.value = cleanName(name.value));
                 <footer>
                     <template v-if="trying.length">
                         <button class="btn" @click="undress">脫掉</button>
-                        <p v-if="locked" class="won"><Icon name="lock" />{{ prizeFrom(locked.prize!) }}就有</p>
+                        <p v-if="locked" class="won"><Icon name="lock" />{{ wayTo(locked.prize!) }}</p>
                         <button v-else class="btn red big" :disabled="short > 0" @click="buy">買下<Price :n="-cost" /></button>
                         <p v-if="!locked && short > 0" class="short">差 {{ money(short) }}</p>
                     </template>

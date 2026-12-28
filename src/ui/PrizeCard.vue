@@ -38,15 +38,18 @@ const box = useTemplateRef<HTMLElement>('box');
 const claim = () => {
     if (!why && !open.value) {
         open.value = true;
+        // 同一張紙換了一顆鈕：連點的第二下不可以把還沒看到的收掉
+        s.settle();
         s.claim(true);
         return;
     }
-    if (why) s.claim(false);
     const spots = [...box.value!.querySelectorAll<HTMLElement>('[data-fly]')].map((el) => {
         const r = el.getBoundingClientRect();
         return { icon: el.dataset.fly!, x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
     s.closeModal();
+    // 存檔的時候發現別的分頁也在玩，會跳一張出來：要在收掉這張之後
+    if (why) s.claim(false);
     s.pocket(spots);
 };
 const BITS = 22;
@@ -151,6 +154,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
 .bits i { position: absolute; width: 11px; height: 17px; background: var(--hue); opacity: 0; animation: scatter 1.25s calc(0.3s + var(--late)) cubic-bezier(0.15, 0.7, 0.4, 1) both; will-change: transform; }
 @keyframes scatter { from { opacity: 1; transform: none; } 55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); } to { opacity: 0; transform: translate(calc(var(--x) * 1.08), calc(var(--y) + 150px)) rotate(calc(var(--r) * 1.8)); } }
 
+@media (max-width: 350px) { .who .seal { right: -38px; } }
 @media (max-height: 660px) {
     .award { gap: 7px; }
     .award .title { font-size: 34px; }

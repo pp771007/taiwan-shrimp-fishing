@@ -1,4 +1,5 @@
 /** 店裡的人講的話 */
+import type { DeedId } from '../engine/deeds.ts';
 import type { NpcId } from '../engine/game.ts';
 
 /** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、鎮店蝦、下戰帖、比輸你、比贏你 */
@@ -25,7 +26,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['薑是老的辣。'],
     },
     kid: {
-        idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！', '上次停電，有人還是釣到了耶！'],
+        idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！'],
         stock: ['放蝦了！放蝦了！'],
         dry: ['老闆，沒蝦啊！'],
         jeer: ['有，我剛剛看到一隻！'],
@@ -43,7 +44,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['我贏了！阿公我贏了！'],
     },
     him: {
-        idle: ['我以前釣很多，今天讓妳。', '老闆說好釣，他每次都說好釣。', '今天大跌倒，不要問。', '跟隔壁的線纏在一起，會被叫師傅。'],
+        idle: ['我以前釣很多，今天讓妳。', '老闆說好釣，他每次都說好釣。', '今天大跌倒，不要問。'],
         stock: ['還是沒蝦啊！'],
         dry: ['老闆，沒蝦啊！', '老闆，你是不是忘記放蝦？'],
         jeer: ['是你不會釣啦。'],
@@ -59,7 +60,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['看到沒，這就是手感。'],
     },
     her: {
-        idle: ['你不是說你很會嗎？', '釣這麼久，用買的比較便宜。', '等一下要吃鹽酥雞喔。', '老闆的遙控器還沒找到喔？找到會有獎品吧。'],
+        idle: ['你不是說你很會嗎？', '釣這麼久，用買的比較便宜。', '等一下要吃鹽酥雞喔。'],
         jeer: ['有啊，我剛剛才中。', '人家就一直中。'],
         own: ['欸，我又中了。', '好簡單喔。'],
         win: ['你看人家！'],
@@ -89,7 +90,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['差距就在這裡。'],
     },
     rider: {
-        idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '剛剛放槍，當作沒看到喔。', '我都半夜十二點過後來，那時候釣到的不一樣。'],
+        idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '剛剛放槍，當作沒看到喔。'],
         stock: ['出餐了，衝啊！'],
         dry: ['老闆，蝦還沒出餐喔？'],
         jeer: ['有啊，我才剛收一單。'],
@@ -132,10 +133,18 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
     },
 };
 
-/** 老闆在櫃台講的。{name} 是玩家的名字 */
+/** 藏起來的成就，誰會漏口風。做到了就不再講 */
+export const HINTS: readonly { deed: DeedId; who: NpcId; text: string }[] = [
+    { deed: 'dark', who: 'kid', text: '上次停電，有人還是釣到了耶！' },
+    { deed: 'remote', who: 'her', text: '老闆的遙控器還沒找到喔？找到會有獎品吧。' },
+    { deed: 'night', who: 'rider', text: '我都半夜十二點過後來，那時候釣到的不一樣。' },
+    { deed: 'noodle', who: 'him', text: '跟隔壁的線纏在一起，會被叫師傅。' },
+];
+
 /** 蝦倒下去那一刻，誰看到誰喊 */
 export const POUR_SHOUTS = ['放蝦了放蝦了！', '喔！放蝦了！'] as const;
 
+/** 老闆在櫃台講的。{name} 是玩家的名字 */
 export const BOSS = {
     first: ['{name}喔？第一次來，先開一小時就好。'],
     welcome: ['{name}來啦，今天好釣，每天都好釣。', '{name}，坐幾小時？', '竿子自己拿，餌在旁邊。'],

@@ -10,8 +10,9 @@ const RED = '#ff3b1f';
 interface FloatLook {
     /** 由上到下一格一格的顏色：沉了幾格一眼看得出來 */
     bands: readonly [string, string, string, string];
-    /** 上面幾格自己會亮 */
+    /** 上面幾格自己會亮；`chem`：不用電，停電也亮 */
     lit: number;
+    chem?: true;
     /** 肚子，還有頭上多出來的東西 */
     dress: (b: Batch) => void;
 }
@@ -60,10 +61,10 @@ const FLOATS: Record<FlairId<'float'>, FloatLook> = {
         },
     },
     glow: {
-        bands: ['#f0ff8a', '#4dff86', '#f0ff8a', '#4dff86'], lit: 5,
+        bands: ['#f0ff8a', '#4dff86', '#f0ff8a', '#4dff86'], lit: 5, chem: true,
         dress(b) {
-            b.add(pill(0.0145, 0.072, 20), '#4dff86', { y: -0.04 }, 'glow');
-            b.add(pill(0.0062, 0.06, 12), '#eaffc0', { y: -0.04, z: 0.0092 }, 'glow');
+            b.add(pill(0.0145, 0.072, 20), '#4dff86', { y: -0.04 }, 'chem');
+            b.add(pill(0.0062, 0.06, 12), '#eaffc0', { y: -0.04, z: 0.0092 }, 'chem');
             b.add(cyl(0.0158, 0.0158, 0.014, 20), '#1b6b42', { y: 0.014 }, 'plastic');
             b.add(ring(0.006, 0.0016, 18), '#1b6b42', { y: -0.096 }, 'plastic');
         },
@@ -71,16 +72,17 @@ const FLOATS: Record<FlairId<'float'>, FloatLook> = {
 };
 
 export function floatModel(id: FlairId<'float'>): THREE.Group {
-    const { bands, lit, dress } = FLOATS[id];
+    const { bands, lit, chem, dress } = FLOATS[id];
+    const light = chem ? 'chem' : 'glow';
     const b = new Batch();
     let y = FLOAT_TOP;
     for (const [i, color] of [RED, ...bands].entries()) {
         const h = TALL[i]!;
-        b.add(cyl(0.0092 + i * 0.0006, 0.0098 + i * 0.0006, h, 14), color, { y: y - h / 2 }, i < lit ? 'glow' : 'plastic');
+        b.add(cyl(0.0092 + i * 0.0006, 0.0098 + i * 0.0006, h, 14), color, { y: y - h / 2 }, i < lit ? light : 'plastic');
         b.add(cyl(0.0099 + i * 0.0006, 0.0099 + i * 0.0006, 0.0042, 14), '#1b1b1f', { y: y - h }, 'plastic');
         y -= h;
     }
-    b.add(ball(0.0145, 16), RED, { y: FLOAT_TOP + 0.004 }, 'glow');
+    b.add(ball(0.0145, 16), RED, { y: FLOAT_TOP + 0.004 }, light);
     dress(b);
     // 比繃緊的線細，線穿過去才不會跟它搶著畫
     b.add(cyl(0.0014, 0.0014, 0.09, 6), '#c8d2d2', { y: -0.14 }, 'metal');
