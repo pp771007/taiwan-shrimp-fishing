@@ -190,14 +190,6 @@ export const rigOf = (id: RigId): Rig => RIGS.find((r) => r.id === id)!;
 export const BALANCE_SETTLE_MS = 750;
 export const BALANCE_TANGLE_MAX = 0.6;
 
-export type Depth = 'shallow' | 'normal' | 'deep';
-export const DEPTHS: readonly { id: Depth; name: string; note: string; signal: number; speed: number; noise: number; cut: number }[] = [
-    { id: 'shallow', name: '淺', note: '訊號大，假動作也多', signal: 1.4, speed: 0.93, noise: 1, cut: 0.8 },
-    { id: 'normal', name: '標準', note: '老闆幫你量的', signal: 1, speed: 1, noise: 0, cut: 1 },
-    { id: 'deep', name: '深', note: '蝦來得快，訊號小、容易被剪線', signal: 0.62, speed: 1.25, noise: 0, cut: 1.7 },
-];
-export const depthOf = (id: Depth) => DEPTHS.find((d) => d.id === id)!;
-
 // ------ 飲料：雙弓或彩帶蝦換來的，買不到
 
 export type DrinkId = 'tea' | 'sarsaparilla' | 'sport' | 'energy' | 'ramune';

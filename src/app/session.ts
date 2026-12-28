@@ -1,7 +1,7 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
-import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { EASY_CAUGHT, Game, featOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import type { Look, Me, Wear, WearKind } from '../engine/look.ts';
@@ -933,10 +933,6 @@ export class Session {
     useBait(id: BaitId): void {
         this.paid(this.game.useBait(id), 'equip');
         this.note(`換上${baitOf(id).name}`, 'bait');
-    }
-    setDepth(depth: Depth): void {
-        this.game.setDepth(depth);
-        this.paid(true, 'equip');
     }
     drink(id: DrinkId): void {
         if (this.paid(this.game.drink(id), 'drink')) this.sheet.value = null;

@@ -3,8 +3,8 @@
  * 不碰畫面。畫面每一格讀 `float`、`load`、`fight` 來畫，發生了什麼從 `events` 拿。
  */
 import {
-    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_CHANCE, SPECIES, depthOf, speciesOf,
-    type Bait, type BaitId, type ColorId, type Depth, type DrinkId, type Hook, type MoveKind, type Rig, type Rod, type Species, type SpeciesId,
+    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_CHANCE, SPECIES, speciesOf,
+    type Bait, type BaitId, type ColorId, type DrinkId, type Hook, type MoveKind, type Rig, type Rod, type Species, type SpeciesId,
 } from './balance.ts';
 import { clampCast, type Pool, type Seat } from './pool.ts';
 import { clamp, type Rng } from './rng.ts';
@@ -63,7 +63,6 @@ export interface FishingEnv {
     hook: Hook;
     rig: Rig;
     bait: Bait;
-    depth: Depth;
     /** 用問的：線已經在水裡才喝，也要馬上有用 */
     drink: () => DrinkId | null;
     /** 烤蝦吃飽 0–3 */
@@ -394,7 +393,7 @@ export class Fishing {
         const { kind, ms, amp, dir } = this.beat;
         const t = this.beatT;
         const p = t / ms;
-        const scale = amp * depthOf(env.depth).signal * env.rig.clarity;
+        const scale = amp * env.rig.clarity;
         const glow = env.drink() === 'energy' && (kind === 'take' || kind === 'dive');
         const restless = kind === 'take' ? smooth((t - ms + Math.min(RESTLESS_MS, ms * RESTLESS_PART)) / 200) : 0;
         switch (kind) {
@@ -469,7 +468,7 @@ export class Fishing {
         if (every && Math.floor(was / every) !== Math.floor(this.soakMs / every)) this.gather(1);
         const hot = this.pool.density(this.spot.x, this.spot.z) * (env.dark() ? DARK_BOLD : 1);
         // 各快幾成加起來，不相乘：相乘的話好東西疊在一起，一下水就咬，沒有等的滋味
-        const faster = (env.bait.aroma - 1) + (env.rig.reach - 1) + (depthOf(env.depth).speed - 1) + (hot - 1) * CROWD_SPEED + this.gathered * GATHER_SPEED + (env.drink() === 'sarsaparilla' ? SODA_SPEED : 0);
+        const faster = (env.bait.aroma - 1) + (env.rig.reach - 1) + (hot - 1) * CROWD_SPEED + this.gathered * GATHER_SPEED + (env.drink() === 'sarsaparilla' ? SODA_SPEED : 0);
         this.waitLeft -= ms * (1 + faster);
         if (this.waitLeft <= 0) this.startBite();
     }
@@ -500,7 +499,7 @@ export class Fishing {
         if (!env.lure && !mercy && env.seasoned > 0.3 && rng.chance(0.07)) {
             add('brush', 900, 1300);
         } else {
-            const nibbles = 1 + depthOf(env.depth).noise + rng.int(0, Math.round(wits * 2.4));
+            const nibbles = 1 + rng.int(0, Math.round(wits * 2.4));
             for (let i = 0; i < nibbles; i++) {
                 add('nibble', 520, 1050, rng.range(0.75, 1.1));
                 add('rest', 260, 720);
@@ -538,7 +537,7 @@ export class Fishing {
         if (beat.kind === 'carry' || beat.kind === 'brush') this.slide += (beat.dir * DRAG_MOST_M - this.slide) * (1 - Math.exp((-ms / 1000) * (DRAG_MPS[beat.kind] / DRAG_MOST_M)));
         if (this.beatT < beat.ms) return;
         if (this.nextBeat()) return;
-        if (beat.kind === 'dive' && this.rng.chance(0.75 * depthOf(this.env!.depth).cut)) {
+        if (beat.kind === 'dive' && this.rng.chance(0.75)) {
             this.empty();
             this.events.push({ type: 'cut' });
             this.enter('busy', CUT_MS);

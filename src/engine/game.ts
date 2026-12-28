@@ -2,7 +2,7 @@
 import {
     BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
-    type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
+    type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId,
 } from './balance.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { PLAIN, wearKey, type Me, type Wear, type WearKind } from './look.ts';
@@ -28,7 +28,6 @@ export interface Save {
     rod: RodId;
     hook: HookId;
     rig: RigId;
-    depth: Depth;
     bait: BaitId;
     ownedRods: RodId[];
     ownedHooks: HookId[];
@@ -114,7 +113,7 @@ export function newSave(): Save {
         playedMs: 0,
         seat: null,
         net: [],
-        rod: 'public', hook: 'public', rig: 'pair', depth: 'normal', bait: 'dry',
+        rod: 'public', hook: 'public', rig: 'pair', bait: 'dry',
         ownedRods: ['public'], ownedHooks: ['public'], ownedRigs: ['pair'],
         baits: { liver: 5 },
         drinks: {},
@@ -408,11 +407,6 @@ export class Game {
         // 已經有蝦在吃的那一份不收回，換的餌從下一竿開始
         this.fishing.reel();
         return true;
-    }
-    setDepth(depth: Depth): void {
-        if (this.save.depth === depth) return;
-        this.save.depth = depth;
-        this.fishing.reel();
     }
 
     drink(id: DrinkId): boolean {
@@ -788,7 +782,6 @@ export class Game {
             hook: hookOf(save.hook),
             rig: rigOf(save.rig),
             bait: baitOf(save.bait),
-            depth: save.depth,
             drink: () => this.save.sip?.drink ?? null,
             fullness: save.fullness,
             rank: save.rank,

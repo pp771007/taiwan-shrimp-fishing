@@ -407,11 +407,11 @@ describe('釣', () => {
         expect(Math.max(...took)).toBeLessThan(75_000);
     });
 
-    it('再按一次已經選著的深度，不會把線收回來', () => {
+    it('再按一次已經在用的餌，不會把線收回來', () => {
         const game = seated();
         game.cast(...ahead(game), 1000);
         run(game, () => game.fishing.phase === 'soak');
-        game.setDepth(game.save.depth);
+        game.useBait(game.save.bait);
         expect(game.fishing.phase).toBe('soak');
     });
 
@@ -456,25 +456,6 @@ describe('釣', () => {
             if (game.save.playedMs - from < 2000) instant++;
         }
         expect(instant / SEEDS).toBeLessThan(0.05);
-    });
-
-    it('蝦子走掉、餌還在，再等下一隻的時候水深一樣算數', () => {
-        const again = (depth: Save['depth']) => {
-            let ms = 0;
-            for (let seed = 0; seed < 60; seed++) {
-                const game = seated({ depth, bait: 'pork', baits: { pork: 9 } }, seed);
-                while (!run(game, () => game.fishing.phase === 'ready' || game.fishing.phase === 'soak').some((e) => e.type === 'left')) {
-                    if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
-                    else run(game, () => game.fishing.phase !== 'soak');
-                }
-                if (game.fishing.phase !== 'soak') continue;
-                const from = game.save.playedMs;
-                run(game, () => game.fishing.phase !== 'soak');
-                ms += game.save.playedMs - from;
-            }
-            return ms;
-        };
-        expect(again('deep')).toBeLessThan(again('normal') * 0.9);
     });
 
     it('隔壁正在拉蝦、線不在水裡，丟他的點不會纏住', () => {

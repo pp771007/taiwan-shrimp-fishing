@@ -1,6 +1,6 @@
 /** 存檔放在這台裝置的瀏覽器裡；換手機就把它變成一段文字帶走 */
 import {
-    BAITS, COLORFUL, COLORS, DEPTHS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
+    BAITS, COLORFUL, COLORS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { HOURS_KEPT, SAVE_VERSION, newSave, type Save } from '../engine/game.ts';
@@ -67,7 +67,6 @@ export function cleanSave(raw: unknown): Save | null {
         rod: have(ownedRods, s.rod, 'public'),
         hook: have(ownedHooks, s.hook, 'public'),
         rig: have(ownedRigs, s.rig, 'pair'),
-        depth: known(DEPTHS, s.depth) ?? base.depth,
         bait: bait === 'dry' || baits[bait] ? bait : 'dry',
         ownedRods, ownedHooks, ownedRigs, baits,
         drinks: counts<DrinkId>(DRINKS, s.drinks),

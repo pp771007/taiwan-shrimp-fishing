@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { BAITS, DEPTHS, HOOKS, RIGS, RODS, type BaitId, type HookId, type RigId, type RodId } from '../engine/balance.ts';
+import { BAITS, HOOKS, RIGS, RODS, type BaitId, type HookId, type RigId, type RodId } from '../engine/balance.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
@@ -53,14 +53,6 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
             <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="(tab = t.id), s.audio.play('tap')">{{ t.name }}</button>
         </div>
 
-        <div v-if="tab === 'bait'" class="depth">
-            <span>放多深</span>
-            <div role="radiogroup" aria-label="餌放多深">
-                <button v-for="d in DEPTHS" :key="d.id" role="radio" :aria-checked="g.save.depth === d.id" :class="{ on: g.save.depth === d.id }" @click="s.setDepth(d.id)">{{ d.name }}</button>
-            </div>
-            <p class="dim"><Words :text="DEPTHS.find((d) => d.id === g.save.depth)!.note" /></p>
-        </div>
-
         <template v-for="(r, i) in rows" :key="`${tab}${r.id}`">
         <!-- 後面這些要名次夠才買得到：先講自己第幾名，點了看榜 -->
         <button v-if="locked(r) && !locked(rows[i - 1]!)" class="mine" @click="s.sheet.value = 'board'"><Icon name="podium" /><span>你現在<b>第 {{ placeOf(g.save.rank) }} 名</b></span><span class="end">看高手榜 ›</span></button>
@@ -88,11 +80,6 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 .tabs { position: sticky; top: -4px; z-index: 1; display: flex; gap: 5px; margin-bottom: 12px; padding: 4px 0 0; filter: drop-shadow(0 3px 3px rgb(50 30 0 / 0.4)); }
 .tabs button { flex: 1; min-height: 46px; background: var(--grain), #f8efd6; clip-path: polygon(0 5px, 100% 0, calc(100% - 2px) 100%, 2px calc(100% - 3px)); color: var(--dim); font-size: 21px; }
 .tabs .on { background: var(--grain), var(--red); color: #fff; }
-.depth { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; margin-bottom: 14px; padding: 10px 12px; background: var(--grain), #f8efd6; clip-path: var(--cut); }
-.depth div { display: flex; }
-.depth button { flex: 1; min-height: 44px; border-bottom: 3px solid #b9a888; font-size: 19px; }
-.depth .on { border-color: var(--red); background: linear-gradient(transparent 56%, var(--neon) 56% 88%, transparent 88%); color: var(--red); }
-.depth p { grid-column: 2; font-size: 16px; }
 /* 吊卡：上面一截印刷、中間一個掛孔 */
 .line { position: relative; margin-bottom: 14px; padding: 20px 10px 9px 8px; border-radius: 4px; background: radial-gradient(circle at 50% 8px, #6b6250 0 3.6px, transparent 4.2px), linear-gradient(#2a62b8 0 0) 0 0 / 100% 15px no-repeat, #fffdf5; box-shadow: 0 4px 6px rgb(60 35 0 / 0.42); }
 .line::before { content: ''; position: absolute; top: -6px; left: calc(50% - 2px); width: 4px; height: 15px; border-radius: 2px; background: linear-gradient(90deg, #f5f7f7, #8a9194); box-shadow: 1px 2px 2px rgb(0 0 0 / 0.4); }
