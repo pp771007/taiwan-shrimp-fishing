@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GATHER_MAX, type Fishing } from '../engine/fishing.ts';
 import type { Npc } from '../engine/game.ts';
 import { BUBBLES, POOL, type Pool } from '../engine/pool.ts';
+import { floatModel } from './floats.ts';
 import { canvasTexture, chase, finish, lerp } from './kit.ts';
 import { shoalGeometry } from './shrimp.ts';
 import type { Water } from './water.ts';
@@ -449,16 +450,16 @@ export class Rays {
     }
 }
 
-/** 鄰座的浮標與線 */
-/** 鄰座的浮標與線 */
+/** 鄰座的浮標與線。浮標自己做一支，不要抄玩家手上那支：那支掛著會亮的燈，一亮就整池都亮 */
 export class Neighbours {
     readonly root = new THREE.Group();
     private readonly items: { float: THREE.Group; line: THREE.Line; dip: number }[] = [];
 
-    constructor(floatModel: THREE.Object3D) {
+    constructor() {
+        const model = floatModel('plain');
         for (let i = 0; i < 6; i++) {
             const float = new THREE.Group();
-            float.add(floatModel.clone(true));
+            float.add(model.clone(true));
             const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 9 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: '#dff2ec', transparent: true, opacity: 0.5 }));
             line.frustumCulled = false;
             this.root.add(float, line);

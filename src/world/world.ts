@@ -188,7 +188,7 @@ export class World {
     private pourFor = -1;
     private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
     private readonly tackle = new Tackle();
-    private readonly neighbours: Neighbours;
+    private readonly neighbours = new Neighbours();
     private readonly boss = new Person('boss', 'stand');
     private readonly dog = new Dog();
     /** 挑造型的地方 */
@@ -345,8 +345,6 @@ export class World {
         this.boss.root.position.set(COUNTER.x + 0.02, 0.32, COUNTER.z - 0.56);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
-        this.neighbours = new Neighbours(this.tackle.float);
-
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
