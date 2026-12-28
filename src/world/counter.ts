@@ -16,6 +16,12 @@ export function deck(x: number): number {
     const down = (edge: number) => smooth01((x - edge - STEP_M.clear) / STEP_M.over);
     return PALLETS.h * (2 - down(PALLETS.top) - down(PALLETS.out));
 }
+/** 櫃台連老闆站的地方，點到哪裡都算點到櫃台 */
+const DESK = new THREE.Box3(
+    new THREE.Vector3(COUNTER.x - COUNTER.w / 2, FLOOR_Y, PALLETS.z - PALLETS.d / 2),
+    new THREE.Vector3(COUNTER.x + COUNTER.w / 2, FLOOR_Y + 1.52, COUNTER.z + COUNTER.d / 2),
+);
+export const onCounter = (eye: THREE.Vector3, way: THREE.Vector3): boolean => new THREE.Ray(eye, way).intersectsBox(DESK);
 const BOSS_X = COUNTER.x + 0.02;
 /** 老闆站的地方。多高是從踩的東西算出來的 */
 export const BOSS_AT = { x: BOSS_X, y: deck(BOSS_X), z: COUNTER.z - 0.56 };

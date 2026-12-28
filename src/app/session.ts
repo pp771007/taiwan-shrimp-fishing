@@ -834,6 +834,7 @@ export class Session {
     /** 在店裡走到鏡子、烤蝦台前面 */
     visit(place: Place): void {
         if (place === 'mirror') this.toLook();
+        else if (place === 'counter') this.toCounter();
         else if (place === 'board') this.sheet.value = 'board';
         else if (this.game.save.net.length) this.sheet.value = 'cook';
     }

@@ -9,7 +9,7 @@ import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
 import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
-import { BOSS_AT, type Deal } from './counter.ts';
+import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
@@ -570,7 +570,7 @@ export class World {
         const { camera, stroll } = this;
         const eye = camera.position;
         const way = new THREE.Vector3((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(camera).sub(eye).normalize();
-        let best: { id: number | Place | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : onWall(ROLL, eye, way) ? 'board' : null, far: TAP_PX };
+        let best: { id: number | Place | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : onWall(ROLL, eye, way) ? 'board' : onCounter(eye, way) ? 'counter' : null, far: TAP_PX };
         // 牌子跟東西本身都點得到
         const things = stroll.spots.flatMap(({ id, at }): { id: number | Place; spot: THREE.Vector3 }[] => {
             if (typeof id === 'number' && this.taken(id)) return [];

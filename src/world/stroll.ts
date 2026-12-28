@@ -4,7 +4,7 @@ import type { Look } from '../engine/look.ts';
 import { SEATS, type Seat } from '../engine/pool.ts';
 import { LENS_M, START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
 import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
-import { FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
+import { COUNTER, FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { FONT } from './signs.ts';
 
@@ -55,16 +55,31 @@ const FOV = { tall: 78, wide: 56 };
 const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
 const MARK_S = { drop: 0.18, fade: 0.18, least: 0.45 };
 
-/** 椅子以外走得到、有事可做的地方：站在哪裡（都面向後面那道牆）、牌子浮在哪裡 */
-export type Place = 'mirror' | 'grill' | 'board';
-const PLACES: readonly { id: Place; stand: Spot; tag: THREE.Vector3; draw: (g: CanvasRenderingContext2D, x: number, y: number) => void }[] = [
+/** 椅子以外走得到、有事可做的地方 */
+export type Place = 'mirror' | 'grill' | 'board' | 'counter';
+interface Stop {
+    id: Place;
+    /** 站在哪裡，都面向後面那道牆 */
+    stand: Spot;
+    /** 牌子浮在哪裡 */
+    tag: THREE.Vector3;
+    draw: (g: CanvasRenderingContext2D, x: number, y: number) => void;
+    /** 長長一條的：往左右各這麼遠都算站到了 */
+    wide?: number;
+    /** 離多近才算站到了 */
+    reach?: number;
+}
+const PLACES: readonly Stop[] = [
     { id: 'mirror', stand: { x: MIRROR.x, z: MIRROR.z + 0.93 }, tag: new THREE.Vector3(MIRROR.x, MIRROR.y + MIRROR.h / 2 + TAG.h * 0.75, MIRROR.z + 0.2), draw: drawFace },
     { id: 'grill', stand: { x: GRILL.x, z: GRILL.z + 0.75 }, tag: new THREE.Vector3(GRILL.x, GRILL.top + 0.62, GRILL.z), draw: drawFire },
     { id: 'board', stand: { x: ROLL.x, z: ROLL.z + 1 }, tag: new THREE.Vector3(ROLL.x, ROLL.y + ROLL.h / 2 + 0.06, ROLL.z + 0.2), draw: drawPodium },
+    // 對面就是椅子，太早算的話站在椅子後面會坐不下去
+    { id: 'counter', stand: { x: COUNTER.x, z: COUNTER.z + 0.58 }, tag: new THREE.Vector3(COUNTER.x + 0.02, FLOOR_Y + 1.84, COUNTER.z - 0.4), draw: drawCoin, wide: 0.95, reach: 0.5 },
 ];
 /** 一塊牌子對一個地方，椅子排前面 */
 const TAGS = SEATS.length + PLACES.length;
-const SHEET = { cols: 8, rows: 4 };
+const COLS = 8;
+const SHEET = { cols: COLS, rows: Math.ceil((TAGS * 2) / COLS) };
 
 /** 烤網上的火 */
 function drawFire(g: CanvasRenderingContext2D, x: number, y: number): void {
@@ -109,6 +124,28 @@ function drawPodium(g: CanvasRenderingContext2D, x: number, y: number): void {
     g.lineTo(x + 1, y - 15);
     g.lineTo(x + 1, y + 10);
     g.stroke();
+}
+
+/** 一枚錢幣，跟介面上的錢同一個樣子：回蝦換錢、買東西都在這裡 */
+function drawCoin(g: CanvasRenderingContext2D, x: number, y: number): void {
+    for (const [r, fill, ink, line] of [[31, '#ffc72e', '#2b2320', 6], [20, '#fff0a8', '#a5650a', 3]] as const) {
+        g.beginPath();
+        g.arc(x, y - 4, r, 0, Math.PI * 2);
+        g.fillStyle = fill;
+        g.fill();
+        g.strokeStyle = ink;
+        g.lineWidth = line;
+        g.stroke();
+    }
+    g.save();
+    g.translate(x, y - 4);
+    g.scale(1.55, 1.55);
+    g.translate(-24, -24);
+    g.strokeStyle = '#7a4306';
+    g.lineWidth = 2.6;
+    g.lineCap = 'round';
+    g.stroke(new Path2D('M19 18h10M17 24h14M21.5 24c0 5-2 6-4 7M26.5 24v5c0 2 4 2 4.5-.5'));
+    g.restore();
 }
 
 /** 照鏡子的人頭 */
@@ -371,8 +408,8 @@ export class Stroll {
             mesh.visible = typeof id !== 'number' || !taken(id);
             if (!mesh.visible) return;
             const on = id === this.near;
-            // 走到榜前面了，牌子不要擋著字
-            if (on && id === 'board') mesh.visible = false;
+            // 走到榜或價目表前面了，牌子不要擋著字
+            if (on && (id === 'board' || id === 'counter')) mesh.visible = false;
             mesh.geometry = on ? near : far;
             mesh.scale.setScalar(chase(mesh.scale.x, on ? TAG.near : 1, 14, dt));
             mesh.position.copy(at);
@@ -411,7 +448,7 @@ export class Stroll {
             if (far < best.far) best = { id, far };
         };
         for (const s of SEATS) if (!taken(s.id)) look(s.id, s, REACH_M);
-        for (const p of PLACES) look(p.id, p.stand, PLACE_REACH_M);
+        for (const { id, stand, wide = 0, reach = PLACE_REACH_M } of PLACES) look(id, { x: Math.max(stand.x - wide, Math.min(stand.x + wide, this.at.x)), z: stand.z }, reach);
         return best.id;
     }
 
