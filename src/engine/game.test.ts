@@ -468,7 +468,9 @@ describe('釣', () => {
                     else run(game, () => game.fishing.phase !== 'soak');
                 }
                 if (game.fishing.phase !== 'soak') continue;
-                ms += (game.fishing as unknown as { waitLeft: number }).waitLeft;
+                const from = game.save.playedMs;
+                run(game, () => game.fishing.phase !== 'soak');
+                ms += game.save.playedMs - from;
             }
             return ms;
         };
@@ -538,11 +540,11 @@ describe('蝦王榜與蝦王', () => {
         expect(game.save.coins).toBe(coins + RIVALS[0]!.reward.coins!);
     });
 
-    it('以前最好的成績已經超過門檻，再釣一隻就補上名次', () => {
-        const game = seated({ best: { g: RIVALS[1]!.hourG, count: 9 } });
-        landed(game, ['female', 50]);
-        game.stow();
+    it('以前最好的成績已經超過門檻，打開遊戲就補上名次和獎勵', () => {
+        const game = new Game({ ...newSave(), best: { g: RIVALS[1]!.hourG, count: 9 } }, 1);
         expect(game.save.rank).toBe(2);
+        expect(game.save.coins).toBe(newSave().coins + RIVALS[0]!.reward.coins!);
+        expect(game.drain().filter((e) => e.type === 'rankUp')).toHaveLength(2);
     });
 
     it('一隻夠大，一次贏過好幾個人', () => {

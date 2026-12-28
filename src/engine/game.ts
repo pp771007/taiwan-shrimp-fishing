@@ -257,6 +257,8 @@ export class Game {
         this.pool = new Pool(this.rng);
         this.fishing = new Fishing(this.rng, this.pool, () => this.env());
         this.seatNpcs();
+        // 門檻調低過，以前最好的成績可能早就超過了：一打開就補上，榜上才不會排錯
+        this.climb(save, this.out);
     }
 
     drain(): GameEvent[] {
@@ -706,7 +708,6 @@ export class Game {
     /** 這一小時的重量超過榜上下一位，當場就換名次；一隻夠大可以一次贏過好幾個 */
     private climb(save: Save, out: GameEvent[]): void {
         if (save.window.g > save.best.g) save.best = { g: save.window.g, count: save.window.count };
-        // 看最好的那一小時：門檻調低過，以前釣到的早就超過了，再釣一隻就補上名次
         for (let next = RIVALS[save.rank]; next && save.best.g >= next.hourG; next = RIVALS[save.rank]) {
             save.rank++;
             save.coins += next.reward.coins ?? 0;

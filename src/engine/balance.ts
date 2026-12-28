@@ -191,10 +191,10 @@ export const BALANCE_SETTLE_MS = 750;
 export const BALANCE_TANGLE_MAX = 0.6;
 
 export type Depth = 'shallow' | 'normal' | 'deep';
-export const DEPTHS: readonly { id: Depth; name: string; note: string; signal: number; wait: number; noise: number; cut: number }[] = [
-    { id: 'shallow', name: '淺', note: '訊號大，假動作也多', signal: 1.4, wait: 1.08, noise: 1, cut: 0.8 },
-    { id: 'normal', name: '標準', note: '老闆幫你量的', signal: 1, wait: 1, noise: 0, cut: 1 },
-    { id: 'deep', name: '深', note: '蝦來得快，訊號小、容易被剪線', signal: 0.62, wait: 0.8, noise: 0, cut: 1.7 },
+export const DEPTHS: readonly { id: Depth; name: string; note: string; signal: number; speed: number; noise: number; cut: number }[] = [
+    { id: 'shallow', name: '淺', note: '訊號大，假動作也多', signal: 1.4, speed: 0.93, noise: 1, cut: 0.8 },
+    { id: 'normal', name: '標準', note: '老闆幫你量的', signal: 1, speed: 1, noise: 0, cut: 1 },
+    { id: 'deep', name: '深', note: '蝦來得快，訊號小、容易被剪線', signal: 0.62, speed: 1.25, noise: 0, cut: 1.7 },
 ];
 export const depthOf = (id: Depth) => DEPTHS.find((d) => d.id === id)!;
 
@@ -228,7 +228,7 @@ export const TICKETS: readonly { hours: number; price: number }[] = [
 ];
 export const RENEW_PRICE = 400;
 /** 老闆的肚量：最近回蝦超過這麼重就開始降價，最多降到這個比例 */
-export const BUYBACK = { fullG: 4 * JIN_G, perJin: 0.05, floor: 0.7, recoverGPerHour: 2 * JIN_G };
+export const BUYBACK = { fullG: 3.3 * JIN_G, perJin: 0.06, floor: 0.7, recoverGPerHour: 1.65 * JIN_G };
 
 // ------ 蝦王榜：一小時釣幾公克
 
@@ -249,7 +249,7 @@ export const RIVALS: readonly Rival[] = [
     { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1120, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
     { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1330, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
     { id: 'pro', name: '小高', title: '隊服五個贊助商', hourG: 1560, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
-    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 1700, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
+    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 1680, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
 ];
 
 // ------ 蝦王賽

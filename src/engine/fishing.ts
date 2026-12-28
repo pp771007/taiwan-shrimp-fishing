@@ -450,7 +450,7 @@ export class Fishing {
 
     /** 等下一隻來 */
     private wait(): void {
-        this.waitLeft = WAIT_MS * this.rng.range(...WAIT_SPREAD) * depthOf(this.env!.depth).wait;
+        this.waitLeft = WAIT_MS * this.rng.range(...WAIT_SPREAD);
         this.enter('soak', 0);
     }
 
@@ -469,7 +469,7 @@ export class Fishing {
         if (every && Math.floor(was / every) !== Math.floor(this.soakMs / every)) this.gather(1);
         const hot = this.pool.density(this.spot.x, this.spot.z) * (env.dark() ? DARK_BOLD : 1);
         // 各快幾成加起來，不相乘：相乘的話好東西疊在一起，一下水就咬，沒有等的滋味
-        const faster = (env.bait.aroma - 1) + (env.rig.reach - 1) + (hot - 1) * CROWD_SPEED + this.gathered * GATHER_SPEED + (env.drink() === 'sarsaparilla' ? SODA_SPEED : 0);
+        const faster = (env.bait.aroma - 1) + (env.rig.reach - 1) + (depthOf(env.depth).speed - 1) + (hot - 1) * CROWD_SPEED + this.gathered * GATHER_SPEED + (env.drink() === 'sarsaparilla' ? SODA_SPEED : 0);
         this.waitLeft -= ms * (1 + faster);
         if (this.waitLeft <= 0) this.startBite();
     }
