@@ -47,16 +47,16 @@ export interface Species {
 
 /** 公蝦母蝦佔八成，其他的才稀奇；越少見回蝦越貴，平均一隻的價錢不變 */
 export const SPECIES: readonly Species[] = [
-    { id: 'female', name: '母蝦', note: '蝦場的基本盤，肉甜。', grams: [40, 66], pricePerJin: 260, weight: 45, fromRank: 0, cunning: 0.15, strength: 0.75, moves: { flick: 1 }, every: [1300, 2000], flickFor: [320, 480], combo: [1, 1], frail: 1, male: false, big: false },
-    { id: 'male', name: '公蝦', note: '螯長力氣大，會夾住池底不放。', grams: [68, 118], pricePerJin: 280, weight: 43, fromRank: 0, cunning: 0.35, strength: 1, moves: { flick: 1, grip: 1.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
-    { id: 'roe', name: '紅頭母蝦', note: '頭裡滿滿的膏。一次彈兩下。', grams: [50, 82], pricePerJin: 380, weight: 10, fromRank: 1, cunning: 0.3, strength: 0.85, moves: { flick: 1 }, every: [1200, 1900], flickFor: [260, 380], combo: [2, 2], frail: 1, male: false, big: false },
-    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。線紅得快。', grams: [45, 78], pricePerJin: 700, weight: 3, fromRank: 4, cunning: 0.25, strength: 0.9, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1.5, male: false, big: false },
-    { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一彈就是三下。', grams: [34, 60], pricePerJin: 900, weight: 2, fromRank: 5, cunning: 0.1, strength: 1, moves: { flick: 1 }, every: [1500, 2300], flickFor: [280, 400], combo: [3, 3], frail: 1, male: false, big: false },
-    { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，會拖著線往旁邊跑。', grams: [130, 215], pricePerJin: 520, weight: 4, fromRank: 3, cunning: 0.6, strength: 1.3, moves: { flick: 0.5, run: 1.4 }, every: [900, 1500], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
-    { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 260, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, moves: { flick: 1, grip: 0.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
-    { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 1200, weight: 0.8, fromRank: 5, cunning: 0.55, strength: 1.2, moves: { flick: 1, grip: 0.8, run: 0.8 }, every: [900, 1600], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
-    { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 1300, weight: 0.6, fromRank: 6, cunning: 0.8, strength: 1.6, moves: { flick: 1, grip: 1, run: 1 }, every: [820, 1350], flickFor: [420, 640], combo: [1, 2], frail: 1, male: true, big: true },
-    { id: 'king', name: '蝦王', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1400, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, moves: { flick: 1, grip: 1, run: 1 }, every: [720, 1250], flickFor: [420, 640], combo: [1, 3], frail: 1, male: true, big: true },
+    { id: 'female', name: '母蝦', note: '蝦場的基本盤，肉甜。', grams: [40, 66], pricePerJin: 320, weight: 45, fromRank: 0, cunning: 0.15, strength: 0.75, moves: { flick: 1 }, every: [1300, 2000], flickFor: [320, 480], combo: [1, 1], frail: 1, male: false, big: false },
+    { id: 'male', name: '公蝦', note: '螯長力氣大，會夾住池底不放。', grams: [68, 118], pricePerJin: 340, weight: 43, fromRank: 0, cunning: 0.35, strength: 1, moves: { flick: 1, grip: 1.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
+    { id: 'roe', name: '紅頭母蝦', note: '頭裡滿滿的膏。一次彈兩下。', grams: [50, 82], pricePerJin: 460, weight: 10, fromRank: 1, cunning: 0.3, strength: 0.85, moves: { flick: 1 }, every: [1200, 1900], flickFor: [260, 380], combo: [2, 2], frail: 1, male: false, big: false },
+    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。線紅得快。', grams: [45, 78], pricePerJin: 850, weight: 3, fromRank: 4, cunning: 0.25, strength: 0.9, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1.5, male: false, big: false },
+    { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一彈就是三下。', grams: [34, 60], pricePerJin: 1100, weight: 2, fromRank: 5, cunning: 0.1, strength: 1, moves: { flick: 1 }, every: [1500, 2300], flickFor: [280, 400], combo: [3, 3], frail: 1, male: false, big: false },
+    { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，會拖著線往旁邊跑。', grams: [130, 215], pricePerJin: 630, weight: 4, fromRank: 3, cunning: 0.6, strength: 1.3, moves: { flick: 0.5, run: 1.4 }, every: [900, 1500], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
+    { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 320, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, moves: { flick: 1, grip: 0.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
+    { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 1450, weight: 0.8, fromRank: 5, cunning: 0.55, strength: 1.2, moves: { flick: 1, grip: 0.8, run: 0.8 }, every: [900, 1600], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
+    { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 1600, weight: 0.6, fromRank: 6, cunning: 0.8, strength: 1.6, moves: { flick: 1, grip: 1, run: 1 }, every: [820, 1350], flickFor: [420, 640], combo: [1, 2], frail: 1, male: true, big: true },
+    { id: 'king', name: '蝦王', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1700, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, moves: { flick: 1, grip: 1, run: 1 }, every: [720, 1250], flickFor: [420, 640], combo: [1, 3], frail: 1, male: true, big: true },
 ];
 
 export const speciesOf = (id: SpeciesId): Species => SPECIES.find((s) => s.id === id)!;
@@ -100,7 +100,7 @@ export interface Bait {
     /** 一盒多少錢、幾份；店家附的是 0 元、用不完 */
     price: number;
     uses: number;
-    /** 越香蝦子越快來 */
+    /** 蝦子多快來：1.8 是快八成。跟釣組、聚蝦這些快幾成加起來算 */
     aroma: number;
     /** 被偷吃或釣到之後，這份餌還在的機率 */
     tough: number;
@@ -172,7 +172,7 @@ export interface Rig {
     fromRank: number;
     /** 拉上來是兩隻的機率。長短鉤兩支幾乎在同一個位置，一兩百竿才一次；天秤分得開，創紀錄那天是十一竿一次（出處在 `docs/research.md`） */
     double: number;
-    /** 兩支鉤子分得越開，蝦子越快找到：等待的時間除以這個 */
+    /** 兩支鉤子分得越開，蝦子越快找到。跟 `Bait.aroma` 同一種算法 */
     reach: number;
     /** 浮標訊號清不清楚 */
     clarity: number;
@@ -242,14 +242,14 @@ export interface Rival {
     reward: { coins?: number; drinks?: readonly DrinkId[] };
 }
 export const RIVALS: readonly Rival[] = [
-    { id: 'kid', name: '小寶', title: '國小三年級', hourG: 240, line: '你作弊啦！我要跟我阿公講！', reward: { coins: 200 } },
-    { id: 'couple', name: '阿哲與小雯', title: '第三次約會', hourG: 480, line: '我們是來約會的，又不是來釣蝦的。', reward: { drinks: ['tea'] } },
-    { id: 'rider', name: '阿凱', title: '外送中', hourG: 780, line: '單子要超時了，先這樣！', reward: { coins: 400 } },
-    { id: 'accountant', name: '陳會計', title: '報稅季剛結束', hourG: 1080, line: '你這個投資報酬率，不合理。', reward: { drinks: ['sarsaparilla', 'sport'] } },
-    { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1360, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
-    { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1580, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
-    { id: 'pro', name: '小高', title: '隊服五個贊助商', hourG: 1820, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
-    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 1980, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
+    { id: 'kid', name: '小寶', title: '國小三年級', hourG: 190, line: '你作弊啦！我要跟我阿公講！', reward: { coins: 200 } },
+    { id: 'couple', name: '阿哲與小雯', title: '第三次約會', hourG: 390, line: '我們是來約會的，又不是來釣蝦的。', reward: { drinks: ['tea'] } },
+    { id: 'rider', name: '阿凱', title: '外送中', hourG: 640, line: '單子要超時了，先這樣！', reward: { coins: 400 } },
+    { id: 'accountant', name: '陳會計', title: '報稅季剛結束', hourG: 890, line: '你這個投資報酬率，不合理。', reward: { drinks: ['sarsaparilla', 'sport'] } },
+    { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1120, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
+    { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1330, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
+    { id: 'pro', name: '小高', title: '隊服五個贊助商', hourG: 1560, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
+    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 1700, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
 ];
 
 // ------ 蝦王賽
@@ -257,13 +257,13 @@ export const RIVALS: readonly Rival[] = [
 export const MATCH_MS = 250_000;
 /** 對手在整場裡大約會釣到幾隻 */
 export const MATCH_RIVALS: readonly { id: string; name: string; count: number }[] = [
-    { id: 'uncle', name: '阿土伯', count: 16 },
-    { id: 'pro', name: '小高', count: 15 },
-    { id: 'teacher', name: '林老師', count: 12 },
-    { id: 'chef', name: '鴻哥', count: 10 },
+    { id: 'uncle', name: '阿土伯', count: 13 },
+    { id: 'pro', name: '小高', count: 12 },
+    { id: 'teacher', name: '林老師', count: 10 },
+    { id: 'chef', name: '鴻哥', count: 8 },
 ];
 export const MATCH_PRIZE = 5000;
 /** 報名費抵得過場地費：比賽釣到的蝦歸自己，不收錢就變成免費的一小時 */
 export const MATCH_FEE = 400;
 /** 蝦王：拿到冠軍之後才會出來，隔這麼多小時一次，時候到了每次下竿的機率 */
-export const KING = { everyHours: 4, chance: 0.06 };
+export const KING = { everyHours: 4, chance: 0.07 };

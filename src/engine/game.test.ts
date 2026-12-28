@@ -367,7 +367,7 @@ describe('釣', () => {
     it('同一個點連續中，蝦子越聚越多；跑掉一隻就散光，換個地方也散光', () => {
         const game = seated();
         const f = game.fishing;
-        for (let i = 0; i < 3; i++) {
+        while (f.streak < 3) {
             catchOne(game);
             game.stow();
         }
@@ -444,6 +444,37 @@ describe('釣', () => {
         expect(waited(true)).toBeLessThan(waited(false) * 0.9);
     });
 
+    it('最好的釣組配香的餌，也不會一下水就咬', () => {
+        const SEEDS = 200;
+        let instant = 0;
+        for (let seed = 0; seed < SEEDS; seed++) {
+            const game = seated({ rig: 'balance30', bait: 'greenTail', baits: { greenTail: 9 } }, seed);
+            game.cast(...ahead(game), 1000);
+            run(game, () => game.fishing.phase !== 'flying');
+            const from = game.save.playedMs;
+            run(game, () => game.fishing.phase !== 'soak');
+            if (game.save.playedMs - from < 2000) instant++;
+        }
+        expect(instant / SEEDS).toBeLessThan(0.05);
+    });
+
+    it('蝦子走掉、餌還在，再等下一隻的時候水深一樣算數', () => {
+        const again = (depth: Save['depth']) => {
+            let ms = 0;
+            for (let seed = 0; seed < 60; seed++) {
+                const game = seated({ depth, bait: 'pork', baits: { pork: 9 } }, seed);
+                while (!run(game, () => game.fishing.phase === 'ready' || game.fishing.phase === 'soak').some((e) => e.type === 'left')) {
+                    if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
+                    else run(game, () => game.fishing.phase !== 'soak');
+                }
+                if (game.fishing.phase !== 'soak') continue;
+                ms += (game.fishing as unknown as { waitLeft: number }).waitLeft;
+            }
+            return ms;
+        };
+        expect(again('deep')).toBeLessThan(again('normal') * 0.9);
+    });
+
     it('隔壁正在拉蝦、線不在水裡，丟他的點不會纏住', () => {
         const game = seated();
         const npc = game.npcs[0]!;
@@ -505,6 +536,13 @@ describe('蝦王榜與蝦王', () => {
         game.stow();
         expect(game.save.rank).toBe(1);
         expect(game.save.coins).toBe(coins + RIVALS[0]!.reward.coins!);
+    });
+
+    it('以前最好的成績已經超過門檻，再釣一隻就補上名次', () => {
+        const game = seated({ best: { g: RIVALS[1]!.hourG, count: 9 } });
+        landed(game, ['female', 50]);
+        game.stow();
+        expect(game.save.rank).toBe(2);
     });
 
     it('一隻夠大，一次贏過好幾個人', () => {

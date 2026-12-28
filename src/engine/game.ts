@@ -196,7 +196,7 @@ const DUEL_MS = 120_000;
 const DUEL_CHANCE = 0.75;
 /** 比的時候都很認真，中得比平常快；這樣程度差不多的人大約六成會贏 */
 const DUEL_EVERY: Partial<Record<NpcId, readonly [number, number]>> = {
-    kid: [22_000, 42_000], her: [17_000, 34_000], him: [18_000, 36_000], rider: [13_000, 27_000], uncle: [11_000, 22_000], pro: [9_000, 19_000],
+    kid: [26_000, 50_000], her: [20_000, 41_000], him: [22_000, 43_000], rider: [16_000, 32_000], uncle: [13_000, 26_000], pro: [11_000, 23_000],
 };
 /** 會釣了才來找你 */
 const DUEL_FROM_CAUGHT = 10;
@@ -206,14 +206,14 @@ const DUEL_BY_RANK: readonly (readonly NpcId[])[] = [['kid'], ['kid', 'her'], ['
 /** 時間剩這麼多時廣播 */
 const WARN_MS = 50_000;
 const NPC_EVERY: Record<NpcId, readonly [number, number]> = {
-    uncle: [14_000, 26_000],
-    pro: [11_000, 20_000],
-    rider: [20_000, 42_000],
-    him: [28_000, 60_000],
-    her: [26_000, 56_000],
-    kid: [36_000, 70_000],
-    teacher: [14_000, 26_000],
-    chef: [16_000, 30_000],
+    uncle: [17_000, 31_000],
+    pro: [13_000, 24_000],
+    rider: [24_000, 50_000],
+    him: [34_000, 72_000],
+    her: [31_000, 67_000],
+    kid: [43_000, 84_000],
+    teacher: [17_000, 31_000],
+    chef: [19_000, 36_000],
 };
 const NPC_PULL_MS = 3200;
 /** 招牌正下方那張 */
@@ -225,7 +225,7 @@ export const EASY_CAUGHT = 10;
 const SEASON_CAUGHT = 70;
 const NOODLE_CHANCE = 0.55;
 const RIBBON_CHANCE = 0.45;
-const RIBBON_PER_CAST = 0.16;
+const RIBBON_PER_CAST = 0.19;
 const BLACKOUT_CHANCE = 0.14;
 const BLACKOUT_MS = 22_000;
 const CHORE_HOURS = 0.5;
@@ -706,7 +706,8 @@ export class Game {
     /** 這一小時的重量超過榜上下一位，當場就換名次；一隻夠大可以一次贏過好幾個 */
     private climb(save: Save, out: GameEvent[]): void {
         if (save.window.g > save.best.g) save.best = { g: save.window.g, count: save.window.count };
-        for (let next = RIVALS[save.rank]; next && save.window.g >= next.hourG; next = RIVALS[save.rank]) {
+        // 看最好的那一小時：門檻調低過，以前釣到的早就超過了，再釣一隻就補上名次
+        for (let next = RIVALS[save.rank]; next && save.best.g >= next.hourG; next = RIVALS[save.rank]) {
             save.rank++;
             save.coins += next.reward.coins ?? 0;
             for (const d of next.reward.drinks ?? []) this.addDrink(save, d);

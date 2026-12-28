@@ -46,7 +46,7 @@ function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onS
                         if (d > best.d && !game.snags(x, z)) best = { x, z, d };
                     }
                     // 聚好蝦的點划得來就守著
-                    if (spot && game.pool.density(spot.x, spot.z) * (1 + f.gathered * GATHER_SPEED) ** 2 > best.d) best = { ...spot, d: 0 };
+                    if (spot && game.pool.density(spot.x, spot.z) + 2 * f.gathered * GATHER_SPEED > best.d) best = { ...spot, d: 0 };
                 }
                 spot = best;
                 game.cast(best.x, best.z, 1000);

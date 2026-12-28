@@ -134,11 +134,13 @@ const DRAG_MPS = { carry: 0.16, brush: 0.42 } as const;
 const DRAG_MOST_M = 0.22;
 /** 蝦子放開以後，浮標盪回竿尾底下的快慢 */
 const DRAG_BACK_RATE = 0.9;
-/** 普通的餌、丟在蝦影濃的地方，平均等這麼久。隨便丟、什麼都沒有的話，連飛出去的時間大約十秒 */
-const WAIT_MS = 6200;
+/** 普通的餌、丟在有一群蝦影的地方，平均等這麼久 */
+const WAIT_MS = 11_000;
 const WAIT_SPREAD = [0.5, 1.5] as const;
-/** 蝦影多一倍，等的時間就少將近一半；完全沒有蝦影的地方也有這個底，不會等到天荒地老 */
-const STRAY = 0.3;
+/** 蝦影每多一群，快七成；完全沒有蝦影的地方也有路過的，不會等到天荒地老 */
+const CROWD_SPEED = 0.7;
+/** 喝了沙士 */
+const SODA_SPEED = 0.5;
 const JIG_GOOD_GAP_MS = 2600;
 const JIG_GAIN = 0.14;
 const JIG_SPOOK_MS = 1600;
@@ -443,6 +445,11 @@ export class Fishing {
         this.soakMs = 0;
         // 下水後的第一下一定有用；教學就是叫人點這一下
         this.sinceJig = JIG_GOOD_GAP_MS;
+        this.wait();
+    }
+
+    /** 等下一隻來 */
+    private wait(): void {
         this.waitLeft = WAIT_MS * this.rng.range(...WAIT_SPREAD) * depthOf(this.env!.depth).wait;
         this.enter('soak', 0);
     }
@@ -461,8 +468,9 @@ export class Fishing {
         const every = env.bait.gatherMs;
         if (every && Math.floor(was / every) !== Math.floor(this.soakMs / every)) this.gather(1);
         const hot = this.pool.density(this.spot.x, this.spot.z) * (env.dark() ? DARK_BOLD : 1);
-        const drink = env.drink() === 'sarsaparilla' ? 1.5 : 1;
-        this.waitLeft -= ms * env.bait.aroma * env.rig.reach * (STRAY + (1 - STRAY) * hot) * (1 + this.gathered * GATHER_SPEED) * drink;
+        // 各快幾成加起來，不相乘：相乘的話好東西疊在一起，一下水就咬，沒有等的滋味
+        const faster = (env.bait.aroma - 1) + (env.rig.reach - 1) + (hot - 1) * CROWD_SPEED + this.gathered * GATHER_SPEED + (env.drink() === 'sarsaparilla' ? SODA_SPEED : 0);
+        this.waitLeft -= ms * (1 + faster);
         if (this.waitLeft <= 0) this.startBite();
     }
 
@@ -560,8 +568,7 @@ export class Fishing {
             this.enter('busy', STOLEN_MS);
             return;
         }
-        this.waitLeft = WAIT_MS * this.rng.range(...WAIT_SPREAD);
-        this.enter('soak', 0);
+        this.wait();
     }
 
     /** 吃了，但沒釣到 */
