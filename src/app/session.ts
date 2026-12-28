@@ -70,6 +70,8 @@ export type Guide = 'drag' | 'tap' | 'hold' | 'release';
 
 const PULSE_S = 0.2;
 const SAVE_EVERY_S = 12;
+/** 換了畫面，鏡頭走到定位要多久。這之前喊放蝦的話，跑馬燈換字、老闆出場會跟鏡頭擠在同一格，看得出一頓 */
+const ARRIVE_S = 0.7;
 const SHOUT_MS = 1700;
 const NOTE_MS = 3200;
 /** 撇一眼看得完：起頭一秒四，每個字再加一點 */
@@ -167,6 +169,9 @@ export class Session {
     private last = 0;
     private pulse = 0;
     private sinceSave = 0;
+    private sinceGo = 0;
+    /** 該放蝦了，還沒喊 */
+    private stocking: Extract<GameEvent, { type: 'stock' }> | null = null;
     private key = 0;
     private bubbleLeft = 0;
     /** 每一組台詞上次講了哪句 */
@@ -259,9 +264,14 @@ export class Session {
 
     private advance(dt: number): void {
         this.game.tick(dt * 1000 * this.speed());
+        this.sinceGo += dt;
         for (const e of this.game.drain()) {
-            this.world.handle(e);
-            this.react(e);
+            if (e.type === 'stock') this.stocking = e;
+            else this.happen(e);
+        }
+        if (this.stocking && this.game.seat && this.sinceGo >= ARRIVE_S) {
+            this.happen(this.stocking);
+            this.stocking = null;
         }
         const fight = this.game.fishing.fight;
         this.audio.tension(fight ? Math.min(1, fight.tension / fight.breakAt) : 0);
@@ -270,6 +280,11 @@ export class Session {
         this.chat -= dt;
         // 在看浮標就先憋著，收竿了再講
         if (this.chat <= 0 && !this.world.pouring && this.gossip()) this.chat = 13 + Math.random() * 14;
+    }
+
+    private happen(e: GameEvent): void {
+        this.world.handle(e);
+        this.react(e);
     }
 
     /** 閒聊。剛放完蝦、很久沒放蝦，講的都是池子 */
@@ -726,6 +741,7 @@ export class Session {
 
     private go(screen: Screen): void {
         this.screen.value = screen;
+        this.sinceGo = 0;
         this.sheet.value = null;
         this.bubble.value = null;
         this.shout.value = null;

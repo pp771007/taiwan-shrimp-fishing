@@ -308,6 +308,8 @@ export class Ticker {
     private x = LED_W;
     private stripW = 0;
     private urgent = false;
+    /** 字寫好了，還沒交給顯示卡。寫字和交出去各要幾毫秒，分兩格做；新的字從邊邊滑進來，晚一格看不出來 */
+    private printed = false;
     private idle = 0;
     private static readonly IDLE = ['歡迎光臨 台灣釣蝦場', '雙弓送飲料一罐', '蝦子新鮮 每小時放蝦', '釣到不想走 可以續時間', '小心地滑'];
 
@@ -355,10 +357,14 @@ export class Ticker {
         g.fillText(text, 0, LED_H / 2 + 2);
         this.stripW = Math.min(STRIP_W, g.measureText(text).width);
         this.x = LED_W;
-        this.texture.needsUpdate = true;
+        this.printed = true;
     }
 
     tick(dt: number): void {
+        if (this.printed) {
+            this.printed = false;
+            this.texture.needsUpdate = true;
+        }
         this.x -= dt * (this.urgent ? 330 : 190);
         if (this.x < -this.stripW) {
             const next = this.queue.shift();

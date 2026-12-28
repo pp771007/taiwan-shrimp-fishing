@@ -279,7 +279,7 @@ export class Guests {
         // 咬餌的時候照樣待到時間到：牠突然走掉，也等於在說有蝦來吃了
         this.curious = f.phase === 'soak' || f.phase === 'bite' ? Math.max(0, this.curious - dt) : 0;
         const { x, z } = f.spot;
-        this.arrange(f, scout);
+        if (f.gathered || this.curious) this.arrange(f, scout);
         this.list.forEach((g, i) => {
             const want = this.place(i, t, f);
             if (want) {

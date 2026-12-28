@@ -43,6 +43,7 @@ watch(total, (now, was) => {
     gain.value = { g: now - was, key: (gain.value?.key ?? 0) + 1, from: `${from.x + from.width / 2}px ${from.y + from.height / 2}px`, to: `${to.x + to.width / 2}px ${to.y + to.height / 2}px` };
 });
 const roll = (dt: number) => {
+    if (!settled.value) settled.value = ++frames > 1;
     if (telling.value && (tellS -= dt) <= 0) telling.value = false;
     if (shown.value === total.value || (wait -= dt) > 0) return;
     gain.value = null;
@@ -59,6 +60,10 @@ const ranking = computed(() => {
     return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: g.value.save.me.name, count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
 const fighting = computed(() => g.value.fishing.phase === 'fight');
+/** 下面那排鈕晚一格才組：整個畫面一次組完，慢的手機坐下來會頓 */
+const settled = ref(false);
+/** 組好畫面的那一格自己也會叫一次 `onFrame`，第二次才是下一格 */
+let frames = 0;
 /** 線在水裡：眼睛只看浮標，其他的退到後面 */
 const watching = computed(() => g.value && s.watching);
 </script>
@@ -92,7 +97,7 @@ const watching = computed(() => g.value && s.watching);
         </div>
 
         <Transition name="fade">
-            <div v-if="!card && !fighting" class="tools">
+            <div v-if="settled && !card && !fighting" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
                 <button v-if="g.save.sip || drinks" class="cell" @click="s.sheet.value = 'drinks'">
