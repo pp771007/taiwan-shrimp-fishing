@@ -213,9 +213,11 @@ const FULL_PACE = 1.8;
 /** 側身走的時候，步子剩幾成：一前一後的桶子就在腳前腳後 */
 const SIDLE_STEP = 0.35;
 
+/** 老闆兩手放在桌面上，不能照一般站著的高度：櫃台高，手會陷進桌子裡 */
+const DESK_HAND = (side: number): [number, number, number] => [side * 0.115, 0.167, 0.255];
 /** 伸手：手臂最短縮到幾成、最長伸到幾倍、多快到 */
 const REACH = { least: 0.8, most: 1.6, rate: 15 };
-const [turned, crooked, toward, resting] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
+const [turned, toward, resting] = [new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
 
 export class Person {
     readonly root = new THREE.Group();
@@ -246,7 +248,6 @@ export class Person {
     private readonly rests: THREE.Vector3[] = [];
     private readonly goals: (THREE.Vector3 | null)[] = [null, null];
     /** 伸手的時候手肘往上抬幾弧度 */
-    private readonly crooks = [0, 0];
     /** 站櫃台的人：往前彎幾弧度、低頭幾弧度 */
     lean = 0;
     dip = 0;
@@ -319,7 +320,7 @@ export class Person {
             const arms = stance === 'sit' ? both : new Batch();
             const shoulder: [number, number, number] = [s * 0.142, 0.315, 0];
             const elbow: [number, number, number] = stance === 'walk' ? [s * 0.212, 0.185, 0] : stance === 'stand' ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
-            const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
+            const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : id === 'boss' ? DESK_HAND(s) : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
             armOf(arms, o, s, shoulder, elbow, hand);
             if (stance === 'sit') continue;
             const pivot = new THREE.Group();
@@ -395,10 +396,9 @@ export class Person {
         this.wantLook = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(turn), Math.cos(turn))));
         this.nextLook = secs;
     }
-    /** 站著的人伸手到 `at`（世界座標），搆不到就伸長一點；`null` 放回原來的地方。0 是他的右手。`crook`：手肘繞著手臂轉幾弧度，前面有東西擋著要抬起來越過去 */
-    reach(hand: 0 | 1, at: THREE.Vector3 | null, crook = 0): void {
+    /** 站著的人伸手到 `at`（世界座標），搆不到就伸長一點；`null` 放回原來的地方。0 是他的右手 */
+    reach(hand: 0 | 1, at: THREE.Vector3 | null): void {
         this.goals[hand] = at;
-        this.crooks[hand] = crook;
     }
     /** 手掌現在在哪裡（世界座標） */
     palm(hand: 0 | 1, out: THREE.Vector3): THREE.Vector3 {
@@ -413,7 +413,6 @@ export class Person {
                 this.arms.worldToLocal(toward.copy(goal)).sub(arm.position);
                 size = Math.max(REACH.least, Math.min(REACH.most, toward.length() / rest.length()));
                 turned.setFromUnitVectors(resting.copy(rest).normalize(), toward.normalize());
-                turned.premultiply(crooked.setFromAxisAngle(toward, this.crooks[i]!));
             }
             arm.quaternion.slerp(turned, 1 - Math.exp(-REACH.rate * dt));
             arm.scale.setScalar(chase(arm.scale.x, size, REACH.rate, dt));

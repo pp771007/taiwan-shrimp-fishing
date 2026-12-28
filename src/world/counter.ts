@@ -21,20 +21,25 @@ const BOSS_X = COUNTER.x + 0.02;
 export const BOSS_AT = { x: BOSS_X, y: deck(BOSS_X), z: COUNTER.z - 0.56 };
 /** 桌面多高 */
 const TOP = FLOOR_Y + COUNTER.h + 0.005;
-/** 桌上的東西擺哪裡，從櫃台正中間算。直的手機只看得到中間一公尺出頭，收銀機和秤都要在裡面 */
-const TILL = { x: -0.42, z: -0.1, ry: 0.72 };
+/**
+ * 桌上的東西擺哪裡，從櫃台正中間算。直的手機只看得到中間一公尺出頭，收銀機和秤都要在裡面。
+ * 收銀機的按鍵和抽屜朝老闆，客人看背面那片數字：正面朝客人的話，老闆得把手繞過機器去按
+ */
+const TILL = { x: -0.385, z: -0.09, ry: Math.PI - 0.22 };
+/** 背面那片數字轉幾弧度、往上仰幾弧度，才正對著客人的眼睛 */
+const GUEST = { turn: 0.3, tilt: -0.42 };
 const SCALE = { x: 0.37, z: -0.02 };
 const BAIT = { x: -0.01, z: 0.2 };
 const CAT = { x: 0.8, z: -0.03 };
 const RODS = { x: -0.95, z: 0.06 };
 /** 把錢遞到哪裡 */
-const GIVE = { x: -0.03, y: 0.23, z: 0.09 };
+const GIVE = { x: 0.06, y: 0.19, z: -0.04 };
+/** 老闆弄收銀機的時候身體轉過去幾弧度 */
+const TWIST = 0.42;
 /** 收銀機的面板往前斜幾弧度 */
 const SLOPE = 0.532;
 const PAN_Y = 0.115;
 const BASKET = { r: 0.135, h: 0.085 };
-/** 伸手去收銀機的時候手肘抬幾弧度 */
-const ELBOW = 1.8;
 /** 籃子裡最多擺幾隻，再多也是一籃 */
 const HEAP = 16;
 /** 數字最多幾位 */
@@ -183,6 +188,12 @@ function pallet(b: Batch, from: number, to: number, y: number, seed: number): vo
     for (const k of [-1, 0, 1]) b.add(box(w - 0.004, plank, 0.09, 0.004), wood(), { y: plank / 2, z: k * (d / 2 - 0.053) }, 'matte', () => 0.84);
 }
 
+/** 收銀機背面給客人看的那片，往外 `out` 公尺 */
+const guest = (out: number): Place => {
+    const turn = Math.PI + GUEST.turn;
+    const flat = Math.cos(GUEST.tilt) * out;
+    return { x: Math.sin(turn) * flat - 0.04, y: 0.36 - Math.sin(GUEST.tilt) * out, z: -0.15 + Math.cos(turn) * flat, ry: turn, rx: GUEST.tilt };
+};
 /** 收銀機的機身，斜面上兩排數字鍵、一排彩色鍵 */
 function register(b: Batch): void {
     const red = '#d9503e';
@@ -197,6 +208,10 @@ function register(b: Batch): void {
     // 螢幕的黑框、出單口
     b.add(box(0.27, 0.075, 0.014, 0.006), dark, { y: 0.272, z: -0.014, rx: -0.1 }, 'plastic');
     b.add(box(0.13, 0.01, 0.04, 0.004), dark, { x: 0.075, y: 0.322, z: -0.09 }, 'plastic');
+    // 背面：散熱孔、給客人看的數字、一張「滿」
+    for (let i = 0; i < 5; i++) b.add(box(0.1, 0.006, 0.006, 0), dark, { x: 0.075, y: 0.135 + i * 0.013, z: -0.161 });
+    b.add(box(0.05, 0.05, 0.05, 0.01), dark, { y: 0.318, z: -0.13 }, 'plastic');
+    b.add(box(0.276, 0.082, 0.03, 0.01), dark, guest(0), 'plastic');
     // 吐出來的發票，越上面越往後捲
     let [y, z] = [0.322, -0.09];
     for (let i = 0; i < 6; i++) {
@@ -242,6 +257,8 @@ function scale(b: Batch): void {
     // 給客人看的那一面：斜的黑面板，數字旁邊三顆鈕
     b.add(box(0.31, 0.07, 0.05, 0.012, 3), '#dfe6e3', { y: 0.046, z: 0.148, rx: -0.34 }, 'plastic');
     b.add(box(0.284, 0.052, 0.006, 0.003), '#141c1a', { y: 0.0545, z: 0.1735, rx: -0.34 }, 'plastic');
+    // 老闆那一面也有一排數字
+    b.add(box(0.21, 0.05, 0.012, 0.004), '#141c1a', { y: 0.046, z: -0.146 }, 'plastic');
 }
 
 /** 白鐵盤。用會反光的金屬，招牌的紅整片映上來會變成粉紅色 */
@@ -411,7 +428,21 @@ export class Counter {
 
         const till = new THREE.Group();
         till.applyMatrix4(placed(here(TILL)));
-        till.add(this.drawer, put(this.price.mesh, { y: 0.273, z: -0.0045, rx: -0.1 }));
+        // 同一個數字兩面都有：老闆看斜面上面那片，客人看背後那片
+        till.add(this.drawer, put(this.price.mesh.clone(), { y: 0.273, z: -0.0045, rx: -0.1 }), put(this.price.mesh, guest(0.0165)));
+        const full = label(0.078, 0.078, (g, w, h) => {
+            g.fillStyle = '#f7c93a';
+            g.fillRect(0, 0, w, h);
+            g.strokeStyle = '#c22a1c';
+            g.lineWidth = w * 0.05;
+            g.strokeRect(w * 0.07, h * 0.07, w * 0.86, h * 0.86);
+            g.translate(w / 2, h / 2);
+            g.rotate(Math.PI / 4);
+            g.fillStyle = '#c22a1c';
+            g.font = `900 ${h * 0.6}px ${FONT.sign}`;
+            g.fillText('滿', 0, 2);
+        }, 2000);
+        till.add(put(full, { x: -0.075, y: 0.205, z: -0.1605, ry: Math.PI, rz: Math.PI / 4 }));
         const weigher = new THREE.Group();
         weigher.applyMatrix4(placed(here(SCALE)));
         const unit = label(0.05, 0.026, (g, w, h) => {
@@ -421,7 +452,7 @@ export class Counter {
             g.font = `900 ${h * 0.86}px ${FONT.sign}`;
             g.fillText('公克', w / 2, h / 2 + 2);
         }, 2200);
-        weigher.add(this.pan, put(this.weight.mesh, { x: -0.036, y: 0.0558, z: 0.177, rx: -0.34 }), put(unit, { x: 0.096, y: 0.0558, z: 0.177, rx: -0.34 }));
+        weigher.add(this.pan, put(this.weight.mesh.clone(), { y: 0.046, z: -0.1535, ry: Math.PI }), put(this.weight.mesh, { x: -0.036, y: 0.0558, z: 0.177, rx: -0.34 }), put(unit, { x: 0.096, y: 0.0558, z: 0.177, rx: -0.34 }));
         const tub = label(0.15, 0.08, (g, w, h) => {
             g.fillStyle = '#fffaf0';
             g.fillRect(0, 0, w, h);
@@ -498,6 +529,7 @@ export class Counter {
         this.pan.position.y = PAN_Y;
         this.weight.show(0);
         boss.root.position.x = BOSS_AT.x;
+        boss.root.rotation.y = 0;
         boss.lean = boss.dip = 0;
         boss.reach(0, null);
         boss.reach(1, null);
@@ -552,7 +584,8 @@ export class Counter {
             TOP + this.pan.position.y + 0.02 + (1 - fly) * 0.16 + Math.sin(fly * Math.PI) * 0.12 + along(now, [[CUE.grab, 0], [CUE.grab + 0.1, 0.045], [CUE.away, 0], [CUE.gone, -0.5]]),
             COUNTER.z + SCALE.z + lerp(0.95, 0, fly) - along(now, [[CUE.grab, 0], [CUE.away, 0.44]]),
         );
-        basket.rotation.set((1 - fly) * -0.35 + k * 0.12, 0.4 - fly * 0.4, 0);
+        // 落定的時候一邊提把轉到老闆手邊，他的手臂才不用橫過秤盤
+        basket.rotation.set((1 - fly) * -0.35 + k * 0.12, 0.4 - fly * 1.25, 0);
         this.shake(t);
         const v = Math.min(1, Math.max(0, (now - CUE.drop - 0.06) / (CUE.read - CUE.drop - 0.1)));
         const shown = Math.round(deal.g * (1 - (1 - v) ** 2.2));
@@ -564,30 +597,39 @@ export class Counter {
     private act(now: number, boss: Person, shrimps: boolean): void {
         const at = (p: { x: number; z: number }, x: number, y: number, z: number) => new THREE.Vector3(COUNTER.x + p.x + x, TOP + y, COUNTER.z + p.z + z);
         const early = shrimps ? 1 : 0;
-        boss.root.position.x = BOSS_AT.x + along(now, [[0, 0], [0.5, 0.06 * early], [CUE.gone - 0.2, 0.05 * early], [CUE.ring + 0.2, -0.04], [CUE.take, -0.03], [CUE.pay, 0], [CUE.end, 0]]);
-        boss.lean = along(now, [[0, 0], [CUE.drop, 0.1 * early], [0.75, 0.24 * early], [CUE.grab + 0.1, 0.2 * early], [CUE.ring, 0.1], [CUE.ring + 0.25, 0.27], [CUE.take, 0.26], [CUE.pay - 0.15, 0.24], [CUE.pay + 0.2, 0.05], [CUE.end, 0]]);
+        boss.root.position.x = BOSS_AT.x + along(now, [[0, 0], [0.5, 0.06 * early], [CUE.gone - 0.2, 0.05 * early], [CUE.ring, -0.04], [CUE.take, -0.03], [CUE.pay, 0], [CUE.end, 0]]);
+        // 按收銀機、關抽屜的時候身體轉過去，手才是往前伸
+        boss.root.rotation.y = along(now, [[CUE.away - 0.2, 0], [CUE.ring, -TWIST], [CUE.take, -TWIST], [CUE.pay - 0.1, 0], [CUE.pay + 0.1, 0], [CUE.shut - 0.1, -TWIST], [CUE.shut, -TWIST], [CUE.end, 0]]);
+        boss.lean = along(now, [[0, 0], [CUE.drop, 0.1 * early], [0.75, 0.24 * early], [CUE.grab + 0.1, 0.2 * early], [CUE.ring, 0.16], [CUE.take, 0.12], [CUE.pay - 0.15, 0.3], [CUE.pay + 0.2, 0.05], [CUE.end, 0]]);
         // 低頭看秤，數字停了點兩下頭
         boss.dip = along(now, [[0, 0], [CUE.drop, 0.16 * early], [0.7, 0.3 * early], [CUE.read, 0.26 * early], [CUE.read + 0.09, 0.42 * early], [CUE.read + 0.2, 0.18 * early], [CUE.ring, 0.2], [CUE.take, 0.3], [CUE.pay - 0.2, 0], [CUE.end, 0]]);
         const eye = now < CUE.grab + 0.2 && shrimps ? at(SCALE, 0, 0, 0.5) : now < CUE.take ? at(TILL, 0.1, 0, 0.4) : at({ x: 0, z: 0 }, 0.06, 0, 2);
         boss.watch(eye, 0.4);
-        boss.reach(1, shrimps && now > CUE.read + 0.02 && now < CUE.away + 0.03 ? this.basket.localToWorld(new THREE.Vector3(-BASKET.r - 0.02, BASKET.h + 0.014, 0)) : null);
+        // 沒在忙的手按在桌上不動，身體轉過去的時候才不會壓進桌子裡。還沒開始忙就放開，他才舉得起來高興
+        const desk = (side: number) => (shrimps || now > CUE.grab) && now < CUE.end - 0.1 ? at({ x: 0.02, z: -0.25 }, side * 0.125, 0.058, 0) : null;
+        boss.reach(1, shrimps && now > CUE.read + 0.02 && now < CUE.away + 0.03 ? this.basket.localToWorld(new THREE.Vector3(-BASKET.r - 0.02, BASKET.h + 0.018, 0)) : desk(1));
         // 從收銀機正中間往它的前面 `far`、右邊 `side`，桌面上 `y`
         const [ahead, aside] = [Math.sin(TILL.ry), Math.cos(TILL.ry)];
         const till = (far: number, y: number, side = 0.02) => at(TILL, ahead * far + aside * side, y, aside * far - ahead * side);
-        const drawer = till(0.24, 0.145);
-        const give = at(GIVE, 0, GIVE.y, 0);
-        const goal = now < CUE.ring - 0.24 ? null
-            : now < CUE.ring + 0.06 ? till(0.068, 0.25)
-            // 先離開面板再往下拿，直直過去會擦到面板的下緣；收回來也先往旁邊讓
-            : now < CUE.ring + 0.17 ? till(0.28, 0.27)
-            : now < CUE.take ? drawer
-            : now < CUE.pay + 0.08 ? drawer.lerp(give, smooth01((now - CUE.take) / (CUE.pay - CUE.take - 0.16)))
+        // 錢先收回胸前再遞出去，直直過去會從收銀機裡面穿過去
+        const money = () => till(0.235, 0.14)
+            .lerp(at({ x: -0.06, z: -0.27 }, 0, 0.2, 0), along(now, [[CUE.take, 0], [CUE.take + 0.18, 1]]))
+            .lerp(at(GIVE, 0, GIVE.y, 0), along(now, [[CUE.take + 0.14, 0], [CUE.pay - 0.1, 1]]));
+        const goal = now < CUE.ring - 0.42 ? desk(-1)
+            // 先抬高、到機器前面再按下去
+            : now < CUE.ring - 0.34 ? at({ x: -0.12, z: -0.36 }, 0, 0.26, 0)
+            : now < CUE.ring - 0.24 ? till(0.27, 0.27)
+            // 連按三下
+            : now < CUE.ring + 0.04 ? till(0.075, 0.25 + Math.abs(Math.sin((now - CUE.ring) * 26)) * 0.03, 0.02 + (now - CUE.ring) * 0.15)
+            // 先離開面板再往下拿，直直過去會擦到面板的下緣
+            : now < CUE.ring + 0.15 ? till(0.27, 0.25)
+            : now < CUE.take ? till(0.235, 0.14)
+            : now < CUE.pay + 0.08 ? money()
+            : now < CUE.pay + 0.2 ? at({ x: -0.1, z: -0.36 }, 0, 0.2, 0)
             // 手掌推著抽屜的面板回去
-            : now < CUE.shut + 0.02 ? till(0.215 + this.drawer.position.z, 0.1)
-            : now < CUE.shut + 0.13 ? till(0.26, 0.2, 0.2)
-            : null;
-        // 收銀機擋在肩膀前面，手肘抬高才越得過去
-        boss.reach(0, goal, ELBOW);
+            : now < CUE.shut + 0.02 ? till(0.235 + this.drawer.position.z, 0.09)
+            : desk(-1);
+        boss.reach(0, goal);
         this.bills.visible = now > CUE.take - 0.1 && !this.paid;
         if (!this.bills.visible) return;
         boss.palm(0, this.bills.position);
