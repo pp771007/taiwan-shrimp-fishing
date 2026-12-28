@@ -5,6 +5,7 @@ import type { Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
 import { Face, ears, featuresOf, nose, type Features } from './face.ts';
 import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
+import { foot } from './feet.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
 import { Batch, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
@@ -149,30 +150,6 @@ const drop = (group: THREE.Object3D) => {
     });
     group.removeFromParent();
 };
-
-/** 腳底的形狀：前後都是圓的，腳跟窄一點 */
-function sole(w: number, l: number, h: number): THREE.BufferGeometry {
-    const r = 0.004;
-    const s = new THREE.Shape();
-    s.absarc(0, w / 2 - l / 2, w / 2 - r, Math.PI, Math.PI * 2, false).absarc(0, l / 2 - w / 2, w * 0.45 - r, 0, Math.PI, false).closePath();
-    return new THREE.ExtrudeGeometry(s, { depth: h - r * 2, bevelSize: r, bevelThickness: r, bevelSegments: 1, curveSegments: 7 }).rotateX(-Math.PI / 2).translate(0, r - h / 2, 0);
-}
-
-/** 一隻腳。`side` 是左腳還是右腳、`[w, h, l]` 是鞋子多大、`p` 是鞋子的正中間；拖鞋長 `slipper`，腳跟跟鞋子對齊 */
-function foot(b: Batch, { shoes, skin }: Outfit, side: number, [w, h, l]: readonly [number, number, number], p: { x?: number; y: number; z: number }, slipper = 0.226): void {
-    if (shoes) {
-        b.add(box(w, h, l, h * 0.465, 3), shoes, p, 'plastic');
-        return;
-    }
-    const k = slipper / 0.226;
-    const at = (x: number, y: number, z: number) => ({ x: (p.x ?? 0) + x * k, y: p.y - h / 2 + y * k, z: p.z + (slipper - l) / 2 + z * k });
-    b.add(sole(0.108, 0.226, 0.014), '#2f7fd0', { ...at(0, 0.007, 0), s: k }, 'plastic');
-    b.add(sole(0.106, 0.224, 0.012), '#f6f3e8', { ...at(0, 0.019, 0), s: k }, 'plastic');
-    b.add(new THREE.CapsuleGeometry(0.036, 0.1, 3, 10), skin, { ...at(0, 0.042, -0.008), rx: Math.PI / 2, s: [1.05 * k, k, 0.72 * k] }, 'skin');
-    // 大拇趾在兩腳中間那一側。整隻腳的面數跟一隻鞋差不多，再細也看不出來
-    for (let i = 0; i < 5; i++) b.add(new THREE.SphereGeometry(i ? 0.0125 - i * 0.0008 : 0.0165, 7, 4), skin, { ...at((i - 2) * 0.0165 * side, 0.034, 0.086 - i * i * 0.0014), s: k }, 'skin');
-    b.add(new THREE.TorusGeometry(0.045, 0.0075, 5, 12, Math.PI), '#2a74cc', { ...at(0, 0.02, 0.046), rx: -0.12, s: [1.04 * k, 1.02 * k, 4.2 * k] }, 'plastic');
-}
 
 /** 袖子到手臂的哪裡（肩膀 0、手肘 0.5、手 1）、多粗 */
 const SLEEVES = { none: { to: 0, r: 0.036 }, short: { to: 0.43, r: 0.0445 }, long: { to: 0.94, r: 0.041 } } as const;
