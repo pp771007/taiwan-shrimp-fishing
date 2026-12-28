@@ -206,9 +206,12 @@ function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand:
 export type Stance = 'sit' | 'stand' | 'walk';
 /** 走路：胯下多高、手腳擺多開（弧度）、走一公尺跨幾步的一半 */
 const HIP_Y = -0.07;
+const HIP_X = 0.079;
 const SWING = { leg: 0.62, arm: 0.5, perM: 1.15 };
 /** 走多快的時候擺到最開（公尺／秒） */
 const FULL_PACE = 1.8;
+/** 側身走的時候，步子剩幾成：一前一後的桶子就在腳前腳後 */
+const SIDLE_STEP = 0.35;
 
 export class Person {
     readonly root = new THREE.Group();
@@ -235,6 +238,8 @@ export class Person {
     private readonly limbs: { legs: THREE.Group[]; arms: THREE.Group[] } = { legs: [], arms: [] };
     /** 現在走多快（公尺／秒） */
     pace = 0;
+    /** 側身：上半身轉幾弧度，腳和臉還是朝著走的方向 */
+    turn = 0;
     private stride = 0;
     private step = 0;
     /** 腳踩到地上的那一刻 */
@@ -281,7 +286,7 @@ export class Person {
                 leg.add(pill(0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
                 foot(leg, o, s, [0.095, 0.06, 0.19], { y: -0.49 - HIP_Y, z: 0.03 });
                 const pivot = leg.build();
-                pivot.position.set(s * 0.079, HIP_Y, 0);
+                pivot.position.set(s * HIP_X, HIP_Y, 0);
                 this.limbs.legs.push(pivot);
             } else if (stance === 'stand') {
                 body.add(pill(0.066, 0.36, 12), o.trousers, { x: s * 0.078, y: -0.25 });
@@ -413,14 +418,20 @@ export class Person {
         this.step += this.pace * SWING.perM * 2 * dt;
         if (Math.floor(this.step) !== before) this.onStep();
         // 每走一步（`step` 加一）換一隻腳；腳踩到地的時候兩腳張最開
-        const swing = Math.cos(this.step * Math.PI) * this.stride;
-        const { torso, limbs } = this;
-        limbs.legs.forEach((leg, i) => (leg.rotation.x = swing * SWING.leg * (i ? -1 : 1)));
+        const { torso, limbs, turn } = this;
+        const swing = Math.cos(this.step * Math.PI) * this.stride * (1 - (1 - SIDLE_STEP) * Math.min(1, Math.abs(turn)));
+        const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+        limbs.legs.forEach((leg, i) => {
+            const side = i ? HIP_X : -HIP_X;
+            leg.position.set(side * cos, HIP_Y, side * sin);
+            leg.rotation.set(swing * SWING.leg * (i ? -1 : 1), -turn, 0, 'YXZ');
+        });
         limbs.arms.forEach((arm, i) => (arm.rotation.x = swing * SWING.arm * (i ? 1 : -1)));
         // 兩腳併攏的時候最高，張開的時候身體低一點，腳底才踩得到地
         torso.position.y = this.waist - (1 - Math.cos(swing * SWING.leg)) * 0.42;
-        torso.rotation.set(0.05 * this.stride, 0, swing * 0.035);
+        torso.rotation.set(0.05 * this.stride * cos, turn, swing * 0.035);
         this.head.rotation.x -= 0.12;
+        this.head.rotation.y -= turn;
     }
 
     dispose(): void {

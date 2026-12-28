@@ -400,7 +400,8 @@ export class Session {
             case 'call':
                 // 叫人抬頭看，又在這時候讓浮標沉下去，是在整人。多留一倍，真正結束看 `done`
                 game.fishing.hush(SHOW_MS * 2);
-                if (seated && this.world.sees('boss')) this.speak('boss', this.bossLine('stock'));
+                // 這一刻鏡頭才正要轉過去
+                if (seated) this.speak('boss', this.bossLine('stock'));
                 break;
             case 'done': game.fishing.hush(CALM_MS); break;
             case 'fling':

@@ -11,8 +11,9 @@ import { buildHall, halo, type Hall } from './hall.ts';
 import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
 import { catchLight } from './lamps.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
-import { POUR_SPOTS, backoff, type PourSpot } from './floor.ts';
+import { backoff, type PourSpot } from './floor.ts';
 import { Dog, Person } from './people.ts';
+import { glance, halfWidth, pourSpot } from './glance.ts';
 import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
@@ -70,8 +71,6 @@ const CHASE = { left: 0.5, right: 0.8 } as const;
 const GAZE_FOV = { tall: 47, wide: 34 } as const;
 /** 坐著、還沒盯著浮標的時候看多寬 */
 const LOUNGE_FOV = { tall: 66, wide: 50 } as const;
-/** 老闆甩蝦最多偏幾弧度 */
-const POUR_LEAN = 0.35;
 /** 看老闆倒蝦，頭抬到看水面上多高的地方 */
 const LOOK_UP_Y = 0.42;
 /** 聚過來的蝦只站在畫面這個高度以下（-1 … 1），再上去會被左上角的時間和對面的人擋到。矮的螢幕佔得比較多 */
@@ -185,6 +184,8 @@ export class World {
     private readonly crumbs = new Crumbs();
     /** 老闆出來放蝦 */
     private readonly pour = new Pour();
+    /** 老闆站的地方是照哪個位子挑的 */
+    private pourFor = -1;
     private readonly smoke = new Smoke(new THREE.Vector3(GRILL.x, GRILL.top, GRILL.z));
     private readonly tackle = new Tackle();
     private readonly neighbours: Neighbours;
@@ -633,32 +634,18 @@ export class World {
             tell(stage, nth);
         };
     }
-    /** 老闆站哪裡倒：玩家抬頭就看得到的那一岸，人跟落水的地方都要在畫面裡 */
-    private pourSpot(seat: Seat): PourSpot {
-        const { fx, fz, rx, rz } = axes(seat);
-        const { phase, spot } = this.game.fishing;
-        const eye = { x: seat.x - fx * EYE_BACK_M, z: seat.z - fz * EYE_BACK_M };
-        const from = (x: number, z: number) => {
-            const [dx, dz] = [x - eye.x, z - eye.z];
-            return { turn: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), far: Math.hypot(dx, dz) };
-        };
-        const facing = phase === 'ready' || phase === 'busy' ? 0 : from(spot.x, spot.z).turn;
+    /** 坐著抬頭看的時候，螢幕寬度的一半是幾弧度 */
+    private get loungeHalf(): number {
         const aspect = this.width / this.height;
-        const half = Math.atan(Math.tan(((aspect < 0.8 ? LOUNGE_FOV.tall : LOUNGE_FOV.wide) * Math.PI) / 360) * aspect);
-        const cost = (s: PourSpot) => {
-            const him = from(s.x, s.z);
-            const land = from(s.x + Math.sin(s.yaw) * 1.7, s.z + Math.cos(s.yaw) * 1.7);
-            const off = Math.max(Math.abs(him.turn - facing), Math.abs(land.turn - facing)) / half;
-            return Math.max(0, off - 0.72) * 30 + off + him.far * 0.25 + (him.far < 2.8 ? 20 : 0);
-        };
-        const best = POUR_SPOTS.reduce((a, b) => (cost(b) < cost(a) ? b : a));
-        // 往畫面中間甩，不要一半落在畫面外
-        const { turn, far } = from(best.x + Math.sin(best.yaw) * 1.7, best.z + Math.cos(best.yaw) * 1.7);
-        const ahead = far * Math.cos(turn - facing);
-        const [cos, sin] = [Math.cos(facing) * ahead, Math.sin(facing) * ahead];
-        const way = Math.atan2(eye.x + fx * cos + rx * sin - best.x, eye.z + fz * cos + rz * sin - best.z) - best.yaw;
-        const lean = Math.atan2(Math.sin(way), Math.cos(way));
-        return { ...best, yaw: best.yaw + Math.max(-POUR_LEAN, Math.min(POUR_LEAN, lean)) };
+        return halfWidth(aspect < 0.8 ? LOUNGE_FOV.tall : LOUNGE_FOV.wide, aspect);
+    }
+    /** 老闆站哪裡倒，這個位子的人才看得到 */
+    private pourSpot(seat: Seat): PourSpot {
+        const { fx, fz } = axes(seat);
+        const ahead = Math.atan2(fx, fz);
+        const { pos, look } = this.want;
+        const now = this.view === 'fish' ? Math.atan2(look.x - pos.x, look.z - pos.z) : ahead;
+        return pourSpot({ x: seat.x - fx * EYE_BACK_M, z: seat.z - fz * EYE_BACK_M }, now, ahead, this.loungeHalf);
     }
 
     /** 這個人現在有沒有在畫面裡 */
@@ -762,7 +749,10 @@ export class World {
                 this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 14, 1.2);
                 break;
             case 'stock':
-                if (this.game.seat && !this.pour.out) this.pour.start(this.pourSpot(this.game.seat));
+                if (this.game.seat && !this.pour.out) {
+                    this.pourFor = this.game.seat.id;
+                    this.pour.start(this.pourSpot(this.game.seat));
+                }
                 break;
             case 'npc': {
                 const n = this.game.npcs.find((k) => k.id === e.id);
@@ -882,8 +872,12 @@ export class World {
         this.crumbs.tick(t, game.fishing.crumbling, game.fishing.spot.x, game.fishing.spot.z);
         const busy = phase === 'flying' || phase === 'bite' || phase === 'fight' || phase === 'landed';
         if (moving) {
+            if (this.view === 'fish' && game.seat && game.seat.id !== this.pourFor) {
+                this.pourFor = game.seat.id;
+                this.pour.move(this.pourSpot(game.seat));
+            }
             this.pour.tick(dt, t, {
-                free: this.view !== 'fish' || !busy,
+                free: this.view !== 'fish' || (!busy && !this.aiming),
                 keep: phase === 'soak' ? game.fishing.spot : null,
                 walker: this.view === 'seats' && this.stroll.me ? this.stroll.me.root.position : null,
             }, this.water, this.drops, this.swarm);
@@ -1027,11 +1021,6 @@ export class World {
         if (zoomed) {
             look.set(px, 0.1, pz);
             this.want.fov = tall ? GAZE_FOV.tall : GAZE_FOV.wide;
-            // 老闆在倒蝦：頭抬起來看，浮標還在畫面裡
-            if (this.pour.showing) {
-                look.y = LOOK_UP_Y;
-                this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
-            }
         } else if (f.phase === 'fight') {
             // 橫的畫面矮，抬頭一點、拉遠一點，竿尾才不會跑出去
             const follow = this.haul > 0 ? CHASE.right : CHASE.left;
@@ -1044,9 +1033,17 @@ export class World {
         } else {
             const ahead = SEAT_BACK + 1.6;
             const mix = this.aiming || this.showing ? 0.62 : 0.4;
-            look.set(lerp(seat.x + fx * ahead, px, mix), this.pour.showing && !this.aiming ? LOOK_UP_Y : 0.12, lerp(seat.z + fz * ahead, pz, mix));
+            look.set(lerp(seat.x + fx * ahead, px, mix), 0.12, lerp(seat.z + fz * ahead, pz, mix));
             this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
         }
+        // 老闆在倒蝦：抬頭轉過去看
+        if (!this.pour.showing || this.aiming || f.phase === 'fight') return;
+        const [dx, dz] = [look.x - pos.x, look.z - pos.z];
+        const facing = Math.atan2(dx, dz);
+        const to = facing + glance(pos, facing, this.pour.stage, this.loungeHalf).turn;
+        const far = Math.hypot(dx, dz);
+        look.set(pos.x + Math.sin(to) * far, LOOK_UP_Y, pos.z + Math.cos(to) * far);
+        this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
     }
 
     private frame(dt: number): void {
@@ -1068,7 +1065,7 @@ export class World {
     private follow(dt: number): void {
         const { pose, want, hop } = this;
         // 走路的時候鏡頭緊跟著手指，緩衝在 `Stroll.lens` 裡
-        const k = this.snap || (!hop && this.view === 'seats') ? 1 : 1 - Math.exp(-dt * (this.view === 'fish' ? 5 : 3.4));
+        const k = this.snap || (!hop && this.view === 'seats') ? 1 : 1 - Math.exp(-dt * (this.view === 'fish' && !this.pour.showing ? 5 : 3.4));
         if (hop && !this.snap) {
             const to = facing(want.pos, want.look);
             const turn = Math.atan2(Math.sin(to.yaw - hop.yaw), Math.cos(to.yaw - hop.yaw));

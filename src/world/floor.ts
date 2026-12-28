@@ -16,6 +16,8 @@ interface Solid extends Spot {
 
 /** 人有多胖。店裡最窄的地方是池子兩邊的椅子跟烤蝦台中間，要過得去 */
 const BODY_M = 0.17;
+/** 老闆提著兩個大桶子有多寬（一半）；窄的地方側身過，桶子一前一後 */
+export const LOADED_M = { wide: 0.62, sidle: 0.35 };
 const EPS = 1e-4;
 
 const SOLIDS: readonly Solid[] = [
@@ -39,21 +41,26 @@ export const START: Spot = { x: -1.9, z: -3.6 };
 const BEHIND_M = 0.4;
 export const standBehind = (s: Seat): Spot => ({ x: s.x + Math.sin(s.yaw) * BEHIND_M, z: s.z + Math.cos(s.yaw) * BEHIND_M });
 
-/** 老闆放蝦站的地方：兩張椅子中間、貼著池邊，臉朝池子 */
+/** 老闆放蝦站的地方：兩張椅子中間，臉朝池子（`yaw`），往旁邊偏一點甩（`lean`） */
 export interface PourSpot extends Spot {
     yaw: number;
+    lean: number;
 }
-const EDGE_M = RIM_W + BODY_M + 0.04;
+/** 離水邊多遠：大桶子抱在身前，要整個在池邊的牆外面 */
+const POUR_BACK_M = 0.88;
 export const POUR_SPOTS: readonly PourSpot[] = [
-    ...[-2.4, -0.8, 0.8, 2.4].flatMap((x) => [{ x, z: POOL.z + EDGE_M, yaw: Math.PI }, { x, z: -POOL.z - EDGE_M, yaw: 0 }]),
-    ...[-1, 1].map((s) => ({ x: s * (POOL.x + EDGE_M), z: 0, yaw: (-s * Math.PI) / 2 })),
+    ...[-2.4, -0.8, 0.8, 2.4].flatMap((x) => [{ x, z: POOL.z + POUR_BACK_M, yaw: Math.PI, lean: 0 }, { x, z: -POOL.z - POUR_BACK_M, yaw: 0, lean: 0 }]),
+    // 另一頭要從烤台旁邊擠過去，提著兩個大桶子過不了
+    { x: -POOL.x - POUR_BACK_M, z: 0, yaw: Math.PI / 2, lean: 0 },
 ];
 
 const within = (s: Solid, x: number, z: number, room: number) => Math.abs(x - s.x) < s.hx + room - EPS && Math.abs(z - s.z) < s.hz + room - EPS;
 const clampX = (v: number) => Math.max(-EDGE.x, Math.min(EDGE.x, v));
 const clampZ = (v: number) => Math.max(-EDGE.z, Math.min(EDGE.z, v));
 
-export const blocked = (x: number, z: number): boolean => Math.abs(x) > EDGE.x + EPS || Math.abs(z) > EDGE.z + EPS || SOLIDS.some((s) => within(s, x, z, BODY_M));
+/** `room`：這個人（連手上的東西）一半有多寬 */
+export const blocked = (x: number, z: number, room = BODY_M): boolean =>
+    Math.abs(x) > EDGE.x + BODY_M - room + EPS || Math.abs(z) > EDGE.z + BODY_M - room + EPS || SOLIDS.some((s) => within(s, x, z, room));
 
 const LINES_X = [-EDGE.x, EDGE.x, ...SOLIDS.flatMap((s) => [s.x - s.hx - BODY_M, s.x + s.hx + BODY_M])];
 const LINES_Z = [-EDGE.z, EDGE.z, ...SOLIDS.flatMap((s) => [s.z - s.hz - BODY_M, s.z + s.hz + BODY_M])];
@@ -94,16 +101,28 @@ function hit(s: Solid, room: number, ax: number, az: number, dx: number, dz: num
     }
     return from < to ? from : 1;
 }
-const open = (a: Spot, b: Spot) => SOLIDS.every((s) => hit(s, BODY_M, a.x, a.z, b.x - a.x, b.z - a.z) === 1);
+const clearLine = (a: Spot, b: Spot, room: number) => SOLIDS.every((s) => hit(s, room, a.x, a.z, b.x - a.x, b.z - a.z) === 1);
 
-/** 東西擺好就不會動：轉角先挑出來，走路就是在轉角之間接線 */
-const CORNERS: readonly Spot[] = SOLIDS.flatMap((s) => [-1, 1].flatMap((i) => [-1, 1].map((k) => ({ x: s.x + i * (s.hx + BODY_M), z: s.z + k * (s.hz + BODY_M) })))).filter((p) => !blocked(p.x, p.z));
-let links: number[][] | null = null;
+/** 東西擺好就不會動：多寬的人就先挑好一份轉角，走路就是在轉角之間接線 */
+interface Corners {
+    at: readonly Spot[];
+    links: number[][];
+}
+const corners = new Map<number, Corners>();
+function cornersFor(room: number): Corners {
+    let it = corners.get(room);
+    if (!it) {
+        const at = SOLIDS.flatMap((s) => [-1, 1].flatMap((i) => [-1, 1].map((k) => ({ x: s.x + i * (s.hx + room), z: s.z + k * (s.hz + room) })))).filter((p) => !blocked(p.x, p.z, room));
+        corners.set(room, (it = { at, links: at.map((p, i) => at.flatMap((q, k) => (k !== i && clearLine(p, q, room) ? [k] : []))) }));
+    }
+    return it;
+}
 
 /** 從 `a` 走到 `b` 要經過哪些轉角（含 `b`）；走不到就是空的 */
-export function route(a: Spot, b: Spot): Spot[] {
+export function route(a: Spot, b: Spot, room = BODY_M): Spot[] {
+    const open = (p: Spot, q: Spot) => clearLine(p, q, room);
     if (open(a, b)) return [b];
-    links ??= CORNERS.map((p, i) => CORNERS.flatMap((q, k) => (k !== i && open(p, q) ? [k] : [])));
+    const { at: CORNERS, links } = cornersFor(room);
     const cost = CORNERS.map((p) => (open(a, p) ? Math.hypot(p.x - a.x, p.z - a.z) : Infinity));
     const from = CORNERS.map(() => -1);
     const last = CORNERS.map((p) => (open(p, b) ? Math.hypot(p.x - b.x, p.z - b.z) : Infinity));
