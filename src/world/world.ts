@@ -113,6 +113,8 @@ const LAP_S = 1.2;
 /** 剛調完那一下一定會頓，不算 */
 const RETUNE_S = 0.4;
 const HICCUP_S = 0.05;
+/** 暫停的時候隔多久補畫一張 */
+const REST_S = 0.5;
 /** 電腦螢幕最多降到四分之三，再低字就糊了 */
 const LEAST_SHARP = 0.75;
 /** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
@@ -226,6 +228,10 @@ export class World {
     private readonly want: Pose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 58 };
     private snap = true;
     private time = 0;
+    /** 暫停後多久沒畫了 */
+    private rest = 0;
+    /** 畫布剛被清掉，要馬上補畫 */
+    private blank = true;
     private power = 1;
     private flicker = 0;
     private omen = 0;
@@ -306,6 +312,7 @@ export class World {
             scene.environment = this.env;
             this.booth.scene.environment = this.env;
             this.renderer.shadowMap.needsUpdate = true;
+            this.blank = true;
             this.lost = false;
         });
 
@@ -332,6 +339,7 @@ export class World {
         this.roll.position.set(ROLL.x, ROLL.y, ROLL.z);
         this.roll.receiveShadow = true;
         this.hall.group.add(this.roll);
+        for (const still of [this.hall.group, this.mirror.root]) catchLight(still, [this.signLight, this.warm]);
         this.boss.root.position.set(COUNTER.x + 0.02, 0.32, COUNTER.z - 0.56);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
@@ -339,7 +347,6 @@ export class World {
 
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
-        for (const still of [this.hall.group, this.mirror.root]) catchLight(still, [this.signLight, this.warm]);
         scene.add(
             this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
@@ -537,6 +544,7 @@ export class World {
         this.height = window.innerHeight;
         this.renderer.setPixelRatio(this.ratio);
         this.renderer.setSize(this.width, this.height, false);
+        this.blank = true;
         this.camera.aspect = this.width / this.height;
     }
 
@@ -841,6 +849,14 @@ export class World {
     // ------ 每一格
 
     render(dt: number, moving: boolean): void {
+        // 暫停：時間不走，就不用一直重畫。偶爾還是補一張，換了餌、換了竿子才看得到。鏡頭走到一半、紙花還在飄就讓它跑完
+        if (!moving && !this.hop && !this.confetti.flying) {
+            this.rest += dt;
+            if (!this.blank && this.rest < REST_S) return;
+            dt = 0;
+        }
+        this.rest = 0;
+        this.blank = false;
         this.time += dt;
         const t = this.time;
         const { game } = this;
@@ -850,7 +866,7 @@ export class World {
             return;
         }
         // 改解析度會把畫布清掉，要在畫之前改，不然那一格是黑的
-        this.adapt(dt);
+        if (dt) this.adapt(dt);
         this.lighting(dt);
         this.water.tick(dt);
         this.foam.tick(dt);

@@ -373,6 +373,11 @@ export class Confetti {
         });
     }
 
+    /** 還有紙花在飄 */
+    get flying(): boolean {
+        return this.list.some((c) => c.life > 0);
+    }
+
     /** 從 `from` 往 `aim` 噴一把 */
     pop(from: THREE.Vector3, aim: THREE.Vector3, n: number): void {
         for (let i = 0; i < n; i++) {
