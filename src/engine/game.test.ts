@@ -5,7 +5,7 @@ import { Game, featOf, newSave, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
 
 function seated(change: Partial<Save> = {}, seed = 3): Game {
-    const game = new Game({ ...newSave(), ticketMs: HOUR_MS, ...change }, seed);
+    const game = new Game({ ...newSave(), ticketMs: HOUR_MS, deeds: ['first'], ...change }, seed);
     game.sit(SEATS.find((s) => !game.npcs.some((n) => n.seat.id === s.id))!.id);
     return game;
 }

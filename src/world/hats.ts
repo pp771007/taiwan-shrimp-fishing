@@ -143,6 +143,19 @@ export const headcloth: Hat = hat({ up: 0.055, tilt: 0.1 }, (b) => {
     knot(b, '#2f7fd0', CLOTH, 0.02, 0.05);
 });
 
+const TOQUE = new Round([[0.174, 0], [0.1765, 0.03], [0.1755, 0.058], [0.186, 0.078], [0.212, 0.104], [0.222, 0.138], [0.206, 0.172], [0.162, 0.196], [0.09, 0.208], [0.001, 0.211]]);
+const PLEATS = 14;
+/** 廚師帽：底下一圈漿得硬硬的，上面蓬起來，一褶一褶的 */
+export const toque: Hat = hat({ up: 0.06, tilt: 0.1 }, (b) => {
+    const cloth = '#fbfaf4';
+    b.add(TOQUE.shell(56), cloth, {}, 'matte', lit);
+    b.add(TOQUE.belt(0.001, 0.06, 0.004, 48), cloth);
+    for (let i = 0; i < PLEATS; i++) {
+        const a = (i / PLEATS) * Math.PI * 2;
+        b.add(TOQUE.cord([[a, 0.062], [a, 0.1], [a, 0.14], [a, 0.182]], 0.0022, { seg: 16, out: 0 }), '#cfd0cc');
+    }
+});
+
 const HELMET = new Round([[0.188, -0.004], [0.1925, 0.03], [0.188, 0.075], [0.168, 0.122], [0.132, 0.159], [0.085, 0.181], [0.04, 0.1905], [0.001, 0.1925]]);
 /** 半罩安全帽 */
 export const helmet = (color: string, stripe: string): Hat => hat({ up: 0.05, tilt: 0.15 }, (b, skull) => {

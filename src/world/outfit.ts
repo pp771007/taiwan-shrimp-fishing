@@ -42,8 +42,16 @@ const frame = (w: number, h: number, r: number) => {
     const at = [[-x + 0.014, y], [x - 0.014, y], [x - 0.002, y - 0.006], [x - 0.003, -y + 0.014], [x - 0.017, -y], [-x + 0.017, -y], [-x + 0.003, -y + 0.014], [-x + 0.002, y - 0.006]] as const;
     return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at.map((p) => new THREE.Vector3(p[0], p[1], 0)), true, 'catmullrom', 0.4), 40, r, 7, true);
 };
-/** 眼鏡跟著眼睛的位置走。`up`：推到頭頂上的多高 */
-export function glasses(b: Batch, skull: Skull, f: Features, { color, lens, square = false, up }: { color: string; lens?: string; square?: boolean; up?: number }): void {
+/** 鏡框上緣燒起來的火：三撮，越外面越高 */
+const flame = (k: number) => {
+    const s = new THREE.Shape();
+    s.moveTo(-0.039, 0).quadraticCurveTo(-0.043, 0.014, -0.031, 0.027 * k).quadraticCurveTo(-0.029, 0.012, -0.019, 0.007);
+    s.quadraticCurveTo(-0.019, 0.022, -0.003, 0.038 * k).quadraticCurveTo(-0.006, 0.018, 0.008, 0.009);
+    s.quadraticCurveTo(0.013, 0.03, 0.044, 0.053 * k).quadraticCurveTo(0.03, 0.026, 0.041, 0).closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: 0.005, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0012, bevelSegments: 2, curveSegments: 8 });
+};
+/** 眼鏡跟著眼睛的位置走。`up`：推到頭頂上的多高；`flames`：框上燒著火，火心什麼顏色 */
+export function glasses(b: Batch, skull: Skull, f: Features, { color, lens, square = false, up, flames }: { color: string; lens?: string; square?: boolean; up?: number; flames?: string }): void {
     const eye = eyeAt(f);
     const x = up === undefined ? Math.max(0.05, Math.min(0.064, eye.x / 1000)) : 0.058;
     const y = up ?? eye.y / 1000 + 0.003;
@@ -52,6 +60,12 @@ export function glasses(b: Batch, skull: Skull, f: Features, { color, lens, squa
     for (const s of [-1, 1]) {
         const at = { x: s * x, y, z, ry: s * 0.24 };
         b.add(square ? frame(0.082, 0.062, 0.0058) : ring(0.041, 0.0056, 30), color, at, 'plastic');
+        if (flames) {
+            // 往外面燒：左邊那片是右邊的鏡像，鏡像會把面翻到背後，所以改成轉半圈
+            const fire = { x: s * x, y: y + 0.03, z: z - 0.002, ry: s * 0.24 + (s < 0 ? Math.PI : 0) };
+            b.add(flame(1), color, fire, 'plastic');
+            b.add(flame(0.72).scale(0.72, 0.62, 1.7).translate(0.001, 0.0005, -0.0018), flames, fire, 'plastic');
+        }
         if (lens) b.add(square ? box(0.078, 0.057, 0.005, 0.0024) : cyl(0.04, 0.04, 0.005, 24), lens, square ? at : { ...at, rx: Math.PI / 2 }, 'plastic');
     }
     b.add(tube([[-x + 0.037, y + 0.007, z + 0.008], [0, y + 0.0115, z + 0.013], [x - 0.037, y + 0.007, z + 0.008]], 0.0048, 10, 6), color, {}, 'plastic');

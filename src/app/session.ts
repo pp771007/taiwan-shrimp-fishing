@@ -2,13 +2,15 @@
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
 import { EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
-import type { Look, Me, Wear, WearKind } from '../engine/look.ts';
+import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import { SHOW_MS, type Stage } from '../world/pour.ts';
+import { showcase, type Shown } from '../world/showcase.ts';
 import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
 import { honors } from '../ui/text.ts';
@@ -19,7 +21,7 @@ import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
 export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
-export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
+export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
 export type Modal =
     | { kind: 'ticketEnd'; hour: HourResult }
     | { kind: 'hour'; hour: HourResult }
@@ -73,6 +75,8 @@ export interface Bubble {
 export type Guide = 'drag' | 'tap' | 'hold' | 'release';
 
 const PULSE_S = 0.2;
+/** 半夜十二點到天亮前算半夜 */
+const LATE_TILL = 5;
 /** 省電的時候兩格隔到這麼久都算順：一秒六十格，多留一毫秒給螢幕的誤差 */
 const SAVER_GAP_MS = 1000 / 60 + 1;
 const SAVE_EVERY_S = 12;
@@ -242,6 +246,7 @@ export class Session {
         this.pulse -= dt;
         if (this.pulse <= 0) {
             this.pulse = PULSE_S;
+            this.game.late = new Date().getHours() < LATE_TILL;
             this.tune();
             this.touch();
         }
@@ -426,7 +431,7 @@ export class Session {
         const { coins, drinks } = lootOf(prize);
         this.incoming.value = { coins, drinks: drinks.length };
         this.audio.play(grand ? 'unveil' : 'gift');
-        if (grand) this.audio.play(prize.kind === 'rank' ? 'rank' : 'king');
+        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' ? 'rank' : 'king');
         buzz(grand ? [30, 60, 40, 40, 160] : 30);
         this.persist();
         this.touch();
@@ -839,6 +844,22 @@ export class Session {
         this.syncMe();
         this.persist();
     }
+    /** 換上獎品；`on` 是 `false` 就換回本來的樣子 */
+    don(skin: Skin, on: boolean): void {
+        if (!isFlair(skin)) {
+            this.putOn(skin.kind, on ? skin.id : CLOSET[skin.kind][0]!.id);
+            this.touch();
+            return;
+        }
+        if (!this.game.wear(skin.kind, on ? skin.id : PLAIN_FLAIR[skin.kind])) return;
+        this.audio.play('equip');
+        this.persist();
+        this.touch();
+    }
+    wearing({ kind, id }: Skin): boolean {
+        const { me, flair } = this.g.value.save;
+        return ({ ...me.look, ...flair } as Record<string, unknown>)[kind] === id;
+    }
     private syncMe(): void {
         const { me, champion } = this.game.save;
         this.world.setMe(me.name ? me.look : null);
@@ -1076,6 +1097,20 @@ export class Session {
         void this.darkroom.wash(key, () => portrait(this.world.renderer, look, 176, kind === 'top' ? 'body' : 'face'));
         return this.darkroom.prints.get(key) ?? BLANK;
     }
+    /** 獎品的照片 */
+    pic(skin: Skin): string {
+        if (!isFlair(skin)) return this.tryOn(skin.kind, skin.id);
+        void this.display(skin);
+        return this.darkroom.prints.get(this.skinKey(skin)) ?? BLANK;
+    }
+    /** 花色套在現在用的那支竿子上，換了竿子握把就不一樣 */
+    private skinKey({ kind, id }: FlairSkin): string {
+        return `${kind}:${id}:${kind === 'paint' ? this.game.save.rod : ''}`;
+    }
+    private display(skin: FlairSkin, now = false): Promise<string> {
+        const { renderer, env } = this.world;
+        return this.darkroom.wash(this.skinKey(skin), () => showcase(renderer, env, { ...skin, rod: this.game.save.rod } as Shown), now);
+    }
     /** 換了造型就是另一張 */
     private faceKey(id: PersonId | 'me'): string {
         return id === 'me' ? JSON.stringify(this.game.save.me.look) : id;
@@ -1090,6 +1125,7 @@ export class Session {
         await Promise.allSettled([
             ...honors(this.game.save).flatMap((r) => r.faces).map((id) => this.pose(id, true)),
             ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
+            ...([{ kind: 'float', id: 'classic' }, { kind: 'watch', id: 'tv' }] as const).map((what) => this.display(what, true)),
         ]);
         await this.syncRoll();
         // 剛洗好的大頭照也要在鐵門後面畫過一次

@@ -312,6 +312,31 @@ export async function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene
     });
 }
 
+/** 拍東西的攝影棚：蝦子、獎品 */
+export function studio(env: THREE.Texture | null): THREE.Scene {
+    const scene = new THREE.Scene();
+    scene.environment = env;
+    scene.environmentIntensity = 0.75;
+    scene.add(new THREE.HemisphereLight('#ffffff', '#c8b8a0', 1.6));
+    const key = new THREE.DirectionalLight('#fff6e6', 2.6);
+    key.position.set(1.5, 3, 2);
+    scene.add(key);
+    const rimLight = new THREE.DirectionalLight('#bfe8ff', 1.4);
+    rimLight.position.set(-2, 1, -2);
+    scene.add(rimLight);
+    return scene;
+}
+/** 從正面看，剛好把這一塊裝滿的鏡頭 */
+export function framed(bounds: THREE.Box3): THREE.PerspectiveCamera {
+    const c = bounds.getCenter(new THREE.Vector3());
+    const s = bounds.getSize(new THREE.Vector3());
+    const dist = (Math.max(s.x, s.y) / 2 / Math.tan((11 * Math.PI) / 180)) * 1.12 + s.z / 2;
+    const cam = new THREE.PerspectiveCamera(22, 1, dist / 40, dist * 8);
+    cam.position.set(c.x, c.y, c.z + dist);
+    cam.lookAt(c);
+    return cam;
+}
+
 /** 固定順序的假亂數：擺設每次開都一樣 */
 export function scatter(seed: number): () => number {
     let s = seed;

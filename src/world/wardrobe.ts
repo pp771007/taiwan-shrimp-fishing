@@ -2,14 +2,14 @@
 import { HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, type BeardId, type HatId, type Look } from '../engine/look.ts';
 import { apron, belt, flowers, highCollar, jersey, neckband, shirtCollar, tankNeck, waders, zip } from './clothes.ts';
 import { hair, hidesEars, lock } from './hair.ts';
-import { bambooHat, bucketHat, cap, crown, headcloth, helmet, noHat, prawnHat, schoolHat, winBand, type Hat } from './hats.ts';
+import { bambooHat, bucketHat, cap, crown, headcloth, helmet, noHat, prawnHat, schoolHat, toque, winBand, type Hat } from './hats.ts';
 import { Batch, lerp, smooth01 } from './kit.ts';
 import { glasses, type Bodies, type Outfit } from './outfit.ts';
 import type { Skull } from './skull.ts';
 
 const HAT: Record<HatId, Hat> = {
     none: noHat, cap: cap('#d43f34', '#a3261f', false, '#fff6dc'), back: cap('#2f6fd0', '#f4efe2', true), bucket: bucketHat, bamboo: bambooHat, towel: headcloth,
-    school: schoolHat, band: winBand, helmet: helmet('#f4efe2', '#d43f34'), crown, prawn: prawnHat,
+    school: schoolHat, band: winBand, helmet: helmet('#f4efe2', '#d43f34'), crown, prawn: prawnHat, toque,
 };
 
 export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
@@ -74,7 +74,7 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
     }
 }
 
-const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true } } as const;
+const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true }, flame: { color: '#ff5a1c', lens: '#2b120c', square: true, flames: '#ffd23f' } } as const;
 
 export function outfitOf(look: Look): Outfit {
     const c = HAIR_COLORS[look.hairColor]!;

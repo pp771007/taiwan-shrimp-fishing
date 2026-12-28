@@ -18,7 +18,8 @@ import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { Mirror } from './mirror.ts';
 import { Stroll, type Place } from './stroll.ts';
-import { DROOP_M, FLOAT_ABOVE_HOOK, FLOAT_TOP, Tackle } from './tackle.ts';
+import { FLOAT_TOP } from './floats.ts';
+import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
 export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
@@ -1112,7 +1113,7 @@ export class World {
             return;
         }
         const { save, fishing: f } = this.game;
-        this.tackle.equip(save.rod, save.rig);
+        this.tackle.equip(save.rod, save.rig, save.flair);
         const { fx, fz, rx, rz } = axes(seat);
 
         // 手永遠在畫面右下角，鏡頭拉近也不會跑掉

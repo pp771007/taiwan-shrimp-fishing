@@ -4,6 +4,7 @@ import {
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
+import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { PLAIN, wearKey, type Me, type Wear, type WearKind } from './look.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
@@ -58,7 +59,15 @@ export interface Save {
         casts: number; caught: number; doubles: number; bestStreak: number; spent: number; earned: number; biggestG: number; duels: number;
         /** 斷線幾次、烤來吃了幾隻、釣上來的裡面拉最久的 */
         snaps: number; eaten: number; longestMs: number;
+        /** 停電時、半夜各釣到幾竿，跟隔壁纏線幾次，烤到三顆星幾次 */
+        dark: number; night: number; noodles: number; feasts: number;
     };
+    /** 喝過哪幾種飲料、在哪幾張椅子釣到過 */
+    tasted: DrinkId[];
+    sat: number[];
+    /** 做到了哪些成就、現在用哪些獎品的樣子 */
+    deeds: DeedId[];
+    flair: Flair;
     /** 看過哪些教學 */
     taught: string[];
     me: Me;
@@ -68,13 +77,14 @@ export interface Save {
     prizes: Prize[];
 }
 
-/** 一個還沒領的獎：雙弓、彩帶蝦、贏了隔壁、贏過榜上第幾個人、蝦王賽冠軍、第一次釣到鎮店蝦 */
+/** 一個還沒領的獎：雙弓、彩帶蝦、贏了隔壁、贏過榜上第幾個人、蝦王賽冠軍、第一次釣到鎮店蝦、成就 */
 export type Prize =
     | { kind: 'double' | 'duel'; drink: DrinkId }
     | { kind: 'ribbon'; drink: DrinkId; coins: number }
     | { kind: 'rank'; rank: number }
     | { kind: 'match'; first: boolean }
-    | { kind: 'king' };
+    | { kind: 'king' }
+    | { kind: 'deeds'; ids: readonly DeedId[] };
 /** 這個獎領下去，多少錢、哪幾罐飲料 */
 export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } {
     switch (p.kind) {
@@ -85,7 +95,7 @@ export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } 
             return { coins, drinks };
         }
         case 'match': return { coins: MATCH_PRIZE, drinks: [] };
-        case 'king': return { coins: 0, drinks: [] };
+        case 'king': case 'deeds': return { coins: 0, drinks: [] };
     }
 }
 
@@ -152,7 +162,11 @@ export function newSave(): Save {
         champion: false,
         kingAt: NEVER,
         remote: 'lost',
-        stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0, duels: 0, snaps: 0, eaten: 0, longestMs: 0 },
+        stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0, duels: 0, snaps: 0, eaten: 0, longestMs: 0, dark: 0, night: 0, noodles: 0, feasts: 0 },
+        tasted: [],
+        sat: [],
+        deeds: [],
+        flair: { ...PLAIN_FLAIR },
         taught: [],
         me: { name: '', look: { ...PLAIN } },
         closet: [],
@@ -268,6 +282,8 @@ export class Game {
     duel: Duel | null = null;
     private duelAt = Infinity;
     blackoutMs = 0;
+    /** 外面的時間是不是半夜 */
+    late = false;
     private blackoutAt = Infinity;
     private warned = false;
     private out: GameEvent[] = [];
@@ -281,6 +297,7 @@ export class Game {
         this.seatNpcs();
         // 門檻調低過，以前最好的成績可能早就超過了：一打開就補上，榜上才不會排錯
         this.climb(save, this.out);
+        this.award(save);
     }
 
     drain(): GameEvent[] {
@@ -389,6 +406,7 @@ export class Game {
         if (this.save.remote !== 'held') return 0;
         this.save.remote = 'returned';
         this.save.coins += REMOTE_REWARD;
+        this.award(this.save);
         return REMOTE_REWARD;
     }
 
@@ -421,7 +439,19 @@ export class Game {
         if (!item.prize) return true;
         if (item.prize === 'champion') return save.champion;
         if (item.prize === 'king') return save.dex.king !== undefined;
-        return RIVALS.findIndex((r) => r.id === item.prize) < save.rank;
+        const rival = RIVALS.findIndex((r) => r.id === item.prize);
+        return rival < 0 ? this.earned.some((id) => id === item.prize) : rival < save.rank;
+    }
+    /** 做到了、獎品也領走了的成就 */
+    get earned(): readonly DeedId[] {
+        const { deeds, prizes } = this.save;
+        return deeds.filter((id) => !prizes.some((p) => (p.kind === 'deeds' ? p.ids.includes(id) : id === 'champion' && p.kind === 'match' && p.first)));
+    }
+    /** 換成哪個獎品的樣子 */
+    wear(kind: FlairKind, id: string): boolean {
+        if (!hasFlair(this.earned, kind, id)) return false;
+        Object.assign(this.save.flair, { [kind]: id });
+        return true;
     }
     buyWear(kind: WearKind, item: Wear): boolean {
         if (!item.price || this.hasWear(kind, item) || !this.pay(item.price)) return false;
@@ -451,6 +481,8 @@ export class Game {
         if (left <= 0) return false;
         this.save.drinks[id] = left - 1;
         this.save.sip = { drink: id, leftMs: DRINK_MS };
+        if (!this.save.tasted.includes(id)) this.save.tasted.push(id);
+        this.award(this.save);
         return true;
     }
 
@@ -461,6 +493,8 @@ export class Game {
         this.save.stats.eaten += done.filter((d) => d > 0).length;
         const stars = FULL_STARS_G.filter((g) => worth >= g).length;
         this.save.fullness = Math.max(this.save.fullness, stars);
+        if (stars === FULL_STARS_G.length) this.save.stats.feasts++;
+        this.award(this.save);
         return stars;
     }
 
@@ -549,6 +583,7 @@ export class Game {
             this.save.stats.duels++;
             this.out.push({ type: 'duelWon', id });
             this.gift(this.save, this.out, 'duel');
+            this.award(this.save);
         } else this.out.push({ type: mine === theirs ? 'duelDraw' : 'duelLost', id });
     }
 
@@ -596,7 +631,9 @@ export class Game {
             this.gift(save, out, 'double');
         }
         save.stats.bestStreak = Math.max(save.stats.bestStreak, this.fishing.streak);
+        if (got.length && save.seat !== null && !save.sat.includes(save.seat)) save.sat.push(save.seat);
         if (!match) this.climb(save, out);
+        this.award(save);
     }
 
     tick(ms: number): void {
@@ -685,6 +722,7 @@ export class Game {
             if (m.won) {
                 this.save.prizes.push({ kind: 'match', first: !this.save.champion });
                 this.save.champion = true;
+                this.award(this.save);
             }
             this.fishing.reset();
             this.out.push({ type: 'matchEnd' });
@@ -725,6 +763,18 @@ export class Game {
         const drink = this.rng.weighted(DRINKS, (d) => d.weight).id;
         save.prizes.push(why === 'ribbon' ? { kind: why, drink, coins: this.rng.pick(RIBBON_COINS) } : { kind: why, drink });
         out.push({ type: 'gift', why });
+    }
+
+    /** 看看有沒有新做到的成就。同時做到好幾個的（以前就做到的，一打開全部補上）合成一份領 */
+    private award(save: Save): void {
+        const fresh = DEEDS.filter((d) => !save.deeds.includes(d.id) && d.have(save) >= d.goal).map((d) => d.id);
+        save.deeds.push(...fresh);
+        // 冠軍的竿子跟獎金蓋在同一塊布下面
+        const ids = save.prizes.some((p) => p.kind === 'match' && p.first) ? fresh.filter((id) => id !== 'champion') : fresh;
+        if (!ids.length) return;
+        const last = save.prizes.at(-1);
+        if (last?.kind === 'deeds') save.prizes[save.prizes.length - 1] = { kind: 'deeds', ids: [...last.ids, ...ids] };
+        else save.prizes.push({ kind: 'deeds', ids });
     }
 
     /** 這一小時的重量超過榜上下一位，當場就換名次；一隻夠大可以一次贏過好幾個 */
@@ -784,7 +834,16 @@ export class Game {
         for (const e of events) {
             this.out.push(e);
             if (e.type === 'lose' && e.why === 'burst') stats.snaps++;
-            if (e.type === 'landed') stats.longestMs = Math.max(stats.longestMs, e.ms);
+            if (e.type === 'landed') {
+                stats.longestMs = Math.max(stats.longestMs, e.ms);
+                // 收進網子的時候電可能已經來了，看的是拉上岸這一刻
+                if (this.blackoutMs > 0) stats.dark++;
+                if (this.late) stats.night++;
+            }
+            if (e.type === 'noodle') {
+                stats.noodles++;
+                this.award(this.save);
+            }
             if (e.type === 'stolen' || e.type === 'dissolved' || e.type === 'cut') this.spendBait(baited, 1);
             if (e.type === 'miss' || e.type === 'lose' || e.type === 'landed') this.spendBait(baited, 1 - baitOf(baited).tough);
         }

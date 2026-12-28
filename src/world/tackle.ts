@@ -1,8 +1,10 @@
 /** 手上的傢伙：竿子（會彎）、釣線、浮標、鉤子或天秤 */
 import * as THREE from 'three';
 import type { RigId, RodId } from '../engine/balance.ts';
+import type { Flair, FlairId } from '../engine/deeds.ts';
+import { FLOAT_TOP, floatModel } from './floats.ts';
 import { GRIP_R, Hand } from './hand.ts';
-import { Batch, ball, chase, cyl, finish, haloTexture, lathe, pill, tube } from './kit.ts';
+import { Batch, ball, chase, cyl, finish, haloTexture, lerp, pill, tube } from './kit.ts';
 
 const ROD_SEGMENTS = 22;
 const ROD_SIDES = 8;
@@ -13,8 +15,26 @@ const ROD_COLORS: Record<RodId, { body: string; wrap: string; grip: string }> = 
     hard: { body: '#1f4fa8', wrap: '#dfe9ff', grip: '#22242b' },
     carbon: { body: '#1c1d22', wrap: '#ff7a1a', grip: '#3b3e48' },
 };
+/** 握把占前面幾節 */
+const GRIP_PARTS = 4;
+/** 竿尾這幾節哪一支都是紅的：要看它彎到哪 */
+const TIP_PARTS = 2;
+type Paint = FlairId<'paint'>;
+/** 竿子的花色，握把跟竿尾不動。`i` 第幾節、`k` 繞著竿子的哪一面、`along` 從握把到竿尾 0 … 1 */
+const PAINTS: Record<Paint, (i: number, k: number, along: number, rod: { body: string; wrap: string }) => string> = {
+    plain: (i, _k, _along, { body, wrap }) => (i % 5 === 4 ? wrap : body),
+    candy: (i, k) => ((i * 2 + k) % ROD_SIDES < ROD_SIDES / 2 ? '#ff4f7d' : '#fff6ef'),
+    four: (_i, _k, along) => ['#f6f3ea', '#ff93b4', '#24252c', '#f0b429'][Math.min(3, Math.floor(along * 4))]!,
+    gold: (i) => (i % 5 === 4 ? '#fff2bd' : '#f2ae1c'),
+};
+/** 黃金竿要會反光 */
+const polish = (mat: THREE.MeshStandardMaterial, paint: Paint) => Object.assign(mat, paint === 'gold' ? { metalness: 0.55, roughness: 0.24 } : { metalness: 0, roughness: 0.34 });
+function rodColor(id: RodId, paint: Paint): (i: number, k: number) => THREE.Color {
+    const rod = ROD_COLORS[id];
+    const last = ROD_SEGMENTS - TIP_PARTS;
+    return (i, k) => new THREE.Color(i < GRIP_PARTS ? rod.grip : i >= last ? '#ff3b1f' : PAINTS[paint](i, k, (i - GRIP_PARTS) / (last - GRIP_PARTS), rod));
+}
 
-export const FLOAT_TOP = 0.2;
 /** `sink` 1 個單位，浮標下去多少公尺 */
 const SINK_M = 0.088;
 
@@ -58,7 +78,7 @@ class BentTube {
     private readonly u = new THREE.Vector3();
     private readonly v = new THREE.Vector3();
 
-    constructor(radii: number[], sides: number, mat: THREE.Material, colorAt?: (i: number) => THREE.Color) {
+    constructor(radii: number[], sides: number, mat: THREE.Material, colorAt?: (i: number, k: number) => THREE.Color) {
         this.radii = radii;
         this.sides = sides;
         const n = radii.length;
@@ -69,7 +89,7 @@ class BentTube {
         geo.setAttribute('normal', this.normal);
         if (colorAt) {
             const colors = new Float32Array(n * sides * 3);
-            for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) colorAt(i).toArray(colors, (i * sides + k) * 3);
+            for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) colorAt(i, k).toArray(colors, (i * sides + k) * 3);
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         }
         const index: number[] = [];
@@ -110,22 +130,29 @@ class BentTube {
     }
 }
 
-function floatModel(): THREE.Group {
-    const b = new Batch();
-    // 由上到下一格一格的顏色：沉了幾格一眼看得出來
-    const bands: [string, number][] = [['#ff3b1f', 0.044], ['#fff6a8', 0.034], ['#ff7a1a', 0.034], ['#fff6a8', 0.034], ['#33c26b', 0.034]];
-    let y = FLOAT_TOP;
-    for (const [i, [color, h]] of bands.entries()) {
-        b.add(cyl(0.0092 + i * 0.0006, 0.0098 + i * 0.0006, h, 14), color, { y: y - h / 2 }, i < 2 ? 'glow' : 'plastic');
-        b.add(cyl(0.0099 + i * 0.0006, 0.0099 + i * 0.0006, 0.0042, 14), '#1b1b1f', { y: y - h }, 'plastic');
-        y -= h;
-    }
-    b.add(ball(0.0145, 16), '#ff3b1f', { y: FLOAT_TOP + 0.004 }, 'glow');
-    b.add(lathe([[0, -0.1], [0.006, -0.095], [0.017, -0.05], [0.0205, -0.012], [0.0165, 0.012], [0.0098, 0.024], [0, 0.026]], 18), '#22392f', {}, 'plastic');
-    b.add(cyl(0.0208, 0.0208, 0.006, 18), '#ffd23f', { y: -0.012 }, 'plastic');
-    // 比繃緊的線細，線穿過去才不會跟它搶著畫
-    b.add(cyl(0.0014, 0.0014, 0.09, 6), '#c8d2d2', { y: -0.14 }, 'metal');
-    return b.build(false);
+/** 拍照用的一小支：真的竿子又細又長，縮進一張小圖就只剩一條線 */
+export function rodSample(id: RodId, paint: Paint): THREE.Mesh {
+    const at = Array.from({ length: ROD_SEGMENTS }, (_, i) => i / (ROD_SEGMENTS - 1));
+    const rod = new BentTube(at.map((s, i) => (i < GRIP_PARTS ? 0.05 : lerp(0.04, 0.02, s))), ROD_SIDES, polish(finish('plastic').clone() as THREE.MeshStandardMaterial, paint), rodColor(id, paint));
+    rod.set(at.map((s) => new THREE.Vector3(s - 0.5, s - 0.5, 0)));
+    return rod.mesh;
+}
+
+/** 水面上的倒影：同一支浮標上下顛倒、淡淡的 */
+function reflection(float: THREE.Group): THREE.Group {
+    const mirror = float.clone(true);
+    mirror.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const mat = (o.material as THREE.MeshStandardMaterial).clone();
+        mat.transparent = true;
+        mat.opacity = 0.3;
+        mat.depthWrite = false;
+        mat.side = THREE.BackSide;
+        mat.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)];
+        o.material = mat;
+        o.renderOrder = 3;
+    });
+    return mirror;
 }
 
 /** `arm`：鉤子離中間多遠；`lines`：兩條子線多長 */
@@ -200,13 +227,14 @@ class RigModel {
 
 export class Tackle {
     readonly root = new THREE.Group();
-    readonly float = floatModel();
+    readonly float = new THREE.Group();
+    private floatOn = floatModel('plain');
+    private readonly mirror = new THREE.Group();
     readonly hand = new Hand();
     /** 竿子尾巴的橡皮塞 */
     private readonly plug = new Batch().add(ball(GRIP_R * 1.08, 20), '#1d1e22', { s: [1, 1, 0.42] }).build(false);
     /** 竿尾，蝦子與線從這裡掛下去 */
     readonly tip = new THREE.Vector3();
-    private mirror: THREE.Group;
     private rod: BentTube;
     rig: RigModel;
     private readonly lineMat = new THREE.MeshBasicMaterial({ color: LINE.idle.clone(), transparent: true, opacity: 0.78, toneMapped: false });
@@ -217,7 +245,7 @@ export class Tackle {
     /** 竿子自己彎的樣子，還沒轉到手上的方向 */
     private readonly bent = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector2());
     /** 從一開始就是可以透明的材質：半路才改要重編，會頓一下 */
-    private readonly rodMat = Object.assign(finish('plastic').clone(), { transparent: true });
+    private readonly rodMat = Object.assign(finish('plastic').clone() as THREE.MeshStandardMaterial, { transparent: true });
     /** 竿子每一節在鏡頭裡的位置 */
     private readonly seen = Array.from({ length: ROD_SEGMENTS }, () => new THREE.Vector3());
     private readonly linePts = Array.from({ length: 16 }, () => new THREE.Vector3());
@@ -227,27 +255,18 @@ export class Tackle {
     private readonly bulb: THREE.Sprite;
     private rodId: RodId = 'public';
     private rigId: RigId = 'pair';
+    private paint: Paint = 'plain';
+    private floatId: FlairId<'float'> = 'plain';
 
     constructor() {
-        this.rod = this.makeRod('public');
+        this.rod = this.makeRod();
         this.rig = new RigModel('pair');
         this.line = new BentTube(Array.from({ length: 16 }, () => 0.0011), 4, this.lineMat);
         this.lower = SIDES.map(() => new BentTube(Array.from({ length: 6 }, () => 0.001), 4, this.lineMat));
         for (const tube of [this.line, ...this.lower]) tube.mesh.renderOrder = 4;
-        // 水面上的倒影：同一支浮標上下顛倒、淡淡的
-        this.mirror = this.float.clone(true);
+        this.float.add(this.floatOn);
+        this.mirror.add(reflection(this.floatOn));
         this.mirror.scale.y = -1;
-        this.mirror.traverse((o) => {
-            if (!(o instanceof THREE.Mesh)) return;
-            const mat = (o.material as THREE.MeshStandardMaterial).clone();
-            mat.transparent = true;
-            mat.opacity = 0.3;
-            mat.depthWrite = false;
-            mat.side = THREE.BackSide;
-            mat.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)];
-            o.material = mat;
-            o.renderOrder = 3;
-        });
         this.bulb = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: '#ffe95a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
         this.bulb.position.y = FLOAT_TOP;
         this.bulb.renderOrder = 6;
@@ -255,17 +274,12 @@ export class Tackle {
         this.root.add(this.rod.mesh, this.line.mesh, ...this.lower.map((l) => l.mesh), this.float, this.mirror, this.rig.root, this.hand.root, this.plug);
     }
 
-    private makeRod(id: RodId): BentTube {
-        const c = ROD_COLORS[id];
-        const body = new THREE.Color(c.body);
-        const wrap = new THREE.Color(c.wrap);
-        const grip = new THREE.Color(c.grip);
-        const red = new THREE.Color('#ff3b1f');
+    private makeRod(): BentTube {
         const radii = this.points.map((_, i) => {
             const s = i / (ROD_SEGMENTS - 1);
-            return i < 4 ? GRIP_R : 0.0092 * (1 - s) + 0.0018;
+            return i < GRIP_PARTS ? GRIP_R : 0.0092 * (1 - s) + 0.0018;
         });
-        const rod = new BentTube(radii, ROD_SIDES, this.rodMat, (i) => (i < 4 ? grip : i === ROD_SEGMENTS - 1 || i === ROD_SEGMENTS - 2 ? red : i % 5 === 4 ? wrap : body));
+        const rod = new BentTube(radii, ROD_SIDES, polish(this.rodMat, this.paint), rodColor(this.rodId, this.paint));
         // 水面之後、釣線之前：變淡的時候透出來的是水，線蓋在竿子上面
         rod.mesh.renderOrder = 3.5;
         return rod;
@@ -320,13 +334,23 @@ export class Tackle {
         return sum / spots.length;
     }
 
-    equip(rod: RodId, rig: RigId): void {
-        if (rod !== this.rodId) {
+    equip(rod: RodId, rig: RigId, { float, paint, watch }: Flair): void {
+        this.hand.strap(watch);
+        if (rod !== this.rodId || paint !== this.paint) {
             this.rodId = rod;
+            this.paint = paint;
             this.root.remove(this.rod.mesh);
             this.rod.mesh.geometry.dispose();
-            this.rod = this.makeRod(rod);
+            this.rod = this.makeRod();
             this.root.add(this.rod.mesh);
+        }
+        if (float !== this.floatId) {
+            this.floatId = float;
+            this.float.remove(this.floatOn);
+            this.floatOn = floatModel(float);
+            this.float.add(this.floatOn);
+            this.mirror.clear();
+            this.mirror.add(reflection(this.floatOn));
         }
         if (rig !== this.rigId) {
             this.rigId = rig;

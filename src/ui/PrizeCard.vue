@@ -1,26 +1,36 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue';
+import { ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { RIVALS, drinkOf } from '../engine/balance.ts';
+import { deedOf, type Skin } from '../engine/deeds.ts';
 import { lootOf, type Prize } from '../engine/game.ts';
 import { prizeOf } from '../engine/look.ts';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
+import Trophy from './Trophy.vue';
 import Words from './Words.vue';
 import { placeOf, rivalFaces } from './text.ts';
 
 /** 領獎。小的老闆撕張螢光紙直接給；大的蓋著紅布，按了才掀開 */
 const props = defineProps<{ prize: Prize }>();
 const s = useSession();
-const { g } = s;
 const p = props.prize;
 const { coins, drinks } = lootOf(p);
 const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', ribbon: '彩帶上綁著', duel: '贏來的' };
 const why = SMALL[p.kind];
 const rival = p.kind === 'rank' ? RIVALS[p.rank - 1]! : null;
-const title = rival ? `第 ${placeOf((p as { rank: number }).rank)} 名` : p.kind === 'match' ? '蝦王' : '鎮店蝦';
-const wear = rival ? prizeOf(rival.id) : p.kind === 'king' ? prizeOf('king') : p.kind === 'match' && p.first ? prizeOf('champion') : null;
-const on = computed(() => wear !== null && g.value.save.me.look[wear.kind] === wear.item.id);
+const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
+const title = rival ? `第 ${placeOf((p as { rank: number }).rank)} 名`
+    : p.kind === 'match' ? '蝦王'
+    : p.kind === 'king' ? '鎮店蝦'
+    : deeds.length === 1 ? deeds[0]!.how : `${deeds.length} 項成就`;
+/** 贏了這一項，衣櫃裡多哪一件 */
+const worn = (from: string): Skin[] => {
+    const won = prizeOf(from);
+    return won ? [{ kind: won.kind, id: won.item.id }] : [];
+};
+const skins: { skin: Skin; how?: string }[] = deeds.length ? deeds.map((d) => ({ skin: d.reward, ...(deeds.length > 1 && { how: d.how }) }))
+    : (rival ? worn(rival.id) : p.kind === 'king' ? worn('king') : p.kind === 'match' && p.first ? [...worn('champion'), deedOf('champion').reward] : []).map((skin) => ({ skin }));
 
 /** 鐵門還關著的那一次是先畫過的（見 App.vue）：布、光芒、紙花都要畫到 */
 const open = ref(!s.ready.value);
@@ -61,18 +71,16 @@ const bits = Array.from({ length: BITS }, (_, i) => {
             <button class="btn red big wide" @click="claim">領取</button>
         </div>
 
-        <div v-else ref="box" class="board award" :class="{ open }" role="dialog" aria-modal="true">
+        <div v-else ref="box" class="board award" :class="{ open, many: skins.length > 2, trio: coins && skins.length === 2 }" role="dialog" aria-modal="true">
             <h2 class="title">{{ title }}</h2>
             <div v-if="rival" class="who faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
-            <div v-else-if="p.kind === 'match'" class="who cup"><img :src="s.face('me')" alt="" /><Icon name="trophy" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
+            <div v-else-if="p.kind === 'match' || deeds.length === 1" class="who cup"><img :src="s.face('me')" alt="" /><Icon :name="deeds.length ? 'star' : 'trophy'" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
             <p v-if="rival" class="quote"><Words :text="rival.line" /></p>
             <div class="stand">
                 <div class="goods">
                     <span v-if="coins" class="thing"><Icon name="coin" data-fly="coin" /><Price :n="coins" /></span>
                     <span v-for="d in drinks" :key="d" class="thing"><Icon :name="`drink:${d}`" :data-fly="`drink:${d}`" />{{ drinkOf(d).name }}</span>
-                    <button v-if="wear" class="thing" :disabled="on || !open" @click="s.putOn(wear.kind, wear.item.id)">
-                        <img :src="s.tryOn(wear.kind, wear.item.id)" alt="" />{{ wear.item.name }}<b class="tape">{{ on ? (wear.kind === 'top' ? '穿著' : '戴著') : wear.kind === 'top' ? '穿上' : '戴上' }}</b>
-                    </button>
+                    <Trophy v-for="{ skin, how } in skins" :key="`${skin.kind}:${skin.id}`" class="thing" :skin="skin" :how="how" :off="!open" />
                 </div>
                 <svg class="cloth" viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true">
                     <path d="M14 20Q80 4 150 7t136 13l12 112q-13 15-26 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-13 14-24-1z" fill="#c01f1a" />
@@ -119,9 +127,17 @@ const bits = Array.from({ length: BITS }, (_, i) => {
 .thing { display: grid; justify-items: center; gap: 3px; min-width: 76px; font-size: 19px; line-height: 1.2; opacity: 1; }
 .thing .icon { width: 74px; height: 74px; }
 .thing .price { font-size: 24px; rotate: none; }
-.thing img { width: 88px; height: 88px; border: 4px solid #fff; background: #a9cfe8; box-shadow: 0 2px 5px rgb(60 30 0 / 0.45); object-fit: cover; }
-.thing .tape { min-height: 30px; background: var(--grain), var(--yellow); font-size: 18px; font-weight: 400; }
-.thing:disabled .tape { opacity: 0.6; }
+/* 掀開之前布角露出來的地方看不到裡面是什麼 */
+.award:not(.open) .goods { visibility: hidden; }
+/* 獎金、皇冠、竿子排成一排 */
+.trio .goods { --pic: 72px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
+.trio .thing { min-width: 0; font-size: 17px; }
+.trio .thing .icon { width: 60px; height: 60px; }
+.trio .thing .price { font-size: 19px; }
+/* 以前就做到的一次補上：一格一格排，太多就在台子上捲，鈕一直看得到 */
+.many .stand { flex: 0 1 auto; min-height: 0; padding: 0; }
+.many .goods { --pic: 70px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); align-items: stretch; gap: 14px 6px; width: 100%; max-height: min(56vh, 430px); padding: 8px 4px 26px; overflow-y: auto; -webkit-mask: linear-gradient(#000 calc(100% - 26px), transparent); mask: linear-gradient(#000 calc(100% - 26px), transparent); }
+.many .thing { min-width: 0; font-size: 17px; }
 .open .thing { animation: burst 0.5s 0.32s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
 .open .thing:nth-child(2) { animation-delay: 0.42s; }
 .open .thing:nth-child(n + 3) { animation-delay: 0.52s; }
@@ -153,7 +169,10 @@ const bits = Array.from({ length: BITS }, (_, i) => {
     .award > .quote { display: none; }
     .award > .stand:nth-child(2) { grid-column: 1 / -1; }
     .award > .stand { min-height: 128px; padding-block: 4px; }
-    .thing .icon, .thing img { width: 62px; height: 62px; }
+    .thing .icon { width: 62px; height: 62px; }
+    .stand { --pic: 62px; }
+    .many .goods { --pic: 54px; max-height: 41vh; padding-bottom: 14px; }
+    .many .goods :deep(.how) { display: none; }
     .small { display: grid; grid-template-columns: 1fr; gap: 6px; width: min(100%, 420px); padding-block: 18px 16px; }
     .small .title { font-size: 28px; }
     .can .icon { width: 64px; height: 64px; }

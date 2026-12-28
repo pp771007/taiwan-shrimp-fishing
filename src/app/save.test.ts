@@ -29,9 +29,16 @@ describe('帶走與放入存檔', () => {
     });
 
     it('沒領的獎關掉再開還在；看不懂的獎丟掉', () => {
-        const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }];
+        const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }, { kind: 'deeds', ids: ['first', 'dark'] }];
         expect(cleanSave({ ...newSave(), prizes: [...prizes, { kind: 'rank', rank: 99 }, { kind: 'ribbon', drink: 'tea', coins: 9e9 }, null] })?.prizes).toEqual(prizes);
         expect(cleanSave({ ...newSave(), prizes: undefined })?.prizes).toEqual([]);
+    });
+
+    it('成就和換上的獎品讀得回來；沒做到的不能換上', () => {
+        const saved = { ...newSave(), deeds: ['giant', 'nope'], tasted: ['tea'], sat: [2, 99], flair: { float: 'prawn', paint: 'gold', watch: 'junk' } };
+        expect(cleanSave(saved)).toMatchObject({ deeds: ['giant'], tasted: ['tea'], sat: [2], flair: { float: 'prawn', paint: 'plain', watch: 'plain', title: 'plain' } });
+        const before = { ...newSave(), deeds: undefined, tasted: undefined, sat: undefined, flair: undefined };
+        expect(cleanSave(before)).toEqual(newSave());
     });
 
     it('少複製一段、貼錯東西都認得出來', () => {

@@ -1,21 +1,31 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { HOUR_MS, SPECIES, speciesOf } from '../engine/balance.ts';
+import { DEEDS } from '../engine/deeds.ts';
 import Icon from './Icon.vue';
 import Paper from './Paper.vue';
+import SkinPic from './SkinPic.vue';
+import Trophy from './Trophy.vue';
 import Words from './Words.vue';
-import { honors, money, placeOf } from './text.ts';
+import { honors, money, placeOf, skinName } from './text.ts';
 
 const s = useSession();
 const { g } = s;
-const TABS = [{ id: 'board', name: '名次' }, { id: 'records', name: '紀錄' }] as const;
-const mine = computed(() => s.sheet.value === 'records');
+const TABS = [{ id: 'board', name: '名次', title: '高手榜', icon: 'podium' }, { id: 'records', name: '紀錄', title: '我的紀錄', icon: 'medal' }, { id: 'deeds', name: '成就', title: '成就', icon: 'star' }] as const;
+/** 關掉的時候紙還在往下滑，這時候不能換成別頁 */
+const tab = ref(TABS.find((t) => t.id === s.sheet.value) ?? TABS[0]);
+watch(s.sheet, (id) => (tab.value = TABS.find((t) => t.id === id) ?? tab.value));
+const at = computed(() => tab.value.id);
+/** 拿到的排前面：在這裡換。還沒做到的寫怎麼拿；藏起來的只看得到還有幾個 */
+const got = computed(() => DEEDS.filter((d) => g.value.earned.includes(d.id)));
+const todo = computed(() => DEEDS.filter((d) => !got.value.includes(d) && !d.hidden).map((d) => ({ ...d, now: Math.min(d.goal, d.have(g.value.save)) })));
+const secrets = computed(() => DEEDS.filter((d) => !got.value.includes(d) && d.hidden).length);
 const rows = computed(() => honors(g.value.save));
 /** 換頁從頭看起；名次低的時候自己在最底下，一打開就要看得到 */
 const tabs = useTemplateRef<HTMLElement>('tabs');
 const list = useTemplateRef<HTMLElement>('list');
-watch([mine, tabs], () => {
+watch([at, tabs], () => {
     if (tabs.value) tabs.value.parentElement!.scrollTop = 0;
     list.value?.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });
@@ -42,11 +52,25 @@ const rest = computed(() => {
 </script>
 
 <template>
-    <Paper :title="mine ? '我的紀錄' : '高手榜'" :icon="mine ? 'medal' : 'podium'" look="honor">
+    <Paper :title="tab.title" :icon="tab.icon" look="honor">
         <div ref="tabs" class="tabs" role="tablist">
-            <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="s.sheet.value === t.id" :class="{ on: s.sheet.value === t.id }" @click="s.sheet.value = t.id">{{ t.name }}</button>
+            <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="at === t.id" :class="{ on: at === t.id }" @click="s.sheet.value = t.id">{{ t.name }}</button>
         </div>
-        <template v-if="mine">
+        <template v-if="at === 'deeds'">
+            <div v-if="got.length" class="got"><Trophy v-for="d in got" :key="d.id" :skin="d.reward" /></div>
+            <ul>
+                <li v-for="d in todo" :key="d.id" class="line todo">
+                    <SkinPic :skin="d.reward" />
+                    <div class="grow">
+                        <h3>{{ d.how }}</h3>
+                        <p v-if="d.goal > 1" class="far"><i class="bar"><i :style="{ width: `${(d.now / d.goal) * 100}%` }" /></i>{{ d.now }} / {{ d.goal }}</p>
+                        <p class="dim">{{ skinName(d.reward) }}</p>
+                    </div>
+                </li>
+                <li v-if="secrets" class="line todo secret" :aria-label="`還有 ${secrets} 個不說`"><b v-for="i in secrets" :key="i">？</b></li>
+            </ul>
+        </template>
+        <template v-else-if="at === 'records'">
             <dl class="tops">
                 <div><dt>最多連中</dt><dd v-if="g.save.stats.bestStreak"><b>{{ g.save.stats.bestStreak }}</b> 竿</dd><dd v-else class="none">—</dd></div>
                 <div><dt>最重一隻</dt><dd v-if="g.save.stats.biggestG"><b>{{ g.save.stats.biggestG }}</b> 克<img v-if="giant" :src="s.photo(giant)" :alt="speciesOf(giant).name" /></dd><dd v-else class="none">—</dd></div>
@@ -61,12 +85,12 @@ const rest = computed(() => {
             <li v-for="r in rows" :key="r.id" class="line" :class="{ me: r.me, beaten: r.beaten, next: r.next }">
                 <b class="no">{{ r.place }}</b>
                 <span class="faces"><img v-for="f in r.faces" :key="f" :src="s.face(f)" alt="" /></span>
-                <div class="grow"><h3 :class="{ who: r.me }">{{ r.name }}<Icon v-if="r.me && g.save.champion" name="crown" /></h3><p class="dim">{{ r.title }}</p></div>
+                <div class="grow"><h3 :class="{ who: r.me }">{{ r.name }}<Icon v-if="r.me && g.save.champion" name="crown" /></h3><p v-if="r.title" class="dim">{{ r.title }}</p></div>
                 <span class="end n">{{ r.hourG }}</span>
             </li>
         </ol>
         </template>
-        <template v-if="mine" #footer />
+        <template v-if="at !== 'board'" #footer />
         <template v-else-if="g.canCompete" #footer>
             <button class="btn red big wide" @click="s.sheet.value = 'match'"><Icon name="trophy" />報名蝦王賽</button>
         </template>
@@ -109,15 +133,23 @@ h3 { font-size: 22px; line-height: 1.2; }
 /* 自己那一條是另外貼上去的紅紙 */
 .me { margin: -1px -7px; padding-inline: 7px; background: var(--grain), var(--red); box-shadow: 0 2px 5px rgb(90 20 0 / 0.5); color: #ffe27a; rotate: -0.6deg; }
 .me .no { color: inherit; }
-.me p { display: none; }
+.me p { color: inherit; }
 .beaten img { filter: grayscale(0.7); }
 .beaten .n { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2.5px; }
 .next { background: linear-gradient(90deg, rgb(255 255 255 / 0.75), transparent); }
 .foot { font-size: 17px; text-align: center; }
+.got { --pic: 72px; --go: #fff; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; margin: 6px 0 14px; font-family: 'Shrimp Hand', serif; }
+ul { --pic: 62px; margin: 0; padding: 0; border-top: 1.5px solid #d8443a; font-family: 'Shrimp Hand', serif; list-style: none; }
+.todo { gap: 11px; padding-block: 8px; }
+.far { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bar { flex: 1; height: 12px; border: 2px solid #8d150e; border-radius: 6px; background: #fff3c0; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--red); }
+.secret { justify-content: flex-start; }
+.secret b { display: grid; place-items: center; width: 52px; height: 52px; border: 3px dashed #8d150e; color: #8d150e; font-size: 30px; font-weight: 400; }
 /* 最窄的手機只留名字跟重量，九個人才看得到一半以上 */
 @media (max-width: 350px) {
     .line { gap: 5px; padding-block: 3px; }
-    .line p { display: none; }
+    ol .line p { display: none; }
     .no { width: 20px; }
     .end { font-size: 22px; }
     .tops b, .tops .none { font-size: 32px; }

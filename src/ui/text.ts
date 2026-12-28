@@ -1,6 +1,8 @@
 /** 畫面上的數字怎麼寫 */
 import { JIN_G, LIANG_PER_JIN, RIVALS } from '../engine/balance.ts';
+import { flairName, isFlair, type Skin } from '../engine/deeds.ts';
 import type { Save } from '../engine/game.ts';
+import { CLOSET, type Wear } from '../engine/look.ts';
 import type { PersonId } from '../world/people.ts';
 
 export const money = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -18,6 +20,9 @@ export function clock(ms: number): string {
     const s = Math.max(0, Math.ceil(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** 浮標、稱號、帽子……叫什麼 */
+export const skinName = (skin: Skin) => (isFlair(skin) ? flairName(skin) : (CLOSET[skin.kind] as readonly Wear[]).find((x) => x.id === skin.id)!.name);
 
 /** 榜上的人用誰的臉。阿哲與小雯是兩個人 */
 export const rivalFaces = (id: string): PersonId[] => (id === 'couple' ? ['him', 'her'] : [id as PersonId]);
@@ -39,8 +44,8 @@ export interface Honor {
     next: boolean;
 }
 /** 第一名在最前面，自己插在贏過的人上面 */
-export function honors({ rank, me, best }: Save): Honor[] {
+export function honors({ rank, me, best, flair }: Save): Honor[] {
     const list = RIVALS.map((r, i) => ({ id: r.id, name: r.name, title: r.title, hourG: r.hourG, faces: rivalFaces(r.id), me: false, beaten: i < rank, next: i === rank }));
-    const mine = { id: 'me', name: me.name, title: '', hourG: best.g, faces: ['me' as const], me: true, beaten: false, next: false };
+    const mine = { id: 'me', name: me.name, title: flairName({ kind: 'title', id: flair.title }), hourG: best.g, faces: ['me' as const], me: true, beaten: false, next: false };
     return [...list.slice(0, rank), mine, ...list.slice(rank)].reverse().map((r, i) => ({ ...r, place: i + 1 }));
 }

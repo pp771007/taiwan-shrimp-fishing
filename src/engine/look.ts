@@ -30,7 +30,7 @@ export const MOUTHS = [
     { id: 'tongue', name: '吐舌' }, { id: 'open', name: '張嘴' }, { id: 'flat', name: '抿嘴' }, { id: 'pout', name: '嘟嘴' }, { id: 'lips', name: '口紅' },
 ] as const;
 export const BEARDS = [{ id: 'none', name: '沒鬍子' }, { id: 'mustache', name: '八字鬍' }, { id: 'goatee', name: '山羊鬍' }, { id: 'full', name: '落腮鬍' }] as const;
-/** 沒寫價錢也沒寫 `prize` 的一開始就有。`prize`：贏過榜上的誰、拿到冠軍、釣到鎮店蝦 */
+/** 沒寫價錢也沒寫 `prize` 的一開始就有。`prize`：贏過榜上的誰、拿到冠軍、釣到鎮店蝦、做到哪項成就 */
 export interface Wear<T extends string = string> {
     id: T;
     name: string;
@@ -38,11 +38,12 @@ export interface Wear<T extends string = string> {
     prize?: string;
 }
 const wears = <T extends string>(list: readonly Wear<T>[]) => list;
-export const GLASSES = wears([{ id: 'none', name: '沒眼鏡' }, { id: 'round', name: '圓眼鏡' }, { id: 'square', name: '方眼鏡' }, { id: 'shades', name: '墨鏡', price: 400 }]);
+export const GLASSES = wears([{ id: 'none', name: '沒眼鏡' }, { id: 'round', name: '圓眼鏡' }, { id: 'square', name: '方眼鏡' }, { id: 'shades', name: '墨鏡', price: 400 }, { id: 'flame', name: '火焰墨鏡', prize: 'duels' }]);
 export const HATS = wears([
     { id: 'none', name: '沒帽子' }, { id: 'cap', name: '棒球帽' }, { id: 'bucket', name: '漁夫帽' }, { id: 'school', name: '小黃帽', prize: 'kid' },
     { id: 'band', name: '必勝頭帶', price: 200 }, { id: 'back', name: '反戴帽', price: 250 }, { id: 'helmet', name: '安全帽', prize: 'rider' },
     { id: 'towel', name: '廚房頭巾', price: 300 }, { id: 'bamboo', name: '斗笠', price: 600 }, { id: 'crown', name: '蝦王冠', prize: 'champion' }, { id: 'prawn', name: '蝦蝦帽', prize: 'king' },
+    { id: 'toque', name: '廚師帽', prize: 'feast' },
 ]);
 export const TOPS = wears([
     { id: 'tee', name: '素色上衣' }, { id: 'stripe', name: '條紋上衣' }, { id: 'vest', name: '汗衫' }, { id: 'flower', name: '花襯衫', price: 400 }, { id: 'jacket', name: '運動外套', price: 800 },

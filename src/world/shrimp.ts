@@ -1,7 +1,7 @@
 /** 蝦子模型：頭胸甲、六節會捲的身體、尾扇、長螯。十種外型都從同一副骨架長出來 */
 import * as THREE from 'three';
 import { speciesOf, type ColorId, type SpeciesId } from '../engine/balance.ts';
-import { Batch, ball, box, cyl, joined, lerp, piece, pill, placed, ring, snapshot, tube, type Place } from './kit.ts';
+import { Batch, ball, box, cyl, framed, joined, lerp, piece, pill, placed, ring, snapshot, studio, tube, type Place } from './kit.ts';
 import { shiny } from './lamps.ts';
 
 interface Look {
@@ -387,17 +387,7 @@ export function shoalGeometry(): THREE.BufferGeometry {
 
 /** 圖鑑、戰利品卡用的照片：直接拍模型 */
 export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, species: SpeciesId, size = 320, color?: ColorId): Promise<string> {
-    const scene = new THREE.Scene();
-    scene.environment = env;
-    scene.environmentIntensity = 0.75;
-    scene.add(new THREE.HemisphereLight('#ffffff', '#c8b8a0', 1.6));
-    const key = new THREE.DirectionalLight('#fff6e6', 2.6);
-    key.position.set(1.5, 3, 2);
-    scene.add(key);
-    const rimLight = new THREE.DirectionalLight('#bfe8ff', 1.4);
-    rimLight.position.set(-2, 1, -2);
-    scene.add(rimLight);
-
+    const scene = studio(env);
     const [min, max] = speciesOf(species).grams;
     const shrimp = new Shrimp(species, (min + max) / 2, color);
     shrimp.root.scale.setScalar(1);
@@ -412,14 +402,7 @@ export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | n
         // 長鬚不算進構圖，不然蝦子會變很小
         if (o instanceof THREE.Mesh && o.parent !== shrimp.root.children[2]) bounds.expandByObject(o, true);
     });
-    const c = bounds.getCenter(new THREE.Vector3());
-    const s = bounds.getSize(new THREE.Vector3());
-    const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
-    const dist = (Math.max(s.x, s.y) / 2 / Math.tan((11 * Math.PI) / 180)) * 1.12 + s.z / 2;
-    cam.position.set(c.x, c.y, c.z + dist);
-    cam.lookAt(c);
-
-    const url = snapshot(renderer, scene, cam, size);
+    const url = snapshot(renderer, scene, framed(bounds), size);
     kept.get(shrimp.clear)?.dispose();
     kept.set(shrimp.clear, shrimp);
     return url;

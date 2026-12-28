@@ -5,7 +5,8 @@
  * 手是一張連續的皮：先用「離骨頭多遠」描述形狀，再把表面切成網格。用球和管子接的話，每個關節都看得到接縫。
  */
 import * as THREE from 'three';
-import { Batch, ball, box, canvasTexture, cyl, finish, penOf, ring } from './kit.ts';
+import type { FlairId } from '../engine/deeds.ts';
+import { Batch, ball, box, canvasTexture, cyl, finish, penOf, ring, tube } from './kit.ts';
 import { FONT } from './signs.ts';
 
 type P = readonly [number, number, number];
@@ -178,42 +179,135 @@ function skinMesh(): THREE.Mesh {
 const WATCH_Z = 0.012;
 const WATCH_Y = WRIST_R + 0.0045;
 
-/** 錶面：玩家往下看，字的上緣朝手指。走的是真的時間 */
-const watchFace = (time: string) => (g: CanvasRenderingContext2D): void => {
-    g.fillStyle = '#14181a';
-    g.fillRect(0, 0, 168, 152);
-    g.fillStyle = '#b9c7a2';
-    g.beginPath();
-    g.roundRect(8, 34, 152, 84, 8);
-    g.fill();
-    g.fillStyle = '#1d261b';
-    g.font = `58px ${FONT.led}`;
+type WatchId = FlairId<'watch'>;
+const [FACE_W, FACE_H] = [168, 152];
+interface WatchLook {
+    strap: string;
+    /** 錶殼 */
+    shell: (b: Batch) => void;
+    glass: () => THREE.BufferGeometry;
+    /** 錶面：玩家往下看，字的上緣朝手指。走的是真的時間 */
+    face: (g: CanvasRenderingContext2D, time: string) => void;
+}
+const digits = (g: CanvasRenderingContext2D, time: string, color: string, px: number, x: number, y: number, wide: number) => {
+    g.fillStyle = color;
+    g.font = `${px}px ${FONT.led}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(time, 84, 78, 140);
-    g.fillStyle = '#e9c46a';
-    g.fillRect(8, 18, 152, 4);
-    g.fillRect(8, 130, 152, 4);
+    g.fillText(time, x, y, wide);
+};
+const WATCHES: Record<WatchId, WatchLook> = {
+    // 老派的電子錶
+    plain: {
+        strap: '#23282b',
+        shell(b) {
+            b.add(box(0.0285, 0.0085, 0.0265, 0.0035), '#23282b', { y: WATCH_Y, z: WATCH_Z }, 'plastic');
+            b.add(box(0.0245, 0.002, 0.0225, 0.0009), '#c9a24a', { y: WATCH_Y + 0.0042, z: WATCH_Z }, 'metal');
+            for (const side of [-1, 1]) for (const end of [-1, 1]) b.add(box(0.003, 0.003, 0.0045, 0.001), '#b9c2c6', { x: side * 0.0148, y: WATCH_Y, z: WATCH_Z + end * 0.0065 }, 'metal');
+        },
+        glass: () => new THREE.PlaneGeometry(0.021, 0.019),
+        face(g, time) {
+            g.fillStyle = '#14181a';
+            g.fillRect(0, 0, FACE_W, FACE_H);
+            g.fillStyle = '#b9c7a2';
+            g.beginPath();
+            g.roundRect(8, 34, 152, 84, 8);
+            g.fill();
+            digits(g, time, '#1d261b', 58, 84, 78, 140);
+            g.fillStyle = '#e9c46a';
+            g.fillRect(8, 18, 152, 4);
+            g.fillRect(8, 130, 152, 4);
+        },
+    },
+    // 有兩根天線的映像管電視：左邊螢幕、右邊兩顆轉鈕
+    tv: {
+        strap: '#6b3a22',
+        shell(b) {
+            b.add(box(0.0315, 0.0105, 0.0275, 0.004), '#e8562a', { y: WATCH_Y, z: WATCH_Z }, 'plastic');
+            for (const side of [-1, 1]) {
+                const from = [side * 0.003, WATCH_Y + 0.004, WATCH_Z - 0.0125] as const;
+                const to = [side * 0.0125, WATCH_Y + 0.0125, WATCH_Z - 0.0195] as const;
+                b.add(tube([from, to], 0.0007, 4, 6), '#d5dcdf', {}, 'metal');
+                b.add(ball(0.0016, 10), '#ffd23f', { x: to[0], y: to[1], z: to[2] }, 'plastic');
+                b.add(cyl(0.0017, 0.0017, 0.0022, 14), '#fff1c4', { x: 0.0101, y: WATCH_Y + 0.0058, z: WATCH_Z + side * 0.0042 }, 'plastic');
+            }
+        },
+        glass: () => new THREE.PlaneGeometry(0.0255, 0.0215),
+        face(g, time) {
+            g.fillStyle = '#e8562a';
+            g.fillRect(0, 0, FACE_W, FACE_H);
+            g.fillStyle = '#5c1f0c';
+            g.beginPath();
+            g.roundRect(6, 14, 126, 124, 26);
+            g.fill();
+            g.fillStyle = '#d9f3ea';
+            g.beginPath();
+            g.roundRect(13, 21, 112, 110, 20);
+            g.fill();
+            digits(g, time, '#14403a', 50, 69, 78, 106);
+        },
+    },
+    moon: {
+        strap: '#2c3670',
+        shell(b) {
+            b.add(cyl(0.0158, 0.0166, 0.0092, 40), '#cfd8ea', { y: WATCH_Y, z: WATCH_Z }, 'metal');
+            b.add(ring(0.0143, 0.0014, 40), '#f7e7a6', { y: WATCH_Y + 0.0048, z: WATCH_Z, rx: Math.PI / 2 }, 'metal');
+            b.add(ball(0.0021, 12), '#f7e7a6', { x: 0.0172, y: WATCH_Y, z: WATCH_Z }, 'metal');
+        },
+        glass: () => new THREE.CircleGeometry(0.0136, 40),
+        face(g, time) {
+            const sky = g.createLinearGradient(0, 0, 0, FACE_H);
+            sky.addColorStop(0, '#0d1440');
+            sky.addColorStop(1, '#34479c');
+            g.fillStyle = sky;
+            g.fillRect(0, 0, FACE_W, FACE_H);
+            // 月亮挖掉一個圓就是彎的
+            g.fillStyle = '#ffeb9c';
+            g.beginPath();
+            g.arc(84, 38, 21, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#101848';
+            g.beginPath();
+            g.arc(94, 32, 18, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#ffffff';
+            for (const [x, y, r] of [[44, 48, 3], [122, 46, 2.6], [60, 126, 2.4], [108, 130, 3], [84, 136, 2]] as const) {
+                g.beginPath();
+                g.arc(x, y, r, 0, Math.PI * 2);
+                g.fill();
+            }
+            digits(g, time, '#fff6bf', 52, 84, 90, 138);
+        },
+    },
 };
 
-/** 前臂沿著 +z 往手肘長，原點在手腕 */
-function forearm(watch: THREE.Texture): THREE.Group {
+/** 錶帶剛好蓋住手掌和前臂的交界 */
+function watchModel(id: WatchId, map: THREE.Texture): THREE.Group {
+    const { strap, shell, glass } = WATCHES[id];
     const b = new Batch();
-    b.add(ball(WRIST_R, 24), SKIN, {}, 'skin');
-    b.add(cyl(0.041, WRIST_R, 0.24, 28, true), SKIN, { z: 0.12, rx: Math.PI / 2, s: [1.06, 1, 0.94] }, 'skin');
-    // 老派的電子錶：錶帶剛好蓋住手掌和前臂的交界
-    const strap = '#23282b';
     b.add(cyl(WRIST_R + 0.003, WRIST_R + 0.0022, 0.0165, 36, true), strap, { z: WATCH_Z, rx: Math.PI / 2 }, 'plastic');
     for (const side of [-1, 1]) b.add(ring(WRIST_R + 0.0024, 0.0013, 36), strap, { z: WATCH_Z + side * 0.0082 }, 'plastic');
-    b.add(box(0.0285, 0.0085, 0.0265, 0.0035), strap, { y: WATCH_Y, z: WATCH_Z }, 'plastic');
-    b.add(box(0.0245, 0.002, 0.0225, 0.0009), '#c9a24a', { y: WATCH_Y + 0.0042, z: WATCH_Z }, 'metal');
-    for (const side of [-1, 1]) for (const end of [-1, 1]) b.add(box(0.003, 0.003, 0.0045, 0.001), '#b9c2c6', { x: side * 0.0148, y: WATCH_Y, z: WATCH_Z + end * 0.0065 }, 'metal');
+    shell(b);
     const g = b.build(false);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.021, 0.019), new THREE.MeshBasicMaterial({ map: watch }));
+    const face = new THREE.Mesh(glass(), new THREE.MeshBasicMaterial({ map }));
     face.position.set(0, WATCH_Y + 0.00535, WATCH_Z);
     face.rotation.x = -Math.PI / 2;
     g.add(face);
     return g;
+}
+/** 拍照用的：套在錶店的小墊子上 */
+export function watchSample(id: WatchId): THREE.Group {
+    const g = watchModel(id, canvasTexture(FACE_W, FACE_H, (pen) => WATCHES[id].face(pen, '10:08')));
+    g.add(new Batch().add(cyl(WRIST_R + 0.001, WRIST_R + 0.001, 0.026, 40), '#5b2f86', { z: WATCH_Z, rx: Math.PI / 2 }).build(false));
+    return g;
+}
+
+/** 前臂沿著 +z 往手肘長，原點在手腕 */
+function forearm(): THREE.Group {
+    const b = new Batch();
+    b.add(ball(WRIST_R, 24), SKIN, {}, 'skin');
+    b.add(cyl(0.041, WRIST_R, 0.24, 28, true), SKIN, { z: 0.12, rx: Math.PI / 2, s: [1.06, 1, 0.94] }, 'skin');
+    return b.build(false);
 }
 
 export class Hand {
@@ -221,9 +315,11 @@ export class Hand {
     /** 膚色只換這隻手的，店裡的人不能跟著變 */
     private readonly skin = finish('skin').clone() as THREE.MeshStandardMaterial;
     private readonly palm = new THREE.Group();
-    private readonly watch = canvasTexture(168, 152, () => {});
+    private readonly face = canvasTexture(FACE_W, FACE_H, () => {});
     private time = '';
-    private readonly arm = forearm(this.watch);
+    private watchId: WatchId = 'plain';
+    private watch = watchModel('plain', this.face);
+    private readonly arm = forearm();
     private readonly roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ROLL);
     private readonly frame = new THREE.Matrix4();
     private readonly right = new THREE.Vector3();
@@ -237,6 +333,7 @@ export class Hand {
         this.palm.add(skinMesh(), nails.build(false));
         this.palm.scale.setScalar(SCALE);
         this.arm.scale.setScalar(SCALE);
+        this.arm.add(this.watch);
         this.root.add(this.palm, this.arm);
         this.root.traverse((o) => {
             if (o instanceof THREE.Mesh && o.material === finish('skin')) o.material = this.skin;
@@ -248,8 +345,20 @@ export class Hand {
         const time = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
         if (time === this.time) return;
         this.time = time;
-        watchFace(time)(penOf(this.watch.image as HTMLCanvasElement));
-        this.watch.needsUpdate = true;
+        this.draw();
+    }
+    private draw(): void {
+        WATCHES[this.watchId].face(penOf(this.face.image as HTMLCanvasElement), this.time);
+        this.face.needsUpdate = true;
+    }
+    /** 換一支錶 */
+    strap(id: WatchId): void {
+        if (id === this.watchId) return;
+        this.watchId = id;
+        this.arm.remove(this.watch);
+        this.watch = watchModel(id, this.face);
+        this.arm.add(this.watch);
+        this.draw();
     }
 
     /** 模型的顏色是照 SKIN 上的，換膚色就整個乘上差距 */

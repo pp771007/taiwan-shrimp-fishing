@@ -3,8 +3,10 @@ import {
     BAITS, COLORFUL, COLORS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
+import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
 import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
+import { SEATS } from '../engine/pool.ts';
 
 const KEY = 'taiwan-shrimp-fishing/save';
 const CODE_HEAD = 'SHRIMP1.';
@@ -25,6 +27,14 @@ const counts = <T extends string>(list: readonly { id: T }[], v: unknown): Parti
     return out;
 };
 
+/** `list` 裡面有寫在 `v` 的那幾個 */
+const among = <T>(list: readonly T[], v: unknown): T[] => (Array.isArray(v) ? list.filter((x) => (v as unknown[]).includes(x)) : []);
+const deedsIn = (v: unknown): DeedId[] => among(DEEDS.map((d) => d.id), v);
+const flair = (raw: unknown, done: readonly DeedId[]): Flair =>
+    Object.fromEntries(FLAIR_KINDS.map((kind) => {
+        const id = known<string>(FLAIR[kind], obj(raw)[kind]) ?? PLAIN_FLAIR[kind];
+        return [kind, hasFlair(done, kind, id) ? id : PLAIN_FLAIR[kind]];
+    })) as Flair;
 const prize = (raw: unknown): Prize[] => {
     const p = obj(raw);
     const drink = known(DRINKS, p.drink);
@@ -37,6 +47,10 @@ const prize = (raw: unknown): Prize[] => {
         case 'rank': return RIVALS[Number(p.rank) - 1] ? [{ kind: p.kind, rank: Number(p.rank) }] : [];
         case 'match': return [{ kind: p.kind, first: p.first === true }];
         case 'king': return [{ kind: p.kind }];
+        case 'deeds': {
+            const ids = deedsIn(p.ids);
+            return ids.length ? [{ kind: p.kind, ids }] : [];
+        }
         default: return [];
     }
 };
@@ -72,6 +86,7 @@ export function cleanSave(raw: unknown): Save | null {
         return species && g > 0 ? [{ species, g: Math.round(g), ...(color && { color }) }] : [];
     };
     const net = Array.isArray(s.net) ? s.net.flatMap(caught) : [];
+    const deeds = deedsIn(s.deeds);
     return {
         version: SAVE_VERSION,
         coins: Math.floor(num(s.coins, base.coins)),
@@ -102,7 +117,12 @@ export function cleanSave(raw: unknown): Save | null {
             casts: num(stats.casts, 0), caught: num(stats.caught, 0), doubles: num(stats.doubles, 0),
             bestStreak: num(stats.bestStreak, 0), spent: num(stats.spent, 0), earned: num(stats.earned, 0), biggestG: num(stats.biggestG, 0), duels: num(stats.duels, 0),
             snaps: num(stats.snaps, 0), eaten: num(stats.eaten, 0), longestMs: num(stats.longestMs, 0),
+            dark: num(stats.dark, 0), night: num(stats.night, 0), noodles: num(stats.noodles, 0), feasts: num(stats.feasts, 0),
         },
+        tasted: among(DRINKS.map((d) => d.id), s.tasted),
+        sat: among(SEATS.map((x) => x.id), s.sat),
+        deeds,
+        flair: flair(s.flair, deeds),
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
         me: cleanMe(s.me),
         closet: FOR_SALE.filter((k) => Array.isArray(s.closet) && s.closet.includes(k)),
