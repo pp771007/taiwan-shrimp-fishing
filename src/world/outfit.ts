@@ -12,7 +12,8 @@ export interface Outfit {
     top: string;
     sleeve: 'none' | 'short' | 'long';
     trousers: string;
-    shoes: string;
+    /** 鞋子的顏色。`null`：光腳穿藍白拖，跟走路的聲音一樣 */
+    shoes: string | null;
     /** 眉毛的顏色 */
     brow: string;
     /** 沒寫的就是最普通的那張臉 */

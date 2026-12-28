@@ -89,7 +89,7 @@ export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
     }
 }
 
-function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> {
+function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'shoes'>> {
     const pale = PALE_SHIRTS.includes(look.topColor);
     const trim = pale ? '#20407e' : '#fffaf0';
     const jeans = '#3f5478';
@@ -122,7 +122,7 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
                 b.add(tube([[s * 0.062, 0.285, 0.11], [s * 0.07, 0.36, 0.05], [s * 0.06, 0.365, -0.04], [s * 0.05, 0.21, -0.128]], 0.011, 16, 6), '#2a2b32');
                 b.add(box(0.026, 0.022, 0.012, 0.004), '#cfd4d6', { x: s * 0.06, y: 0.28, z: 0.123, rx: -0.2 }, 'metal');
             }
-            return { top: look.topColor === 0 ? '#2f6fd0' : '#fbf8ee', sleeve: 'short', trousers: c };
+            return { top: look.topColor === 0 ? '#2f6fd0' : '#fbf8ee', sleeve: 'short', trousers: c, shoes: '#2a2b32' };
         default:
             b.add(ring(0.075, 0.009, 24), trim, { y: 0.366, rx: Math.PI / 2 - 0.2, z: 0.01 });
             return { top: c, sleeve: 'short', trousers: jeans };
@@ -135,7 +135,7 @@ export function outfitOf(look: Look): Outfit {
     const c = HAIR_COLORS[look.hairColor]!;
     const wear = clothes(new Batch(), look, SHIRTS[look.topColor]!);
     return {
-        skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: '#f0f0f0', brow: c,
+        skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: null, brow: c,
         ...wear,
         face: look,
         dress({ head, body, skull, f }: Bodies) {

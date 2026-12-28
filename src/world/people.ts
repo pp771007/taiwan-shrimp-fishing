@@ -14,7 +14,7 @@ export type PersonId = NpcId | 'boss' | 'accountant';
 
 const OUTFITS: Record<PersonId, Outfit> = {
     uncle: {
-        skin: '#d99e72', tall: 0.97, wide: 1.06, top: '#f6f5ee', sleeve: 'none', trousers: '#4d5a6b', shoes: '#2f7fd0', brow: '#efeee8',
+        skin: '#d99e72', tall: 0.97, wide: 1.06, top: '#f6f5ee', sleeve: 'none', trousers: '#4d5a6b', shoes: null, brow: '#efeee8',
         face: { shape: 'square', eyes: 'slim', brow: 'thick', nose: 'wide', mouth: 'smirk', mark: 'wrinkle', mouthY: 0.35, eyeSize: 0.6 },
         dress({ head, body, skull }) {
             // 頭頂光的、兩側白髮、白鬍子
@@ -115,7 +115,7 @@ const OUTFITS: Record<PersonId, Outfit> = {
         },
     },
     boss: {
-        skin: '#d8a075', tall: 1.06, wide: 1.2, top: '#1f8f8a', sleeve: 'short', trousers: '#3a3f4a', shoes: '#e2463c', brow: '#231712',
+        skin: '#d8a075', tall: 1.06, wide: 1.2, top: '#1f8f8a', sleeve: 'short', trousers: '#3a3f4a', shoes: null, brow: '#231712',
         face: { shape: 'round', eyes: 'droop', brow: 'thick', nose: 'wide', mouth: 'grin', mark: 'mole', mouthY: 0.35, mouthSize: 0.4, eyeSize: 0.4 },
         dress({ head, body, skull, f }) {
             // 電棒燙、墨鏡架頭上、金項鍊、花襯衫
@@ -140,6 +140,30 @@ const drop = (group: THREE.Object3D) => {
     });
     group.removeFromParent();
 };
+
+/** 腳底的形狀：前後都是圓的，腳跟窄一點 */
+function sole(w: number, l: number, h: number): THREE.BufferGeometry {
+    const r = 0.004;
+    const s = new THREE.Shape();
+    s.absarc(0, w / 2 - l / 2, w / 2 - r, Math.PI, Math.PI * 2, false).absarc(0, l / 2 - w / 2, w * 0.45 - r, 0, Math.PI, false).closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: h - r * 2, bevelSize: r, bevelThickness: r, bevelSegments: 1, curveSegments: 7 }).rotateX(-Math.PI / 2).translate(0, r - h / 2, 0);
+}
+
+/** 一隻腳。`side` 是左腳還是右腳、`[w, h, l]` 是鞋子多大、`p` 是鞋子的正中間；拖鞋長 `slipper`，腳跟跟鞋子對齊 */
+function foot(b: Batch, { shoes, skin }: Outfit, side: number, [w, h, l]: readonly [number, number, number], p: { x?: number; y: number; z: number }, slipper = 0.226): void {
+    if (shoes) {
+        b.add(box(w, h, l, h * 0.465, 3), shoes, p, 'plastic');
+        return;
+    }
+    const k = slipper / 0.226;
+    const at = (x: number, y: number, z: number) => ({ x: (p.x ?? 0) + x * k, y: p.y - h / 2 + y * k, z: p.z + (slipper - l) / 2 + z * k });
+    b.add(sole(0.108, 0.226, 0.014), '#2f7fd0', { ...at(0, 0.007, 0), s: k }, 'plastic');
+    b.add(sole(0.106, 0.224, 0.012), '#f6f3e8', { ...at(0, 0.019, 0), s: k }, 'plastic');
+    b.add(new THREE.CapsuleGeometry(0.036, 0.1, 3, 10), skin, { ...at(0, 0.042, -0.008), rx: Math.PI / 2, s: [1.05 * k, k, 0.72 * k] }, 'skin');
+    // 大拇趾在兩腳中間那一側。整隻腳的面數跟一隻鞋差不多，再細也看不出來
+    for (let i = 0; i < 5; i++) b.add(new THREE.SphereGeometry(i ? 0.0125 - i * 0.0008 : 0.0165, 7, 4), skin, { ...at((i - 2) * 0.0165 * side, 0.034, 0.086 - i * i * 0.0014), s: k }, 'skin');
+    b.add(new THREE.TorusGeometry(0.045, 0.0075, 5, 12, Math.PI), '#2a74cc', { ...at(0, 0.02, 0.046), rx: -0.12, s: [1.04 * k, 1.02 * k, 4.2 * k] }, 'plastic');
+}
 
 /** 坐著釣蝦、站著（手在胸前）、走路（手腳會擺） */
 export type Stance = 'sit' | 'stand' | 'walk';
@@ -204,6 +228,7 @@ export class Person {
         this.skin = o.skin;
         const parts: Bodies = { head: new Batch(), body: new Batch(), skull, f };
         const { head, body } = parts;
+        const size = new THREE.Vector3(o.tall * o.wide, o.tall, o.tall * (0.5 + o.wide / 2));
 
         // 頭
         head.add(skull.mesh(), o.skin, {}, 'skin', (_x, y) => 0.97 + y * 0.25);
@@ -216,17 +241,19 @@ export class Person {
             if (stance === 'walk') {
                 const leg = new Batch();
                 leg.add(pill(0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
-                leg.add(box(0.095, 0.06, 0.19, 0.028, 3), o.shoes, { y: -0.49 - HIP_Y, z: 0.03 }, 'plastic');
+                foot(leg, o, s, [0.095, 0.06, 0.19], { y: -0.49 - HIP_Y, z: 0.03 });
                 const pivot = leg.build();
                 pivot.position.set(s * 0.079, HIP_Y, 0);
                 this.limbs.legs.push(pivot);
             } else if (stance === 'stand') {
                 body.add(pill(0.066, 0.36, 12), o.trousers, { x: s * 0.078, y: -0.25 });
-                body.add(box(0.095, 0.06, 0.19, 0.028, 3), o.shoes, { x: s * 0.08, y: -0.49, z: 0.03 }, 'plastic');
+                foot(body, o, s, [0.095, 0.06, 0.19], { x: s * 0.08, y: -0.49, z: 0.03 });
             } else {
                 body.add(pill(0.064, 0.2, 12), o.trousers, { x: s * 0.088, y: 0.03, z: 0.14, rx: Math.PI / 2 - 0.05, ry: s * 0.12 });
                 body.add(pill(0.048, 0.24, 12), id === 'uncle' ? o.skin : o.trousers, { x: s * 0.104, y: -0.17, z: 0.255 });
-                body.add(box(0.086, 0.052, 0.175, 0.024, 3), o.shoes, { x: s * 0.106, y: -0.365, z: 0.29 }, 'plastic');
+                // 椅子前腳到池壁只有十七公分多，再高大的人鞋子也只能這麼長，不然會插進牆裡
+                const long = Math.min(0.175, 0.172 / size.z);
+                foot(body, o, s, [0.086, 0.052, long], { x: s * 0.106, y: -0.365, z: Math.min(0.29, 0.289 / size.z) }, long);
             }
         }
         // 手：袖子到哪裡、皮膚到哪裡
@@ -285,7 +312,7 @@ export class Person {
 
         this.stance = stance;
         this.waist = this.torso.position.y = stance === 'sit' ? STOOL_Y + 0.045 : FLOOR_Y + 0.52 * o.tall;
-        this.torso.scale.set(o.tall * o.wide, o.tall, o.tall * (0.5 + o.wide / 2));
+        this.torso.scale.copy(size);
         // 胖瘦只影響身體，頭不要跟著變形
         this.headScale = new THREE.Vector3(1 / o.wide, 1, 1 / (0.5 + o.wide / 2)).multiplyScalar(id === 'kid' ? 1.16 : 1);
         this.setFeatures(f);
