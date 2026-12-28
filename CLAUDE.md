@@ -31,5 +31,7 @@
 - 第一次畫到的東西會頓一下，所以都在鐵門後面先畫過（`world.warmUp`、`session.prepare`）。加了新的材質、貼圖、特效，就要跟著進去。
 - 招牌和烤台那兩盞燈在模型的點上算（`lamps.ts`）。店裡新加大片的牆或板子，要在 `world.ts` 叫 `catchLight` 之前就掛進去，不然光暈會不見；反光少了看得出來的材質包一層 `shiny()`。
 - 不反光的東西用 `kit.ts` 的 `matte()`。每一格都在動的字和光寫在著色器裡，不要每一格重畫貼圖。
-- 送出之前：`npm run lint && npm test && npm run build`。推上 `main` 就會自動上線。
-- 動到 `src/world`、`session.ts` 的 `frame` 每一格會做的事、介面的動畫或特效、套件版本 → 送出之前再跑 `npm run perf`，要在沒有別的東西在跑的時候量。只改字、數字、規則、選單、存檔的不用量。
+- 平常改在 `dev`，commit 完直接 `git push`，不用問：這是備份，推 `dev` 不會上線。repo 是公開的，推上去別人就看得到。
+- 上線：`git push origin dev:main`，推上 `main` 就會自動更新網站，**每次都要先問過作者**。不要直接在 `main` 上改。
+- 上線之前：`npm run lint && npm test && npm run build`。
+- 動到 `src/world`、`session.ts` 的 `frame` 每一格會做的事、介面的動畫或特效、套件版本 → 上線之前再跑 `npm run perf`，要在沒有別的東西在跑的時候量。只改字、數字、規則、選單、存檔的不用量。
