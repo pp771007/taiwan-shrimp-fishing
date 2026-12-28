@@ -183,7 +183,8 @@ export class Stroll {
     /** 浮在空中的牌子 */
     readonly signs = new THREE.Group();
 
-    private me: Person | null = null;
+    /** 自己。鏡頭湊太近的時候店裡不畫，鏡子裡還是要有 */
+    me: Person | null = null;
     private readonly shade = blob(0.26, 0.26, 0.55);
     private readonly tags: Tag[];
     private readonly mark = new THREE.Group();
@@ -233,11 +234,6 @@ export class Stroll {
         // 影子是一次畫好的，走來走去的人不能留在裡面
         this.me.root.traverse((o) => (o.castShadow = false));
         this.root.add(this.me.root);
-    }
-
-    /** 自己的樣子。鏡頭湊太近的時候店裡不畫，鏡子裡還是要有 */
-    get body(): THREE.Object3D | null {
-        return this.me?.root ?? null;
     }
 
     /** 站起來開始走：從座位上（站在椅子後面）、剛離開櫃台，或是照完鏡子、烤完蝦還站在原地 */

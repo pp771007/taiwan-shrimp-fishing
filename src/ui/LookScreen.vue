@@ -80,8 +80,11 @@ const frame = () => {
 };
 // 第一格就要知道人站哪一塊，不然會閃一片空的布幕
 onMounted(frame);
-const tick = () => {
+/** 剛走進來那幾格要把整頁和自己擺出來，照片等一下（秒）再開始洗 */
+let hold = 0.12;
+const tick = (dt: number) => {
     frame();
+    if ((hold -= dt) > 0) return;
     for (const j of jobs.value) {
         const key = JSON.stringify(j.wear);
         if (pics[j.at]?.key === key) continue;

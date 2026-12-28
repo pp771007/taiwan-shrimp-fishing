@@ -116,6 +116,8 @@ const HICCUP_S = 0.05;
 const LEAST_SHARP = 0.75;
 /** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
 const WARM = 4;
+/** 只暖身一個人的時候，他和燈在這一層 */
+const FRESH = 1;
 
 /** 只給反射用的假房間：上面三排燈管、四面暗牆 */
 function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -208,6 +210,10 @@ export class World {
     /** 玩家自己坐著的樣子：標題時坐在店裡，坐下的時候鏡頭還沒到也看得到 */
     private me: Person | null = null;
     private people: { person: Person; seat: Seat }[] = [];
+    /** 自己現在的樣子、還沒照著捏好的身體、還沒捏好的客人 */
+    private look: Look | null = null;
+    private due: ('walk' | 'sit')[] = [];
+    private coming: Game['npcs'][number][] = [];
     private readonly marker: THREE.Group;
     private readonly settleRing: THREE.Mesh;
     private readonly hemi: THREE.HemisphereLight;
@@ -353,20 +359,35 @@ export class World {
         const model = new Person('uncle', 'stand');
         model.root.visible = false;
         this.booth.scene.add(model.root);
+        this.scene.traverse((o) => {
+            if (o instanceof THREE.Light) o.layers.enable(FRESH);
+        });
         await Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.booth.scene, this.booth.camera)]);
         this.rehearse(this.scene, this.camera);
         this.rehearse(this.booth.scene, this.booth.camera);
         this.rehearsed = true;
     }
 
-    /** 還沒輪到出場的也先真的畫一次，畫在一個點上。只編不畫的話，貼圖、只露一半的倒影還是會等到出場那一刻才準備 */
-    private rehearse(scene: THREE.Scene, camera: THREE.Camera): void {
+    /** 還沒輪到出場的也先真的畫一次，畫在一個點上。只編不畫的話，貼圖、只露一半的倒影還是會等到出場那一刻才準備。`only`：只有這一個是新的，其他的不用陪著畫 */
+    private rehearse(scene: THREE.Scene, camera: THREE.Camera, only?: THREE.Object3D): void {
         const hidden: THREE.Object3D[] = [];
         const culled: THREE.Object3D[] = [];
-        scene.traverse((o) => {
+        (only ?? scene).traverse((o) => {
             if (!o.visible) hidden.push(o);
             if (o.frustumCulled) culled.push(o);
         });
+        const { layers } = camera;
+        const { shadowMap } = this.renderer;
+        const [seen, shadowDue] = [layers.mask, shadowMap.needsUpdate];
+        if (only) {
+            only.traverseAncestors((o) => {
+                if (!o.visible) hidden.push(o);
+            });
+            only.traverse((o) => o.layers.enable(FRESH));
+            layers.set(FRESH);
+            // 這時候畫影子的話，整間店只會剩他一個人的影子
+            shadowMap.needsUpdate = false;
+        }
         for (const o of hidden) o.visible = true;
         for (const o of culled) o.frustumCulled = false;
         this.renderer.setViewport(0, 0, 1, 1);
@@ -374,6 +395,10 @@ export class World {
         this.renderer.setViewport(0, 0, this.width, this.height);
         for (const o of hidden) o.visible = false;
         for (const o of culled) o.frustumCulled = true;
+        if (!only) return;
+        only.traverse((o) => o.layers.disable(FRESH));
+        layers.mask = seen;
+        shadowMap.needsUpdate = shadowDue;
     }
 
     setGame(game: Game): void {
@@ -384,15 +409,45 @@ export class World {
 
     /** 換造型。沒報過名的還沒有人 */
     setMe(look: Look | null): void {
-        this.me?.dispose();
-        this.me = look && new Person(look);
-        this.stroll.setMe(look);
-        if (!look || !this.me) return;
-        this.tackle.hand.tint(SKINS[look.skin]!);
-        this.scene.add(this.me.root);
-        this.seatMe(this.view === 'title' ? this.farSeat : null);
-        // 新的身體趁換畫面的時候先畫過，不然站起來走的那一刻會頓
-        if (this.rehearsed) this.rehearse(this.scene, this.camera);
+        if (JSON.stringify(look) === JSON.stringify(this.look)) return;
+        this.look = look && { ...look };
+        this.due = look ? ['walk', 'sit'] : [];
+        if (look) this.tackle.hand.tint(SKINS[look.skin]!);
+        else {
+            this.me?.dispose();
+            this.me = null;
+            this.stroll.setMe(null);
+        }
+        this.makeAll();
+    }
+
+    /** 慢的手機捏一個人要七八十毫秒，一格只捏一個：會走的自己、坐著的自己，再來是新到的客人。自己換好之前，舊的先留著 */
+    private makeOne(): boolean {
+        const mine = this.due.shift();
+        const guest = mine ? undefined : this.coming.shift();
+        if (mine === 'walk') this.stroll.setMe(this.look);
+        else if (mine === 'sit') {
+            const seat = this.view === 'title' ? this.farSeat : this.me?.root.visible ? (this.sat?.id ?? null) : null;
+            this.me?.dispose();
+            this.me = new Person(this.look!, 'sit', undefined, this.stroll.me);
+            this.scene.add(this.me.root);
+            this.seatMe(seat);
+        } else if (guest) {
+            const person = new Person(guest.id);
+            this.place(person, guest.seat);
+            this.scene.add(person.root);
+            this.people.push({ person, seat: guest.seat });
+            this.clearView();
+            this.renderer.shadowMap.needsUpdate = true;
+        } else return false;
+        // 新的身體先畫過，不然站起來走的那一刻會頓。客人馬上就看得到，不用
+        const body = mine === 'walk' ? this.stroll.me : mine ? this.me : null;
+        if (body && this.rehearsed) this.rehearse(this.scene, this.camera, body.root);
+        return true;
+    }
+    /** 鐵門還沒拉開的時候頓一下沒人看得到，一次做完 */
+    private makeAll(): void {
+        if (!this.rehearsed) while (this.makeOne());
     }
 
     /** 把蝦王的照片掛上牆；`null` 是還沒當上 */
@@ -626,13 +681,8 @@ export class World {
             p.seat = n.seat;
             return true;
         });
-        for (const n of want) {
-            if (this.people.some((p) => p.person.id === n.id)) continue;
-            const person = new Person(n.id);
-            this.place(person, n.seat);
-            this.scene.add(person.root);
-            this.people.push({ person, seat: n.seat });
-        }
+        this.coming = want.filter((n) => !this.people.some((p) => p.person.id === n.id));
+        this.makeAll();
         this.clearView();
         this.renderer.shadowMap.needsUpdate = true;
     }
@@ -792,6 +842,7 @@ export class World {
         this.time += dt;
         const t = this.time;
         const { game } = this;
+        this.makeOne();
         if (this.view === 'look') {
             this.booth.render(this.renderer, dt, t, this.width, this.height);
             return;
@@ -815,7 +866,7 @@ export class World {
             this.pour.tick(dt, t, {
                 free: this.view !== 'fish' || !busy,
                 keep: phase === 'soak' ? game.fishing.spot : null,
-                walker: this.view === 'seats' && this.stroll.body ? this.stroll.body.position : null,
+                walker: this.view === 'seats' && this.stroll.me ? this.stroll.me.root.position : null,
             }, this.water, this.drops, this.swarm);
         }
         this.neighbours.tick(dt, t, game.npcs, this.away);
@@ -857,8 +908,8 @@ export class World {
             boss.root.visible = Math.hypot(boss.root.position.x - x, HEAD_Y - y, boss.root.position.z - z) > BRUSH_M;
             if (!boss.root.visible) this.close.push(boss.root);
         }
-        const { body } = this.stroll;
-        if (body && !body.visible) this.close.push(body);
+        const { me } = this.stroll;
+        if (me && !me.root.visible) this.close.push(me.root);
         return this.close;
     }
 

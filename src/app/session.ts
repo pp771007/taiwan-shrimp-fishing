@@ -4,7 +4,7 @@ import { Audio, type Sound } from '../audio/audio.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type Depth, type DrinkId, type HookId, type RigId, type Rival, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { EASY_CAUGHT, Game, featOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
-import type { Me, Wear, WearKind } from '../engine/look.ts';
+import type { Look, Me, Wear, WearKind } from '../engine/look.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
@@ -1036,6 +1036,13 @@ export class Session {
     face(id: PersonId | 'me'): string {
         void this.pose(id);
         return this.darkroom.prints.get(this.faceKey(id)) ?? BLANK;
+    }
+    /** 自己穿上那一件的樣子 */
+    tryOn(kind: WearKind, id: string): string {
+        const look = { ...this.game.save.me.look, [kind]: id } as Look;
+        const key = `${kind}:${JSON.stringify(look)}`;
+        void this.darkroom.wash(key, () => portrait(this.world.renderer, look, 176, kind === 'top' ? 'body' : 'face'));
+        return this.darkroom.prints.get(key) ?? BLANK;
     }
     /** 換了造型就是另一張 */
     private faceKey(id: PersonId | 'me'): string {

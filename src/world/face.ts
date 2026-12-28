@@ -417,16 +417,19 @@ export class Face {
     private readonly map: THREE.CanvasTexture<HTMLCanvasElement>;
     private readonly cells: number;
 
-    /** `px`：一格多大。`still` 只畫一格，拍照用 */
-    constructor(skull: Skull, f: Features, private readonly skin: string, private readonly hair: string, private readonly px: number, still = false) {
+    /** `px`：一格多大。`still` 只畫一格，拍照用。`twin`：跟他同一張臉，圖共用。眨眼也會一起眨，所以只給不會同時出現的兩個身體用 */
+    constructor(skull: Skull, f: Features, private readonly skin: string, private readonly hair: string, private readonly px: number, still = false, twin?: Face) {
         const cells = (this.cells = still ? 1 : FRAMES);
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = px * cells;
-        this.map = new THREE.CanvasTexture(canvas);
-        this.map.colorSpace = THREE.SRGBColorSpace;
-        this.map.anisotropy = 8;
-        this.map.repeat.set(1 / cells, 1 / cells);
-        this.paint(f);
+        if (twin) this.map = twin.map;
+        else {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = px * cells;
+            this.map = new THREE.CanvasTexture(canvas);
+            this.map.colorSpace = THREE.SRGBColorSpace;
+            this.map.anisotropy = 8;
+            this.map.repeat.set(1 / cells, 1 / cells);
+            this.paint(f);
+        }
 
         const geo = skull.patch(() => [0.104, -0.15], 0.13, 0, 40, 30);
         const at = geo.attributes.position as THREE.BufferAttribute;

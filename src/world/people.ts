@@ -255,8 +255,8 @@ export class Person {
         return this.limbs.arms;
     }
 
-    /** 店裡的人給代號，玩家自己給長相。`photo`：只拍一張照的話，臉畫多細 */
-    constructor(who: PersonId | Look, stance: Stance = 'sit', photo?: number) {
+    /** 店裡的人給代號，玩家自己給長相。`photo`：只拍一張照的話，臉畫多細。`twin`：同一個人的另一個身體 */
+    constructor(who: PersonId | Look, stance: Stance = 'sit', photo?: number, twin?: Person | null) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
         const o = typeof who === 'string' ? OUTFITS[who] : outfitOf(who);
         this.phase = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -274,7 +274,8 @@ export class Person {
         body.add(BODY.shell(), o.top, {}, 'matte', lit);
         body.add(cyl(0.052, 0.058, 0.09, 18), o.skin, { y: 0.4 }, 'skin', () => 0.86);
         body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
-        for (const s of [-1, 1]) {
+        // 照片只拍到腰，腿跟腳不用做
+        for (const s of photo === undefined ? [-1, 1] : []) {
             if (stance === 'walk') {
                 const leg = new Batch();
                 leg.add(pill(0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
@@ -317,7 +318,7 @@ export class Person {
         this.arms = both.build();
         this.head.position.y = 0.55;
         this.torso.add(this.head, this.arms, this.grip, ...this.limbs.legs, ...this.limbs.arms);
-        this.face = new Face(skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined);
+        this.face = new Face(skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined, twin?.face);
         this.head.add(this.face.mesh);
 
         // 竿子與釣上來的那隻
