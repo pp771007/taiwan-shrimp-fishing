@@ -210,6 +210,7 @@ export class Session {
         this.syncMe();
         void this.world.hangRoll(honors(this.game.save).map((r) => ({ ...r, shots: [] })));
         watch(() => settings.saver, (on) => this.world.setQuality(on ? 'low' : 'auto'), { immediate: true });
+        watch(() => settings.flip, (on) => (this.world.stroll.flip = on), { immediate: true });
         watch(() => [settings.music, settings.sound], ([m, s]) => this.audio.setLevels(m!, s!), { immediate: true });
         watch([this.sheet, this.modal], ([sheet, modal], [oldSheet, oldModal]) => {
             if ((sheet && sheet !== oldSheet) || (modal && modal !== oldModal)) this.audio.play('open');

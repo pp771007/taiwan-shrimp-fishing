@@ -211,6 +211,8 @@ export class Stroll {
     /** 被牆擋住之後實際退多遠：靠過去馬上到，離開牆慢慢退 */
     private back = HOME.dist;
     private fov = FOV.tall;
+    /** 設定裡的「鏡頭反向」：往右滑是頭往右轉 */
+    flip = false;
     private readonly focus = { ...START };
 
     constructor() {
@@ -267,11 +269,15 @@ export class Stroll {
         Object.assign(this.stick, { x: 0, y: 0 });
     }
 
-    /** 手指按著時畫面緊跟著手指，不緩衝：慢半拍的話，來回轉的時候看起來就像轉反了 */
+    /**
+     * 店裡的東西跟著手指走，跟瞄準、挑造型一樣：往右滑，房間就往右移。走道窄，滿眼都是房間，
+     * 照「往右滑是頭往右轉」的話房間會往反方向跑，看起來就是轉反了。
+     * 按著時不緩衝：慢半拍的話，來回轉的時候也像轉反
+     */
     turn(dx: number, dy: number, height: number): void {
-        const k = (SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2);
-        this.yaw -= dx * k;
-        this.pitch = Math.max(this.lowest, Math.min(PITCH.max, this.pitch + dy * k * PITCH_SHARE));
+        const k = ((SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2)) * (this.flip ? -1 : 1);
+        this.yaw += dx * k;
+        this.pitch = Math.max(this.lowest, Math.min(PITCH.max, this.pitch - dy * k * PITCH_SHARE));
     }
     private get lowest(): number {
         return lerp(PITCH.up, PITCH.min, smooth01((this.back - 0.5) / 1.2));

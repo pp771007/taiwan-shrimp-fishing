@@ -57,6 +57,7 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
             <label class="line"><Icon name="music" /><span class="label">音樂</span><input v-model.number="settings.music" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.music }" /></label>
             <label class="line"><Icon name="sound" /><span class="label">音效</span><input v-model.number="settings.sound" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.sound }" @change="s.audio.play('nibble')" /></label>
             <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow"><span class="label">震動</span></span><input v-model="settings.vibrate" type="checkbox" role="switch" /></label>
+            <label class="line"><Icon name="flip" /><span class="grow"><span class="label">鏡頭反向</span></span><input v-model="settings.flip" type="checkbox" role="switch" /></label>
             <label class="line"><Icon name="leaf" /><span class="grow"><span class="label">省電畫面</span></span><input v-model="settings.saver" type="checkbox" role="switch" /></label>
             <button v-if="!inApp()" class="line go" :disabled="installed" @click="install">
                 <Icon name="install" /><span class="grow"><span class="label">裝成 App</span></span><span class="tape">{{ installed ? '裝好了' : '安裝' }}</span>
