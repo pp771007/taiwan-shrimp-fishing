@@ -55,6 +55,18 @@ export class Skull {
         const flat = x / this.wide(v);
         return DEEP * this.deep(v) * Math.sqrt(Math.max(0, R * R * (1 - v * v) - flat * flat));
     }
+    /** 從頭裡面的 `from` 往 `way` 走，走到臉的表面再多 `more` */
+    reach(from: THREE.Vector3, way: THREE.Vector3, more = 0): THREE.Vector3 {
+        const [p, dir] = [new THREE.Vector3(), way.clone().normalize()];
+        let [near, far] = [0, R * 1.6];
+        for (let i = 0; i < 18; i++) {
+            const mid = (near + far) / 2;
+            p.copy(from).addScaledVector(dir, mid);
+            if (this.front(p.x, p.y) > Math.abs(p.z)) near = mid;
+            else far = mid;
+        }
+        return p.copy(from).addScaledVector(dir, near + more);
+    }
     /** 這一點朝哪邊：左右轉多少、上下仰多少 */
     facing(x: number, y: number): { rx: number; ry: number } {
         const e = 0.004;

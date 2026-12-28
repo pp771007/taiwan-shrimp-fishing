@@ -39,16 +39,9 @@ interface Cut {
     /** 束和束之間的深淺差多少 */
     streak?: number;
 }
-/** 帽子把頭髮壓到離頭皮多近，照高度算 */
-export type Press = (y: number) => number;
-const FREE: Press = () => 9;
-export const PRESS = {
-    none: FREE,
-    /** 蓋住頭頂的帽子 */
-    cover: (y: number) => 1.045 + Math.max(0, 0.05 - y) * 3,
-    /** 綁一圈頭帶 */
-    band: (y: number) => 1.058 + Math.max(0, Math.abs(y - 0.076) - 0.022) * 7,
-} satisfies Record<string, Press>;
+/** 帽子把頭髮壓到離頭皮多近，照高度和前後算。各頂帽子的在 `hats.ts` */
+export type Press = (y: number, z: number) => number;
+export const FREE: Press = () => 9;
 
 const hemAt = (c: Cut, theta: number): number => {
     const line = theta < 0 && c.other ? c.other : c.hem;
@@ -114,7 +107,7 @@ function shell(b: Batch, skull: Skull, c: Cut, color: string, press: Press): voi
             let f = 1 + lerp(c.puff, edge, smooth01(t * 1.05)) * tuck + groove * (ridge - 0.45) * smooth01(t * 2.4) + out * 0.03 * t;
             f += rise * facing * Math.sin(Math.PI * Math.min(1, t) ** 1.7);
             if (bald) f = lerp(0.97, f, smooth01((t - 0.02) * 5));
-            f = Math.min(f, press(dir.y * R)) - thin;
+            f = Math.min(f, press(dir.y * R, dir.z * R)) - thin;
             const puffed = skull.swell(dir.y * R);
             const wave = 1 + flare * down;
             pos.push(dir.x * R * f * puffed.x * wave, dir.y * R * f - down * R, dir.z * R * f * puffed.z * wave - 0.004);
@@ -245,32 +238,43 @@ function curls(b: Batch, skull: Skull, color: string, press: Press): void {
         const theta = ((i * 2.39996) % (Math.PI * 2)) - Math.PI;
         const phi = Math.acos(y);
         if (phi > hemAt(line, theta) - 0.02) continue;
-        if (press(y * R) < 1.1) continue;
         const [x, h, z] = on(theta + (rnd() - 0.5) * 0.12, phi, 1.08 + rnd() * 0.05);
         const r = 0.0142 + rnd() * 0.005;
+        // 看的是這一圈的上下緣：圈心在外面、邊邊頂到帽子或蓋到頭帶的也不要
+        if (Math.min(press(h + r + 0.008, z), press(h - r, z)) < 1.1) continue;
         const turn = { x, y: h, z, ry: theta, rx: -(Math.PI / 2 - phi) + (rnd() - 0.5) * 0.7, rz: rnd() * 6 };
         b.add(new THREE.TorusGeometry(r, 0.0132, 6, 10), color, { ...turn, s: [1, 0.86, 1.25] }, 'hair', (_x, _y, d) => 0.95 + d * 32);
     }
 }
-function spikes(b: Batch, color: string): void {
+function spikes(b: Batch, color: string, press: Press): void {
     for (let i = 0; i < 25; i++) {
         const phi = 0.12 + Math.sqrt(i / 25) * 1.5;
         const theta = ((i * 2.39996) % (Math.PI * 2)) - Math.PI;
         if (phi > 1.0 && Math.abs(theta) < 1.15) continue;
+        // 頭帶勒住的那一圈豎不起來
+        if (press(Math.cos(phi) * R, Math.sin(phi) * Math.cos(theta) * R) < 1.1) continue;
         const long = 0.58 - phi * 0.1;
         const [a, m, z] = [on(theta, phi, 0.96), on(theta * 0.98, phi + 0.05, 1.2), on(theta * 0.94, phi - 0.12, 1.03 + long)];
         lock(b, [a, m, z], 0.052, color, { root: 1, fat: 0, tip: 0, seg: 9, bend: 0.85 });
     }
 }
 
+/** 耳朵整個被頭髮蓋住的髮型 */
+export const hidesEars = (id: Style): boolean => id === 'bob' || id === 'long';
+
 export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Press = FREE): void {
     const cut = CUT[id];
-    const covered = press(0.12) < 1.1;
+    /** 髮束也要壓在帽子底下 */
+    const tucked = (p: P3): P3 => {
+        const k = Math.min(1, (press(p[1], p[2]) * R - 0.012) / Math.hypot(...p));
+        return [p[0] * k, p[1] * k, p[2] * k];
+    };
+    const covered = press(0.13, 0) < 1.1;
     if (cut) shell(b, skull, cut, color, press);
     switch (id) {
         case 'spiky':
             shell(b, skull, { hem: [1.1, 1.14, 1.3, 2.15, 2.42], puff: 0.05, clumps: 16, tip: 0.26, groove: 0.05, sweep: 0.2, seed: 2 }, color, press);
-            if (!covered) spikes(b, color);
+            if (!covered) spikes(b, color, press);
             break;
         case 'perm': curls(b, skull, color, press); break;
         case 'bun':
@@ -291,9 +295,11 @@ export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Pr
         case 'twin':
             shell(b, skull, { ...TIED, whorl: [0.5, 0], part: [0, 0.1, 0.08] }, color, press);
             shell(b, skull, { ...BANGS, whorl: [-0.35, 0], sweep: 0.1, hem: [1.18, 1.36, 1.5, 1.5, 1.5] }, color, press);
+            // 帽圍蓋到那裡的話綁低一點，才不會從帽子上長出來
             for (const s of [-1, 1]) {
-                tail(b, color, [[s * 0.15, 0.045, -0.045], [s * 0.225, 0.062, -0.05], [s * 0.262, -0.055, -0.02], [s * 0.225, -0.215, 0.015]], 0.042, 0.022);
-                tie(b, '#ff4d7d', s * 0.176, 0.053, -0.046, 0.027, 0, Math.PI / 2 - s * 0.2);
+                const low = press(0.053, -0.046) < 1.1 ? 0.078 : 0;
+                tail(b, color, [[s * 0.15, 0.045 - low, -0.045], [s * (0.225 - low * 0.12), 0.062 - low * 1.1, -0.05], [s * (0.262 - low * 0.2), -0.055 - low, -0.02], [s * (0.225 - low * 0.1), -0.215 - low * 0.55, 0.015]], 0.042, 0.022);
+                tie(b, '#ff4d7d', s * 0.176, 0.053 - low, -0.046, 0.027, 0, Math.PI / 2 - s * 0.2);
             }
             break;
         case 'braid':
@@ -301,13 +307,16 @@ export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Pr
             for (const s of [-1, 1]) braid(b, color, s);
             break;
         case 'quiff':
-            if (!covered) for (const [x, k] of [[-0.05, 0.9], [0.002, 1.08], [0.052, 0.86]] as const) lock(b, [[x * 1.15, 0.108, 0.128], [x * 1.25, 0.18 + 0.012 * k, 0.152 * k], [x * 1.2 + 0.012, 0.222 * k, 0.085], [x + 0.02, 0.198, -0.01]], 0.037, color, { root: 0.8, fat: 0.36, tip: 0.1 });
+            if (!covered) {
+                const up = press(0.108, 0.128) < 1.1 ? 0.024 : 0;
+                for (const [x, k] of [[-0.05, 0.9], [0.002, 1.08], [0.052, 0.86]] as const) lock(b, [[x * 1.15, 0.108 + up, 0.128 - up], [x * 1.25, 0.18 + 0.012 * k + up * 0.4, 0.152 * k - up], [x * 1.2 + 0.012, 0.222 * k, 0.085 - up], [x + 0.02, 0.198, -0.01 - up]], 0.037, color, { root: 0.8, fat: 0.36, tip: 0.1 });
+            }
             break;
         case 'wolf':
-            for (const s of [-1, 1]) lock(b, [on(s * 0.78, 1.0, 1.1), on(s * 1.12, 1.4, 1.13), on(s * 1.2, 1.85, 1.15), on(s * 1.05, 2.12, 1.22)], 0.026, color, { root: 0.6, fat: 0.4, tip: 0.04 });
+            for (const s of [-1, 1]) lock(b, [tucked(on(s * 0.78, 1.0, 1.1)), tucked(on(s * 1.12, 1.4, 1.13)), on(s * 1.2, 1.85, 1.15), on(s * 1.05, 2.12, 1.22)], 0.026, color, { root: 0.6, fat: 0.4, tip: 0.04 });
             break;
         case 'long':
-            for (const s of [-1, 1]) lock(b, [on(s * 0.92, 1.15, 1.1), [s * 0.168, 0.0, 0.055], [s * 0.172, -0.12, 0.052], [s * 0.15, -0.262, 0.078]], 0.03, color, { root: 0.55, fat: 0.45, tip: 0.05 });
+            for (const s of [-1, 1]) lock(b, [tucked(on(s * 0.92, 1.15, 1.1)), [s * 0.168, 0.0, 0.055], [s * 0.172, -0.12, 0.052], [s * 0.15, -0.262, 0.078]], 0.03, color, { root: 0.55, fat: 0.45, tip: 0.05 });
             break;
         default:
     }

@@ -4,13 +4,24 @@ import type { NpcId } from '../engine/game.ts';
 import type { Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
 import { Face, ears, featuresOf, nose, type Features } from './face.ts';
-import { PRESS, hair } from './hair.ts';
+import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
+import { hair } from './hair.ts';
+import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
 import { Batch, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
-import { TORSO, TORSO_FLAT, apron, cap, flowers, glasses, headcloth, helmet, hoop, jersey, schoolHat, type Bodies, type Outfit } from './outfit.ts';
-import { R, Skull } from './skull.ts';
+import { glasses, type Bodies, type Outfit } from './outfit.ts';
+import { Skull } from './skull.ts';
 import { beard, outfitOf } from './wardrobe.ts';
 
 export type PersonId = NpcId | 'boss' | 'accountant';
+
+/** 頭髮先照帽子壓好，再戴上去 */
+const under = (hat: Hat, { head, skull }: Bodies, ...[style, color]: [Parameters<typeof hair>[2], string]) => {
+    hair(head, skull, style, color, hat.press);
+    hat.put(head, skull);
+};
+const BACKWARDS = cap('#d43f34', '#d43f34', true);
+const PRO_CAP = cap('#ff7a1a', '#17110f', false, undefined, goggles('#39d6c6', '#22242c'));
+const RIDER_HELMET = helmet('#2c2f38', '#f0b41c');
 
 const OUTFITS: Record<PersonId, Outfit> = {
     uncle: {
@@ -18,87 +29,84 @@ const OUTFITS: Record<PersonId, Outfit> = {
         face: { shape: 'square', eyes: 'slim', brow: 'thick', nose: 'wide', mouth: 'smirk', mark: 'wrinkle', mouthY: 0.35, eyeSize: 0.6 },
         dress({ head, body, skull }) {
             // 頭頂光的、兩側白髮、白鬍子
-            hair(head, skull, 'fringe', '#dcdad2');
+            hair(head, skull, 'fringe', '#dcdad2', winBand.press);
             beard(head, skull, 'mustache', '#dcdad2');
-            head.add(box(0.31, 0.04, 0.02, 0.008), '#e8503a', { y: 0.075, z: 0.0, s: [1, 1, 1] }, 'matte');
-            head.add(cyl(R * 1.015, R * 1.03, 0.045, 28, true), '#e8503a', { y: 0.068, rx: -0.08 });
+            headband(head, '#e8503a', 1.056);
             // 汗衫的領口與肩上的毛巾
-            body.add(ring(0.082, 0.012, 22), '#dcdacd', { y: 0.365, rx: Math.PI / 2 - 0.25, z: 0.015 });
-            body.add(tube([[0.1, 0.18, 0.12], [0.115, 0.32, 0.1], [0.11, 0.38, 0], [0.11, 0.3, -0.12], [0.105, 0.17, -0.14]], 0.03, 22, 8), '#9ed3e6', {});
-            body.add(tube([[0.128, 0.19, 0.125], [0.142, 0.325, 0.1], [0.137, 0.385, 0]], 0.0075, 16, 6), '#ffffff', {});
+            tankNeck(body, '#d99e72', '#dcdacd');
+            strap(body, '#9ed3e6', 0.092, 0.062, 0.16, 0.15, 0.013);
+            for (const x of [0.076, 0.108]) strap(body, '#ffffff', x, 0.009, 0.176, 0.166, 0.003, 0.012);
         },
     },
     kid: {
         skin: '#f1c39c', tall: 0.74, wide: 0.88, top: '#ffd23f', sleeve: 'short', trousers: '#2f5fa8', shoes: '#ffffff', brow: '#2b1d17',
         face: { shape: 'chubby', eyes: 'star', brow: 'short', nose: 'tiny', mouth: 'open', mark: 'rosy', eyeY: 0.35, mouthY: 0.6 },
-        dress({ head, body, skull }) {
-            hair(head, skull, 'bowl', '#2b1d17', PRESS.cover);
-            schoolHat(head);
-            hoop(body, 0.24, 0.151, 0.04, '#ffffff');
-            hoop(body, 0.17, 0.158, 0.03, '#ff6b4a');
-            body.add(box(0.21, 0.25, 0.1, 0.035, 3), '#e2463c', { y: 0.24, z: -0.16 }, 'plastic');
-            for (const s of [-1, 1]) body.add(tube([[s * 0.075, 0.36, -0.1], [s * 0.085, 0.37, 0.06], [s * 0.085, 0.22, 0.125], [s * 0.09, 0.13, 0.02]], 0.014, 16, 6), '#b8322a');
+        dress(b) {
+            under(schoolHat, b, 'bowl', '#2b1d17');
+            belt(b.body, 0.215, 0.036, '#ffffff');
+            belt(b.body, 0.152, 0.028, '#ff6b4a');
+            neckband(b.body, '#ffffff');
+            satchel(b.body, '#e2463c', '#b8322a');
         },
     },
     him: {
         skin: '#e8b48a', tall: 1.02, wide: 0.98, top: '#25262c', sleeve: 'short', trousers: '#5b6f96', shoes: '#f0f0f0', brow: '#1d1512',
         face: { shape: 'oval', eyes: 'big', brow: 'flat', nose: 'high', mouth: 'fang', eyeSize: 0.4 },
-        dress({ head, body, skull }) {
-            hair(head, skull, 'short', '#1d1512', PRESS.cover);
-            cap(head, '#d43f34', '#d43f34', true, 0.03);
-            body.add(box(0.1, 0.07, 0.012, 0.005), '#ffffff', { y: 0.27, z: 0.122 });
-            body.add(ring(0.075, 0.0055, 26), '#e6e6e6', { y: 0.352, rx: Math.PI / 2 - 0.35, z: 0.02 }, 'metal');
+        dress(b) {
+            under(BACKWARDS, b, 'short', '#1d1512');
+            neckband(b.body, '#3a3c45');
+            patch(b.body, 0, 0.225, 0.1, 0.066, '#ffffff');
+            chain(b.body, '#e6e6e6', 0.318, 0.0042, 'metal');
         },
     },
     her: {
-        skin: '#f6cfae', tall: 0.94, wide: 0.9, top: '#ff9ab8', sleeve: 'short', trousers: '#f4efe6', shoes: '#ff7ba4', brow: '#5a3220',
+        skin: '#f6cfae', tall: 0.94, wide: 0.9, top: '#ff9ab8', sleeve: 'short', trousers: '#f4efe6', shoes: '#ff7ba4', brow: '#5a3220', earless: true,
         face: { shape: 'oval', eyes: 'lash', eyeColor: 1, brow: 'arch', nose: 'tiny', mouth: 'smile', eyeSize: 0.6 },
         dress({ head, body, skull }) {
             hair(head, skull, 'long', '#6a3a22');
             for (const s of [-1, 1]) head.add(ball(0.027, 10), '#ff4d7d', { x: 0.13 + s * 0.026, y: 0.115, z: 0.055, s: [1, 0.8, 0.6] }, 'plastic');
             head.add(ball(0.012, 8), '#ffd23f', { x: 0.13, y: 0.115, z: 0.07 }, 'plastic');
-            hoop(body, 0.115, 0.165, 0.03, '#ffffff');
+            neckband(body, '#ffffff');
+            belt(body, 0.1, 0.03, '#ffffff');
         },
     },
     pro: {
         skin: '#cf9468', tall: 1.04, wide: 1, top: '#1747a8', sleeve: 'short', trousers: '#23252d', shoes: '#ff7a1a', brow: '#17110f',
         face: { shape: 'heart', eyes: 'almond', brow: 'angry', nose: 'high', mouth: 'smirk', browY: 0.4 },
-        dress({ head, body, skull }) {
-            hair(head, skull, 'short', '#17110f', PRESS.cover);
-            cap(head, '#ff7a1a', '#17110f', false, 0.022);
-            // 帽簷上的偏光鏡
-            for (const s of [-1, 1]) head.add(box(0.075, 0.042, 0.016, 0.014, 3), '#39d6c6', { x: s * 0.044, y: 0.15, z: 0.168, rx: -0.5, ry: s * 0.24 }, 'plastic');
-            jersey(body, '#ff7a1a');
+        dress(b) {
+            under(PRO_CAP, b, 'short', '#17110f');
+            jersey(b.body, '#ff7a1a');
         },
     },
     rider: {
         skin: '#dba57a', tall: 1, wide: 1.02, top: '#f0b41c', sleeve: 'long', trousers: '#2a2c33', shoes: '#33363d', brow: '#211713',
         face: { shape: 'round', eyes: 'dot', brow: 'worry', nose: 'button', mouth: 'grin', mark: 'plaster', browY: 0.4 },
-        dress({ head, body, skull }) {
-            hair(head, skull, 'side', '#211713', PRESS.cover);
-            helmet(head, '#2c2f38', '#f0b41c');
-            hoop(body, 0.2, 0.162, 0.03, '#e9edf0', 'metal');
-            body.add(box(0.012, 0.28, 0.01, 0.002), '#2c2f38', { y: 0.22, z: 0.13 });
+        dress(b) {
+            under(RIDER_HELMET, b, 'side', '#211713');
+            belt(b.body, 0.185, 0.03, '#e9edf0', 'metal');
+            zip(b.body, '#2c2f38', 'matte');
+            highCollar(b.body, '#f0b41c');
         },
     },
     teacher: {
-        skin: '#cf9870', tall: 1.03, wide: 1.04, top: '#d8362c', sleeve: 'long', trousers: '#d8362c', shoes: '#ffffff', brow: '#6f6e6a',
+        skin: '#cf9870', tall: 1.03, wide: 1.04, top: '#d8362c', sleeve: 'long', piping: '#ffffff', trousers: '#d8362c', shoes: '#ffffff', brow: '#6f6e6a',
         face: { shape: 'square', eyes: 'fierce', brow: 'thick', nose: 'wide', mouth: 'flat', mark: 'wrinkle', eyeSize: 0.4 },
         dress({ head, body, skull }) {
             hair(head, skull, 'buzz', '#8f8f8b');
-            for (const s of [-1, 1]) body.add(tube([[s * 0.152, 0.1, 0.01], [s * 0.147, 0.23, 0.012], [s * 0.115, 0.34, 0.01]], 0.009, 14, 6), '#ffffff');
-            body.add(tube([[0.06, 0.37, 0.07], [0.045, 0.27, 0.132], [0, 0.2, 0.145], [-0.045, 0.27, 0.132], [-0.06, 0.37, 0.07]], 0.005, 20, 6), '#ffd23f');
-            body.add(box(0.045, 0.026, 0.024, 0.008), '#dfe6e6', { y: 0.19, z: 0.152 }, 'metal');
+            zip(body, '#ffffff', 'matte');
+            highCollar(body, '#d8362c');
+            chain(body, '#ffd23f', 0.205, 0.0045);
+            pendant(body, box(0.045, 0.026, 0.024, 0.008), 0.197, '#dfe6e6', 0, 0.012);
         },
     },
     chef: {
         skin: '#dca377', tall: 0.99, wide: 1.2, top: '#f7f7f2', sleeve: 'short', trousers: '#2b2d35', shoes: '#26262a', brow: '#1a1310',
         face: { shape: 'chubby', eyes: 'smile', brow: 'thick', nose: 'button', mouth: 'grin', faceW: 0.6 },
-        dress({ head, body, skull }) {
-            hair(head, skull, 'buzz', '#1a1310', PRESS.cover);
-            headcloth(head);
-            beard(head, skull, 'goatee', '#1a1310');
-            apron(body, '#2a3b57');
+        dress(b) {
+            under(headcloth, b, 'buzz', '#1a1310');
+            beard(b.head, b.skull, 'goatee', '#1a1310');
+            neckband(b.body, '#e4e4dc');
+            apron(b.body, '#2a3b57');
         },
     },
     accountant: {
@@ -107,11 +115,10 @@ const OUTFITS: Record<PersonId, Outfit> = {
         dress({ head, body, skull, f }) {
             hair(head, skull, 'side', '#2a211e');
             glasses(head, skull, f, { color: '#23262f', square: true });
-            body.add(box(0.032, 0.2, 0.012, 0.005), '#b3202a', { y: 0.235, z: 0.136, rx: -0.12 });
-            body.add(box(0.036, 0.034, 0.016, 0.006), '#8d1820', { y: 0.345, z: 0.1 });
-            for (const s of [-1, 1]) body.add(box(0.06, 0.03, 0.04, 0.008), '#ffffff', { x: s * 0.042, y: 0.362, z: 0.076, rz: s * -0.45, rx: 0.5 });
-            body.add(box(0.045, 0.05, 0.012, 0.004), '#dfe8f4', { x: 0.075, y: 0.26, z: 0.118, ry: 0.5 });
-            body.add(cyl(0.0045, 0.0045, 0.06, 6), '#2f7fd0', { x: 0.078, y: 0.285, z: 0.126 }, 'plastic');
+            necktie(body, '#b3202a', '#8d1820');
+            shirtCollar(body, '#ffffff', 0.03);
+            patch(body, 0.078, 0.236, 0.05, 0.052, '#c6d4e8');
+            pendant(body, pill(0.0042, 0.034, 8), 0.26, '#2f7fd0', BODY.side(0.082, 0.26), 0.003, 'plastic');
         },
     },
     boss: {
@@ -122,9 +129,10 @@ const OUTFITS: Record<PersonId, Outfit> = {
             hair(head, skull, 'perm', '#231712');
             glasses(head, skull, f, { color: '#c79a3a', lens: '#3a2a18', up: 0.125 });
             beard(head, skull, 'mustache', '#231712');
-            flowers(body, '#1f8f8a', ['#ff6b4a', '#ffd23f', '#ffffff']);
-            body.add(ring(0.092, 0.0095, 28), '#ffc93c', { y: 0.342, rx: Math.PI / 2 - 0.45, z: 0.03 }, 'metal');
-            body.add(box(0.03, 0.035, 0.01, 0.004), '#ffc93c', { y: 0.292, z: 0.124 }, 'metal');
+            flowers(body, ['#ff6b4a', '#ffd23f', '#ffffff']);
+            shirtCollar(body, '#1f8f8a');
+            chain(body, '#ffc93c', 0.3, 0.0078, 'metal');
+            pendant(body, box(0.03, 0.036, 0.011, 0.004), 0.284, '#ffc93c');
         },
     },
 };
@@ -134,6 +142,7 @@ const ON_FACE: ReadonlySet<string> = new Set<keyof Look>(['eyes', 'eyeColor', 'b
 export const sameBody = (a: Look, b: Look): boolean =>
     (Object.keys(a) as (keyof Look)[]).every((k) => a[k] === b[k] || ON_FACE.has(k)) && (b.glasses === 'none' || (a.eyeGap === b.eyeGap && a.eyeY === b.eyeY));
 
+type P3 = readonly [number, number, number];
 const drop = (group: THREE.Object3D) => {
     group.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
@@ -163,6 +172,34 @@ function foot(b: Batch, { shoes, skin }: Outfit, side: number, [w, h, l]: readon
     // 大拇趾在兩腳中間那一側。整隻腳的面數跟一隻鞋差不多，再細也看不出來
     for (let i = 0; i < 5; i++) b.add(new THREE.SphereGeometry(i ? 0.0125 - i * 0.0008 : 0.0165, 7, 4), skin, { ...at((i - 2) * 0.0165 * side, 0.034, 0.086 - i * i * 0.0014), s: k }, 'skin');
     b.add(new THREE.TorusGeometry(0.045, 0.0075, 5, 12, Math.PI), '#2a74cc', { ...at(0, 0.02, 0.046), rx: -0.12, s: [1.04 * k, 1.02 * k, 4.2 * k] }, 'plastic');
+}
+
+/** 袖子到手臂的哪裡（肩膀 0、手肘 0.5、手 1）、多粗 */
+const SLEEVES = { none: { to: 0, r: 0.036 }, short: { to: 0.43, r: 0.0445 }, long: { to: 0.94, r: 0.041 } } as const;
+/** 一隻手：手臂是從肩膀順順彎到手的一條，袖子是同一條上面比較粗的一截，袖口捲一圈 */
+function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand: P3): void {
+    const { to, r } = SLEEVES[o.sleeve];
+    const upper: P3 = [side * 0.19, 0.25, elbow[2] * 0.4];
+    const lower: P3 = [(elbow[0] + hand[0]) / 2 + side * 0.012, (elbow[1] + hand[1]) / 2 - 0.012, (elbow[2] + hand[2]) / 2 + 0.01];
+    const line = new THREE.CatmullRomCurve3([shoulder, upper, elbow, lower, hand].map((p) => new THREE.Vector3(...p)));
+    const part = (from: number, end: number, out = 0) => Array.from({ length: 9 }, (_, i) => {
+        const t = from + ((end - from) * i) / 8;
+        const way = line.getTangent(t);
+        // 手臂外側：跟手臂垂直、最靠身體外面的那個方向
+        return line.getPoint(t).addScaledVector(new THREE.Vector3(side, 0.3, 0).projectOnPlane(way).normalize(), out).toArray();
+    });
+    if (o.sleeve !== 'long') b.add(tube(part(to ? to - 0.12 : 0, 1), 0.0345, 20, 12), o.skin, {}, 'skin');
+    b.add(ball(0.04, 16), o.skin, { x: hand[0], y: hand[1], z: hand[2] }, 'skin');
+    const joint = { x: shoulder[0] * 0.94, y: shoulder[1] - 0.012, z: shoulder[2] };
+    if (!to) {
+        b.add(ball(0.049, 18), o.skin, joint, 'skin');
+        return;
+    }
+    b.add(ball(0.054, 18), o.top, joint, 'matte', () => 0.98);
+    b.add(tube(part(0, to), r, 16, 14), o.top);
+    const cuff = new THREE.TorusGeometry(r - 0.0045, 0.0062, 8, 20).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), line.getTangent(to)));
+    b.add(cuff.translate(...line.getPoint(to).toArray()), o.top, {}, 'matte', () => 0.94);
+    if (o.piping) b.add(tube(part(0.04, to - 0.03, r - 0.003), 0.0062, 20, 7), o.piping);
 }
 
 /** 坐著釣蝦、站著（手在胸前）、走路（手腳會擺） */
@@ -232,11 +269,11 @@ export class Person {
 
         // 頭
         head.add(skull.mesh(), o.skin, {}, 'skin', (_x, y) => 0.97 + y * 0.25);
-        ears(head, skull, o.skin);
+        if (!o.earless) ears(head, skull, o.skin);
         // 身體
-        body.add(lathe([[0, 0], ...TORSO, [0, 0.39]], 26), o.top, { s: [1, 1, TORSO_FLAT] }, 'matte', (_x, y) => 0.8 + y * 0.62);
-        body.add(cyl(0.052, 0.058, 0.09, 14), o.skin, { y: 0.4 }, 'skin', () => 0.86);
-        body.add(lathe([[0, 0], [0.14, 0], [0.168, 0.05], [0.16, 0.1], [0, 0.1]], 22), o.trousers, { y: -0.045, s: [1, 1, 0.88] });
+        body.add(BODY.shell(), o.top, {}, 'matte', lit);
+        body.add(cyl(0.052, 0.058, 0.09, 18), o.skin, { y: 0.4 }, 'skin', () => 0.86);
+        body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
         for (const s of [-1, 1]) {
             if (stance === 'walk') {
                 const leg = new Batch();
@@ -263,15 +300,7 @@ export class Person {
             const shoulder: [number, number, number] = [s * 0.142, 0.315, 0];
             const elbow: [number, number, number] = stance === 'walk' ? [s * 0.212, 0.185, 0] : stance === 'stand' ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
             const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
-            // 沒有袖子的，上臂跟前臂要同一種材質、一樣粗，手肘才不會斷成兩截
-            const bare = o.sleeve === 'none';
-            const cloth = bare ? o.skin : o.top;
-            const kind = bare ? 'skin' : 'matte';
-            arms.add(ball(bare ? 0.05 : 0.054, 14), cloth, { x: shoulder[0] * 0.94, y: shoulder[1] - 0.012, z: shoulder[2] }, kind, bare ? undefined : () => 0.96);
-            arms.add(tube([shoulder, [s * 0.19, 0.25, 0.03], elbow], bare ? 0.036 : 0.043, 12, 10), cloth, {}, kind);
-            if (bare) arms.add(ball(0.036, 14), cloth, { x: elbow[0], y: elbow[1], z: elbow[2] }, kind);
-            arms.add(tube([elbow, [(elbow[0] + hand[0]) / 2 + s * 0.012, (elbow[1] + hand[1]) / 2 - 0.012, (elbow[2] + hand[2]) / 2 + 0.01], hand], 0.034, 12, 10), o.sleeve === 'long' ? o.top : o.skin, {}, o.sleeve === 'long' ? 'matte' : 'skin');
-            arms.add(ball(0.04, 14), o.skin, { x: hand[0], y: hand[1], z: hand[2] }, 'skin');
+            armOf(arms, o, s, shoulder, elbow, hand);
             if (stance !== 'walk') continue;
             const pivot = new THREE.Group();
             pivot.position.set(...shoulder);
