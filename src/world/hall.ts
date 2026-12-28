@@ -85,7 +85,9 @@ function shell(group: THREE.Group): void {
     const skirt = (w: number, x: number, z: number, ry: number) => {
         b.origin({ x, z, ry });
         b.add(box(w, 1.15, 0.05, 0), '#3f8f6d', { y: FLOOR_Y + 0.575 }, 'matte', (_x, y) => 0.72 + 0.34 * (y + 0.575));
-        b.add(box(w, 0.045, 0.065, 0), '#f3f1df', { y: FLOOR_Y + 1.16 });
+        // 白線跟浪板中間留一條暗縫：直接頂到浪板的話，交界會是一條歪歪扭扭的邊
+        for (const s of [-1, 1]) b.add(box(w, 0.045, 0.011, 0), '#f3f1df', { y: FLOOR_Y + 1.16, z: s * 0.029 });
+        b.add(box(w, 0.006, 0.05, 0), '#2b4238', { y: FLOOR_Y + 1.153 });
     };
     skirt(ROOM.x * 2, 0, -ROOM.z, 0);
     skirt(ROOM.z * 2, -ROOM.x, 0, Math.PI / 2);
@@ -547,7 +549,7 @@ function fridge(group: THREE.Group): THREE.Mesh {
         }
     }
     for (const x of [-0.4, 0.4]) b.add(box(0.05, 1.46, 0.06, 0.01), '#dfe7ea', { x, y: 0.87, z: 0.36 }, 'metal');
-    b.add(box(0.03, 0.4, 0.05, 0.01), '#8fa0a6', { x: 0.36, y: 0.95, z: 0.42 }, 'metal');
+    b.add(box(0.03, 0.4, 0.05, 0.01), '#8fa0a6', { x: 0.4, y: 0.95, z: 0.41 }, 'metal');
     group.add(b.build());
     const label = texturedPlane(0.76, 0.22, canvasTexture(384, 112, (g) => {
         g.fillStyle = '#fff4d8';
@@ -575,13 +577,18 @@ function grillTable(group: THREE.Group): THREE.Mesh {
     for (const x of [-0.75, 0.75]) for (const z of [-0.34, 0.34]) b.add(cyl(0.025, 0.025, top - 0.12, 8), '#76858a', { x, y: (top - 0.12) / 2, z }, 'metal');
     b.add(box(1.02, 0.12, 0.6, 0.03), '#3a3532', { x: 0, y: top - 0.04 }, 'matte');
     b.add(box(0.94, 0.03, 0.52, 0.01), '#1c1412', { x: 0, y: top - 0.005 });
+    // 爐子的邊框，烤網就架在上面
+    for (const s of [-1, 1]) {
+        b.add(box(1.02, 0.06, 0.036, 0.008), '#3a3532', { y: top + 0.002, z: s * 0.282 }, 'matte');
+        b.add(box(0.036, 0.06, 0.6, 0.008), '#3a3532', { x: s * 0.492, y: top + 0.002 }, 'matte');
+    }
     const rnd = scatter(14);
     for (let i = 0; i < 80; i++) {
         const hot = rnd();
         b.add(new THREE.DodecahedronGeometry(0.03 + rnd() * 0.018), hot > 0.45 ? (hot > 0.8 ? '#ffb347' : '#ff5a1e') : '#2a1d1a', { x: (rnd() - 0.5) * 0.86, y: top, z: (rnd() - 0.5) * 0.46, rx: rnd() * 3, ry: rnd() * 3 }, hot > 0.45 ? 'glow' : 'matte');
     }
     for (let i = 0; i < 17; i++) b.add(cyl(0.0045, 0.0045, 0.58, 6), '#8f8f8f', { x: -0.48 + i * 0.06, y: top + 0.045, rx: Math.PI / 2 }, 'metal');
-    for (const z of [-0.24, 0, 0.24]) b.add(cyl(0.006, 0.006, 1.02, 6), '#8f8f8f', { y: top + 0.038, z, rz: Math.PI / 2 }, 'metal');
+    for (const z of [-0.24, 0, 0.24]) b.add(cyl(0.006, 0.006, 1.05, 6), '#8f8f8f', { y: top + 0.037, z, rz: Math.PI / 2 }, 'metal');
     b.add(lathe([[0, 0], [0.06, 0], [0.1, 0.05], [0.104, 0.052], [0.09, 0.052], [0.05, 0.012], [0, 0.012]]), '#f3f3ee', { x: 0.68, y: top - 0.07, z: 0.12 }, 'plastic');
     b.add(ball(0.078, 14), '#ffffff', { x: 0.68, y: top - 0.055, z: 0.12, s: [1, 0.55, 1] });
     b.add(cyl(0.03, 0.03, 0.17, 12), '#d43a26', { x: -0.7, y: top + 0.015, z: 0.12 }, 'plastic');
