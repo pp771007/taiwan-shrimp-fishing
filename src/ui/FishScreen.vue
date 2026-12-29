@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { HOUR_MS, RIVALS } from '../engine/balance.ts';
+import { HURRY_MS, standings } from '../engine/game.ts';
 import CatchCard from './CatchCard.vue';
 import DuelBar from './DuelBar.vue';
 import DuelCard from './DuelCard.vue';
@@ -9,6 +10,7 @@ import DuelEnd from './DuelEnd.vue';
 import Coins from './Coins.vue';
 import GuideHand from './GuideHand.vue';
 import Icon from './Icon.vue';
+import RaceBar from './RaceBar.vue';
 import Words from './Words.vue';
 import { clock, jin, rivalFaces } from './text.ts';
 
@@ -57,11 +59,9 @@ const drinks = computed(() => Object.values(g.value.save.drinks).reduce((a, b) =
 /** 還在飛過來的先不算 */
 const cans = computed(() => drinks.value - s.incoming.value.drinks);
 const uses = computed(() => g.value.save.baits[g.value.save.bait]);
-const ranking = computed(() => {
-    const m = g.value.match;
-    if (!m) return [];
-    return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: g.value.save.me.name, count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
-});
+/** 比完的名次，蓋上去的時候放大擺在底下 */
+const race = computed(() => (g.value.match && !g.value.match.done ? standings(g.value.match, g.value.save.me.name, card.value?.items) : null));
+const late = computed(() => !!g.value.match && !g.value.match.done && g.value.match.leftMs <= HURRY_MS);
 /** 釣起來的一離水就算進條子，不等收進網子。加賽輸的時候條子留到蓋輸贏，看得到是哪一隻推過去的 */
 const pk = computed(() => {
     const { duel } = g.value;
@@ -83,17 +83,15 @@ const watching = computed(() => g.value && s.watching && !finale.value);
     <div class="fish" :class="{ watching, fighting, landed: card, finale }">
         <div class="top">
             <div class="row">
-                <button class="led" :class="{ low: left < LOW_MS }" :aria-label="`暫停，還剩 ${clock(left)}`" @click="s.sheet.value = 'time'"><i class="pause" />{{ clock(left) }}</button>
+                <button class="led" :class="{ low: left < LOW_MS, late }" :aria-label="`暫停，還剩 ${clock(left)}`" @click="s.away()"><i class="pause" />{{ clock(left) }}</button>
                 <div class="right">
                     <Coins v-if="!g.match" v-show="s.sheet.value !== 'gear'" />
                     <button class="bare" aria-label="設定" @click="s.sheet.value = 'settings'"><Icon name="gear" /></button>
                 </div>
             </div>
-            <ol v-if="g.match" class="score">
-                <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span :class="{ who: r.id === 'me' }">{{ r.name }}</span><b>{{ r.count }}</b></li>
-            </ol>
+            <RaceBar v-if="race" :rows="race" :late="late" :calm="watching" />
             <DuelBar v-else-if="pk" v-bind="pk" :calm="watching" />
-            <div v-else-if="rival && !finale" class="goal next" :class="{ telling }">
+            <div v-else-if="rival && !finale && !g.match" class="goal next" :class="{ telling }">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <div>
                     <p class="now">這小時 <b ref="num">{{ shown }}</b> 克</p>
@@ -130,17 +128,19 @@ const watching = computed(() => g.value && s.watching && !finale.value);
 <style scoped>
 .fish { position: absolute; inset: 0; overflow: hidden; }
 .top { position: absolute; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.led:not(.low), .right, .goal, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
+.led:not(.low), .right, .goal, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
 /* 下了竿鏡頭會往前，對手的臉剛好到條子的位置：設定和錢都收起來了，條子縮小讓到那裡去 */
-.duel { transition: opacity 0.35s, visibility 0.35s, width 0.35s, margin 0.35s; }
+:is(.duel, .race) { transition: opacity 0.35s, visibility 0.35s, width 0.35s, margin 0.35s; }
 /* 時間後面是跑馬燈和價目表，變透明會跟它們的字疊在一起，所以是變暗 */
 .watching .led:not(.low) { filter: brightness(0.45); }
-.watching :is(.duel, .score, .tools) { opacity: 0.4; }
-.watching :is(.right, .goal), .fighting :is(.duel, .score) { opacity: 0; visibility: hidden; }
+.watching :is(.duel, .race, .tools) { opacity: 0.4; }
+.watching :is(.right, .goal), .fighting :is(.duel, .race) { opacity: 0; visibility: hidden; }
 .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; width: 100%; }
 .right { flex: 1 0 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .pause { flex: none; width: 13px; height: 17px; margin-right: 9px; border: solid currentColor; border-width: 0 4.5px; }
 .led.low { animation: blink 1s steps(2, jump-none) infinite; }
+/* 蝦王賽最後二十秒：時間變大 */
+.led.late { scale: 1.1; transform-origin: 0 0; }
 @keyframes blink { 50% { --lit: #ffd23f; --haze: rgb(255 60 20 / 0.8); } }
 
 .goal { display: flex; align-items: center; clip-path: var(--torn); font-size: 17px; }
@@ -162,12 +162,6 @@ const watching = computed(() => g.value && s.watching && !finale.value);
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 .gain { position: fixed; top: 0; left: 0; z-index: 2; color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 44px; font-weight: 400; line-height: 1; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; animation: fly cubic-bezier(0.5, 0, 0.7, 1) both; pointer-events: none; }
 @keyframes fly { from { translate: var(--from); transform: translate(-50%, -50%); } 25% { translate: var(--from); transform: translate(-50%, -80%) scale(1.15); } to { translate: var(--to); transform: translate(-50%, -50%) scale(0.45); } }
-
-/* 比賽的計分看板 */
-.score { display: grid; gap: 1px; min-width: 138px; margin: 0; padding: 7px 8px; border: 4px solid; border-color: #b9bcbd #8d9193 #6f7375 #a3a7a9; border-radius: 4px; background: radial-gradient(circle, transparent 0.9px, rgb(0 0 0 / 0.5) 1.4px) 0 0 / 3px 3px, #160705; box-shadow: 0 4px 8px rgb(0 0 0 / 0.42); color: #ffb13b; font-family: 'Shrimp LED', 'Shrimp UI', monospace; font-size: 17px; text-shadow: 0 0 7px currentcolor; list-style: none; }
-.score li { display: flex; justify-content: space-between; gap: 14px; padding: 2px 5px; }
-.score b { font-size: 20px; font-weight: 400; line-height: 1.2; }
-.score .me { background: #ff5a2c; color: #160705; text-shadow: none; }
 
 .tools { position: absolute; right: var(--edge-r); bottom: var(--edge-b); left: var(--edge-l); display: flex; align-items: flex-end; gap: 6px; }
 .tools .icon { width: 54px; height: 54px; }

@@ -196,7 +196,8 @@ export type GameEvent =
     | { type: 'stock'; ribbons: number }
     /** 新手期過了，蝦子開始有花招 */
     | { type: 'grown' }
-    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'omen' | 'matchEnd' | 'matchHalf' }
+    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
+    | { type: 'matchEnd'; /** 哨音一響就比完了 */ atWhistle: boolean }
     /** 一小時滿了，榜上比的重量從頭算 */
     /** 一小時到了，或整張單的時間到了 */
     | { type: 'hourOver'; hour: HourResult }
@@ -218,6 +219,17 @@ export interface Match {
     done: boolean;
     won: boolean;
 }
+export interface Placing {
+    id: string;
+    name: string;
+    count: number;
+    g: number;
+}
+/** 現在的名次，第一名在最前面。`hand`：剛離水、還沒收進網子的 */
+export function standings(m: Match, name: string, hand: readonly Catch[] = []): Placing[] {
+    const mine = { id: 'me', name, count: m.count + hand.length, g: hand.reduce((sum, c) => sum + c.g, m.g) };
+    return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), mine].sort((a, b) => b.count - a.count || b.g - a.g);
+}
 
 /** 店裡的人找你比一場：時間內釣得多的贏，一樣多就加賽，先釣到一隻的贏。不理他就算了，輸了也不扣東西 */
 export interface Duel {
@@ -233,8 +245,8 @@ export interface Duel {
 export const DUEL_ASK_MS = 10_000;
 const DUEL_MS = 120_000;
 export const DUEL_EXTRA_MS = 30_000;
-/** 剩這麼久開始催 */
-export const DUEL_HURRY_MS = 20_000;
+/** 剩這麼久開始催，蝦王賽也是 */
+export const HURRY_MS = 20_000;
 /** 這一小時的第幾秒來找你：比完加賽，下一次放蝦還沒到 */
 const DUEL_AT = [35_000, 130_000] as const;
 const DUEL_CHANCE = 0.75;
@@ -606,7 +618,7 @@ export class Game {
             this.out.push({ type: 'duelGone', id: duel.id });
             return;
         }
-        if (!duel.extra && was > DUEL_HURRY_MS && duel.leftMs <= DUEL_HURRY_MS) this.out.push({ type: 'duelHurry', id: duel.id });
+        if (!duel.extra && was > HURRY_MS && duel.leftMs <= HURRY_MS) this.out.push({ type: 'duelHurry', id: duel.id });
         if (duel.leftMs > 0) return;
         if (was > 0) this.out.push({ type: 'duelTime', id: duel.id });
         // 哨音響了，沒動靜的收竿；浮標已經在動、正在拉的，讓他弄完
@@ -775,6 +787,8 @@ export class Game {
                 }
             }
         }
+        if (was > HURRY_MS && m.leftMs <= HURRY_MS) this.out.push({ type: 'matchHurry' });
+        if (was > 0 && m.leftMs <= 0) this.out.push({ type: 'matchTime' });
         if (m.leftMs <= 0 && !this.finishing) {
             m.done = true;
             // 同隻數比重量
@@ -785,7 +799,7 @@ export class Game {
                 this.award(this.save);
             }
             this.fishing.reset();
-            this.out.push({ type: 'matchEnd' });
+            this.out.push({ type: 'matchEnd', atWhistle: was > 0 });
         }
     }
 

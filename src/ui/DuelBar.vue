@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
-import { DUEL_HURRY_MS } from '../engine/game.ts';
+import { HURRY_MS } from '../engine/game.ts';
 import type { PersonId } from '../world/people.ts';
 import { clock } from './text.ts';
 
@@ -18,7 +18,7 @@ const DECIDED = 30;
 const BACK_MS = 380;
 const wait = ref(0);
 
-const late = computed(() => extra || (leftMs ?? 0) <= DUEL_HURRY_MS);
+const late = computed(() => extra || (leftMs ?? 0) <= HURRY_MS);
 const lead = computed(() => mine - theirs);
 const at = computed(() => 50 + Math.sign(lead.value) * (extra ? DECIDED : FAR * (1 - (1 - EACH) ** Math.abs(lead.value))));
 

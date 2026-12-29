@@ -107,6 +107,8 @@ const POP_M = 0.8;
 const FACE_OFF = { y: 0.55, under: 0.32, underWide: 0.16, high: 2.5, highWide: 1.7, least: 15, most: 62 } as const;
 /** 他高興或懊惱幾秒：比字幕久一點，收掉之前不會先停 */
 const FACE_OFF_S = 6;
+/** 離視線這麼近的人會擋到臉 */
+const IN_WAY_M = 0.6;
 /** 這時候手整隻放到畫面外：鏡頭拉近，手會大得擋住他 */
 const AWAY_HAND = 3.2;
 const HAND_GONE = 1.2;
@@ -539,6 +541,23 @@ export class World {
         }
     }
 
+    /** 同一岸的人坐在中間會擋住他：先不畫 */
+    private clearPath({ root }: Person): void {
+        const seat = this.game.seat;
+        if (!seat) return;
+        const { fx, fz } = axes(seat);
+        const [x, z] = [seat.x - fx * EYE_BACK_M, seat.z - fz * EYE_BACK_M];
+        const [dx, dz] = [root.position.x - x, root.position.z - z];
+        const far = Math.hypot(dx, dz);
+        for (const { person } of this.people) {
+            const [px, pz] = [person.root.position.x - x, person.root.position.z - z];
+            const along = (px * dx + pz * dz) / far;
+            if (person.root === root || along <= 0 || along >= far || Math.abs(px * dz - pz * dx) / far > IN_WAY_M) continue;
+            person.root.visible = false;
+            this.away.add(person.id);
+        }
+    }
+
     /** 換鏡頭時直接切過去，不要從店的另一頭飛過來 */
     cut(): void {
         this.snap = true;
@@ -830,18 +849,22 @@ export class World {
     /** 比完了，抬頭看對手；`null` 是看完了，回來看池子 */
     faceDuel(id: string | null): void {
         this.rival?.calm();
-        if (this.rival) this.away.delete(this.rival.id);
         this.rival = (id && this.personOf(id)) || null;
-        // 他舉竿子的時候，線不會跟著竿尾走，所以他的浮標跟線先收起來
-        if (this.rival) this.away.add(this.rival.id);
+        this.clearView();
+        if (this.rival) {
+            // 他舉竿子的時候，線不會跟著竿尾走，所以他的浮標跟線先收起來
+            this.away.add(this.rival.id);
+            this.clearPath(this.rival);
+        }
+        this.renderer.shadowMap.needsUpdate = true;
         this.rival?.watch(this.camera.position, FACE_OFF_S);
     }
     /** 輸贏蓋上去的那一刻，他的反應和旁邊的人的反應 */
-    sealDuel(end: 'won' | 'lost' | 'draw'): void {
+    sealDuel(end: 'won' | 'lost' | 'draw', grand = false): void {
         const at = this.camera.position;
         const { rival } = this;
         if (end === 'won') {
-            this.cheer(false);
+            this.cheer(grand);
             rival?.sulk(at, FACE_OFF_S);
         } else if (end === 'lost' && rival) {
             const his = rival.root.position;

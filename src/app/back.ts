@@ -6,7 +6,7 @@ export function stepBack(session: Session): void {
     const { screen, sheet, modal } = session;
     if (modal.value) return;
     if (sheet.value) sheet.value = null;
-    else if (screen.value === 'fish') sheet.value = 'time';
+    else if (screen.value === 'fish') session.away();
     else if (screen.value === 'seats' || screen.value === 'chore') session.toCounter();
     else if (screen.value === 'counter') session.toTitle();
     else if (screen.value === 'look') session.leaveLook();
