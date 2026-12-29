@@ -2,18 +2,23 @@
 import { computed, ref } from 'vue';
 import { useSession } from '../app/session.ts';
 import { BAITS, HOOKS, RIGS, RODS, type BaitId, type HookId, type RigId, type RodId } from '../engine/balance.ts';
+import { DEEDS, FLAIR, type FlairSkin } from '../engine/deeds.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import Price from './Price.vue';
+import SkinPic from './SkinPic.vue';
 import Words from './Words.vue';
 import { money, placeOf } from './text.ts';
 
 const s = useSession();
 const { g } = s;
-type Tab = 'bait' | 'rod' | 'hook' | 'rig';
-const TABS: { id: Tab; name: string }[] = [{ id: 'bait', name: '餌' }, { id: 'rod', name: '竿' }, { id: 'hook', name: '鉤' }, { id: 'rig', name: '釣組' }];
+type Shelf = 'bait' | 'rod' | 'hook' | 'rig';
+/** 只換樣子的：做到成就才有，不用錢 */
+type Dress = 'float' | 'paint';
+type Tab = Shelf | Dress;
+const TABS: { id: Tab; name: string }[] = [{ id: 'bait', name: '餌' }, { id: 'rod', name: '竿' }, { id: 'hook', name: '鉤' }, { id: 'rig', name: '釣組' }, { id: 'float', name: '浮標' }, { id: 'paint', name: '花色' }];
 const tab = ref<Tab>('bait');
 
 interface Row {
@@ -27,7 +32,7 @@ interface Row {
     left?: number;
     pack?: number;
 }
-const rowsOf = (id: Tab): Row[] => {
+const rowsOf = (id: Shelf): Row[] => {
     const { save } = g.value;
     if (id === 'bait') {
         return BAITS.map((b) => ({ ...b, using: save.bait === b.id, has: b.id === 'dry' || (save.baits[b.id] ?? 0) > 0, ...(b.id === 'dry' ? {} : { left: save.baits[b.id] ?? 0, pack: b.uses }) }));
@@ -36,7 +41,15 @@ const rowsOf = (id: Tab): Row[] => {
         id === 'rod' ? [RODS, save.rod, save.ownedRods] : id === 'hook' ? [HOOKS, save.hook, save.ownedHooks] : [RIGS, save.rig, save.ownedRigs];
     return list.map((x) => ({ ...x, using: using === x.id, has: owned.includes(x.id) }));
 };
-const shelves = computed(() => new Map(TABS.map((t) => [t.id, rowsOf(t.id)])));
+const shelves = computed(() => new Map<Tab, Row[]>((['bait', 'rod', 'hook', 'rig'] as const).map((id) => [id, rowsOf(id)])));
+/** 還沒拿到的寫怎麼拿；藏起來的只掛一個問號，樣子跟名字都不講 */
+const looksOf = (kind: Dress) => FLAIR[kind].map(({ id, name }) => {
+    const skin: FlairSkin = { kind, id };
+    const deed = DEEDS.find((d) => d.reward.kind === kind && d.reward.id === id);
+    const has = !deed || g.value.earned.includes(deed.id);
+    return { skin, name, has, using: s.wearing(skin), secret: !has && deed.hidden, ...(!has && { how: deed.how, goal: deed.goal, now: Math.min(deed.goal, deed.have(g.value.save)) }) };
+});
+const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint') }));
 const locked = (r: Row) => !r.has && r.fromRank > g.value.save.rank;
 const lack = (r: Row) => r.price - g.value.save.coins;
 const buy = (r: Row) => {
@@ -56,7 +69,21 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
         </div>
 
         <Pages v-slot="{ page: { id } }" v-model="tab" :pages="TABS">
-        <div class="body">
+        <div v-if="id === 'float' || id === 'paint'" class="body">
+            <div v-for="r in looks[id]" :key="r.skin.id" class="line" :class="{ using: r.using }">
+                <template v-if="r.secret"><b class="pack secret" role="img" aria-label="還有一個不說">？</b></template>
+                <template v-else>
+                    <SkinPic :skin="r.skin" />
+                    <div class="grow"><h3>{{ r.name }}</h3><p v-if="r.how" class="dim">{{ r.how }}</p></div>
+                    <div class="act">
+                        <span v-if="r.using" class="now"><Icon name="check" />用這個</span>
+                        <button v-else-if="r.has" class="btn small green" @click="s.don(r.skin, true)">換上</button>
+                        <p v-else class="dim lock" role="img" :aria-label="`還沒拿到，${r.now} / ${r.goal}`"><Icon name="lock" /><template v-if="r.goal! > 1">{{ r.now }} / {{ r.goal }}</template></p>
+                    </div>
+                </template>
+            </div>
+        </div>
+        <div v-else class="body">
         <template v-for="(r, i) in shelves.get(id)" :key="r.id">
         <!-- 後面這些要名次夠才買得到：先講自己第幾名，點了看榜 -->
         <button v-if="locked(r) && !locked(shelves.get(id)![i - 1]!)" class="mine" @click="s.sheet.value = 'board'"><Icon name="podium" /><span>你現在<b>第 {{ placeOf(g.save.rank) }} 名</b></span><span class="end">看高手榜 ›</span></button>
@@ -83,9 +110,9 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 
 <style scoped>
 /* 貨架上的分類牌：選到的那塊往前拉、換成紅的 */
-.tabs { z-index: 1; display: flex; flex: none; gap: 5px; margin-bottom: -4px; filter: drop-shadow(0 3px 3px rgb(50 30 0 / 0.4)); }
+.tabs { z-index: 1; display: flex; flex: none; gap: 3px; margin-bottom: -4px; filter: drop-shadow(0 3px 3px rgb(50 30 0 / 0.4)); }
 .leaf > .body { padding-top: 16px; }
-.tabs button { flex: 1; min-height: 46px; background: var(--grain), #f8efd6; clip-path: polygon(0 5px, 100% 0, calc(100% - 2px) 100%, 2px calc(100% - 3px)); color: var(--dim); font-size: 21px; }
+.tabs button { flex: 1 1 auto; min-width: 44px; min-height: 46px; background: var(--grain), #f8efd6; clip-path: polygon(0 5px, 100% 0, calc(100% - 2px) 100%, 2px calc(100% - 3px)); color: var(--dim); font-size: 21px; }
 .tabs .on { background: var(--grain), var(--red); color: #fff; }
 /* 吊卡：上面一截印刷、中間一個掛孔 */
 .line { position: relative; margin-bottom: 14px; padding: 20px 10px 9px 8px; border-radius: 4px; background: radial-gradient(circle at 50% 8px, #6b6250 0 3.6px, transparent 4.2px), linear-gradient(#2a62b8 0 0) 0 0 / 100% 15px no-repeat, #fffdf5; box-shadow: 0 4px 6px rgb(60 35 0 / 0.42); }
@@ -93,6 +120,8 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
 /* 吸塑的透明殼 */
 .pack { display: grid; place-items: center; flex: none; width: 60px; height: 60px; border-radius: 9px 9px 12px 12px; background: linear-gradient(125deg, rgb(255 255 255 / 0.95) 12%, transparent 13% 30%, rgb(255 255 255 / 0.7) 31% 36%, transparent 37%), #d9e8ec; box-shadow: inset 0 0 0 1.5px rgb(120 150 160 / 0.55), inset 0 -5px 8px rgb(70 110 120 / 0.28); }
 .pack .icon { width: 44px; height: 44px; }
+.line :deep(.pic) { --pic: 64px; }
+.secret { color: var(--dim); font-size: 32px; font-weight: 400; }
 .line h3 { font-size: 21px; line-height: 1.2; }
 .line small { color: var(--pen); font-size: 16px; }
 .line p { font-size: 16px; line-height: 1.25; }
