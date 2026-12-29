@@ -39,8 +39,8 @@ const follow = () => {
     const above = (at?.y ?? 160) - el.offsetHeight - 14;
     // 橫的畫面上面很矮，但牌子只在兩邊：中間沒擋到就可以貼到最上面
     const signs = [...document.querySelectorAll('.fish .led, .fish .right > *')].map((sign) => sign.getBoundingClientRect());
-    // PK 的比分條也不可以蓋到
-    const score = document.querySelector('.fish .duel')?.getBoundingClientRect();
+    // PK、蝦王賽的比分也不可以蓋到
+    const score = document.querySelector('.fish :is(.duel, .top .race)')?.getBoundingClientRect();
     const low = score && score.left < left + w && score.right > left ? score.bottom + 4 : 0;
     const lid = Math.max(low, signs.length && !signs.some((r) => r.left < left + w && r.right > left) ? MARGIN : HUD_PX);
     const under = !!at && above < lid;

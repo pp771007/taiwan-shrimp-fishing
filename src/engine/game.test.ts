@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
-import { Game, featOf, newSave, type GameEvent, type Save } from './game.ts';
+import { Game, featOf, newSave, standings, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
 
 function seated(change: Partial<Save> = {}, seed = 3): Game {
@@ -570,6 +570,27 @@ describe('高手榜、蝦王賽與鎮店蝦', () => {
         expect(game.startMatch()).toBe(false);
     });
 
+    it('蝦王賽哨音響了還在拉的，收進網子才結束；名次跟輸贏對得起來', () => {
+        for (const [g, won] of [[901, true], [900, false], [10, false]] as const) {
+            const game = seated({ rank: 8, coins: MATCH_FEE });
+            game.startMatch();
+            const m = game.match!;
+            m.rivals.forEach((r, i) => Object.assign(r, { count: 5 - i, g: 900 - i, at: [] }));
+            Object.assign(m, { count: 4, g: 0, leftMs: 20 });
+            landed(game, ['male', g]);
+            const hand = game.fishing.catches;
+            const race = standings(m, '我', hand).map((r) => r.id);
+            game.tick(100);
+            expect(m.done).toBe(false);
+            game.stow();
+            const end = run(game, () => m.done).find((e) => e.type === 'matchEnd');
+            expect(end).toBeDefined();
+            expect(m.won).toBe(won);
+            expect(race[0] === 'me').toBe(won);
+            expect(standings(m, '我').map((r) => r.id)).toEqual(race);
+        }
+    });
+
     it('蝦王賽贏了才會遇到鎮店蝦', () => {
         const omens = (champion: boolean) => {
             const game = seated({ champion, rank: 8 });
@@ -588,7 +609,9 @@ describe('高手榜、蝦王賽與鎮店蝦', () => {
     it('比賽結束後回到原本那張單，時間沒少', () => {
         const game = seated({ rank: 8 });
         game.startMatch();
-        expect(run(game, () => game.match!.done, 260_000).some((e) => e.type === 'matchEnd')).toBe(true);
+        const seen = run(game, () => game.match!.done, 260_000);
+        expect(seen.map((e) => e.type).filter((t) => t.startsWith('match'))).toEqual(['matchHalf', 'matchHurry', 'matchTime', 'matchEnd']);
+        expect(seen.at(-1)).toMatchObject({ type: 'matchEnd', atWhistle: true });
         game.endMatch();
         expect(game.save.ticketMs).toBe(HOUR_MS);
     });
