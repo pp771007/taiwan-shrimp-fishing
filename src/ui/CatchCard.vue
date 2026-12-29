@@ -13,6 +13,7 @@ const teach = computed(() => s.game.save.stats.caught < 3);
 /** 磅秤跳完了，該喊的才喊出來 */
 const done = computed(() => s.tally.value >= 1);
 const title = computed(() => {
+    if (s.g.value.duel?.extra) return '先釣到了！';
     if (two.value) return '雙弓！';
     const c = props.card.items[0]!;
     if (!done.value) return '';

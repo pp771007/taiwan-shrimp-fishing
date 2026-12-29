@@ -204,7 +204,8 @@ export type GameEvent =
     | { type: 'kingCaught'; g: number }
     | { type: 'gift'; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
-    | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId }
+    | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelHurry' | 'duelTime' | 'duelExtra'; id: NpcId }
+    | { type: 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId; mine: number; theirs: number; /** 哨音一響就比完了 */ atWhistle: boolean; /** 加賽分出來的 */ extra: boolean }
     | { type: 'rankUp'; rank: number }
     | { type: 'npc'; id: NpcId }
     | { type: 'blackout'; on: boolean };
@@ -218,27 +219,33 @@ export interface Match {
     won: boolean;
 }
 
-/** 鄰座的人找你比一場：先釣到幾隻的贏。不理他就算了，輸了也不扣東西 */
+/** 店裡的人找你比一場：時間內釣得多的贏，一樣多就加賽，先釣到一隻的贏。不理他就算了，輸了也不扣東西 */
 export interface Duel {
     id: NpcId;
     on: boolean;
+    /** 平手，正在加賽 */
+    extra: boolean;
     /** 還沒答應時是他等多久，開始之後是比多久 */
     leftMs: number;
     mine: number;
     theirs: number;
 }
-export const DUEL_GOAL = 2;
 export const DUEL_ASK_MS = 10_000;
 const DUEL_MS = 120_000;
+export const DUEL_EXTRA_MS = 30_000;
+/** 剩這麼久開始催 */
+export const DUEL_HURRY_MS = 20_000;
+/** 這一小時的第幾秒來找你：比完加賽，下一次放蝦還沒到 */
+const DUEL_AT = [35_000, 130_000] as const;
 const DUEL_CHANCE = 0.75;
 /** 比的時候都很認真，中得比平常快；這樣會看浮標的人大約六成多會贏，剛學的四成左右 */
 const DUEL_EVERY: Partial<Record<NpcId, readonly [number, number]>> = {
-    kid: [14_000, 27_000], her: [13_000, 25_000], him: [12_000, 23_000], rider: [10_000, 20_000], uncle: [7_500, 14_500], pro: [7_500, 13_500],
+    kid: [11_000, 21_000], her: [10_700, 20_500], him: [9_700, 18_500], rider: [7_500, 14_500], uncle: [6_500, 12_500], pro: [6_700, 12_100],
 };
 /** 會釣了才來找你 */
 const DUEL_FROM_CAUGHT = 10;
 /** 你排到第幾，誰會覺得可以跟你比 */
-const DUEL_BY_RANK: readonly (readonly NpcId[])[] = [['kid'], ['kid', 'her'], ['her', 'him', 'rider'], ['him', 'rider'], ['rider', 'uncle'], ['rider', 'uncle', 'pro'], ['uncle', 'pro']];
+const DUEL_BY_RANK: readonly (readonly NpcId[])[] = [['kid'], ['kid', 'her'], ['her', 'him'], ['her', 'him'], ['rider', 'uncle'], ['rider', 'uncle', 'pro'], ['uncle', 'pro']];
 
 /** 時間剩這麼多時廣播 */
 const WARN_MS = 50_000;
@@ -551,12 +558,7 @@ export class Game {
     stow(): Catch[] {
         const got = this.fishing.stow();
         this.keep(got, this.save, this.out, this.match);
-        const { duel } = this;
-        if (duel?.on && got.length) {
-            duel.mine += got.length;
-            this.out.push({ type: 'duelMine', id: duel.id });
-            this.settleDuel(false);
-        }
+        if (this.duel?.on && got.length) this.scoreDuel('mine', got.length);
         return got;
     }
 
@@ -566,21 +568,28 @@ export class Game {
         const { duel } = this;
         if (!duel || duel.on) return false;
         Object.assign(duel, { on: true, leftMs: DUEL_MS });
-        // 從現在開始算，他剛好要中的那一隻不算數
-        const npc = this.npcs.find((n) => n.id === duel.id)!;
-        npc.pullingMs = 0;
-        npc.nextMs = this.nextPull(npc.id);
+        this.freshStart(duel.id);
         this.out.push({ type: 'duelOn', id: duel.id });
         return true;
     }
     private askDuel(): void {
         const { save } = this;
         this.duelAt = Infinity;
-        if (save.ticketMs < DUEL_ASK_MS + DUEL_MS / 2) return;
-        const near = DUEL_BY_RANK[Math.min(save.rank, DUEL_BY_RANK.length - 1)]!.filter((id) => this.npcs.some((n) => n.id === id));
-        if (!near.length) return;
-        this.duel = { id: this.rng.pick(near), on: false, leftMs: DUEL_ASK_MS, mine: 0, theirs: 0 };
-        this.out.push({ type: 'duelAsk', id: this.duel.id });
+        if (save.ticketMs < DUEL_ASK_MS + DUEL_MS + DUEL_EXTRA_MS) return;
+        const able = DUEL_BY_RANK[Math.min(save.rank, DUEL_BY_RANK.length - 1)]!.filter((id) => this.npcs.some((n) => n.id === id));
+        if (!able.length) return;
+        // 真的比賽都是跟正對面的人比：抬頭就看得到他。同一岸、轉角的排最後
+        const facing = able.filter((id) => this.acrossFrom(id) < Infinity);
+        const id = facing.length ? facing.reduce((a, b) => (this.acrossFrom(b) < this.acrossFrom(a) ? b : a)) : this.rng.pick(able);
+        this.duel = { id, on: false, extra: false, leftMs: DUEL_ASK_MS, mine: 0, theirs: 0 };
+        this.out.push({ type: 'duelAsk', id });
+    }
+    /** 這個人離你的正對面偏幾公尺；不在對岸是無限遠 */
+    private acrossFrom(id: NpcId): number {
+        const me = this.seat!;
+        const { seat } = this.npcs.find((n) => n.id === id)!;
+        if (Math.cos(seat.yaw - me.yaw) > -0.5) return Infinity;
+        return Math.abs((seat.x - me.x) * Math.cos(me.yaw) - (seat.z - me.z) * Math.sin(me.yaw));
     }
     private tickDuel(ms: number): void {
         // 線在水裡的時候眼睛要看浮標，等他收竿了再來問
@@ -588,26 +597,54 @@ export class Game {
         if (!this.duel && this.save.window.ms >= this.duelAt && calm && this.blackoutMs <= 0 && !this.fishing.stalked) this.askDuel();
         const { duel } = this;
         if (!duel) return;
+        const was = duel.leftMs;
         if (duel.on || calm) duel.leftMs -= ms;
-        // 時間到了但正在拉，讓他拉完
-        if (duel.leftMs > 0 || (duel.on && this.finishing)) return;
-        if (duel.on) this.settleDuel(true);
-        else {
+        if (!duel.on) {
+            // 拖到單子剩的時間不夠比完，他就不等了
+            if (duel.leftMs > 0 && this.save.ticketMs >= DUEL_MS + DUEL_EXTRA_MS) return;
             this.duel = null;
             this.out.push({ type: 'duelGone', id: duel.id });
+            return;
         }
+        if (!duel.extra && was > DUEL_HURRY_MS && duel.leftMs <= DUEL_HURRY_MS) this.out.push({ type: 'duelHurry', id: duel.id });
+        if (duel.leftMs > 0) return;
+        if (was > 0) this.out.push({ type: 'duelTime', id: duel.id });
+        // 哨音響了，沒動靜的收竿；浮標已經在動、正在拉的，讓他弄完
+        this.fishing.reel();
+        const { phase } = this.fishing;
+        if (phase === 'flying' || phase === 'bite' || this.finishing) return;
+        if (duel.mine === duel.theirs && !duel.extra) this.extraTime(duel);
+        else this.settleDuel(was > 0 && !duel.extra);
     }
-    /** `over`：時間到了，沒到幾隻也要算 */
-    private settleDuel(over: boolean): void {
-        const { id, mine, theirs } = this.duel!;
-        if (!over && mine < DUEL_GOAL && theirs < DUEL_GOAL) return;
+    /** 平手：兩個人都重新下竿，先釣到一隻的贏 */
+    private extraTime(duel: Duel): void {
+        Object.assign(duel, { extra: true, leftMs: DUEL_EXTRA_MS });
+        this.freshStart(duel.id);
+        this.out.push({ type: 'duelExtra', id: duel.id });
+    }
+    /** 從現在開始算，他剛好要中的那一隻不算數 */
+    private freshStart(id: NpcId): void {
+        const npc = this.npcs.find((n) => n.id === id)!;
+        npc.pullingMs = 0;
+        npc.nextMs = this.nextPull(id);
+    }
+    /** 有人釣到了：加賽的時候一隻就分勝負 */
+    private scoreDuel(who: 'mine' | 'theirs', count: number): void {
+        const duel = this.duel!;
+        duel[who] += count;
+        this.out.push({ type: who === 'mine' ? 'duelMine' : 'duelTheirs', id: duel.id });
+        if (!duel.extra) return;
+        this.fishing.reel();
+        this.settleDuel();
+    }
+    private settleDuel(atWhistle = false): void {
+        const { id, mine, theirs, extra } = this.duel!;
         this.duel = null;
-        if (mine > theirs) {
-            this.save.stats.duels++;
-            this.out.push({ type: 'duelWon', id });
-            this.gift(this.save, this.out, 'duel');
-            this.award(this.save);
-        } else this.out.push({ type: mine === theirs ? 'duelDraw' : 'duelLost', id });
+        this.out.push({ type: mine > theirs ? 'duelWon' : mine < theirs ? 'duelLost' : 'duelDraw', id, mine, theirs, atWhistle, extra });
+        if (mine <= theirs) return;
+        this.save.stats.duels++;
+        this.gift(this.save, this.out, 'duel');
+        this.award(this.save);
     }
 
     /** 要寫進存檔的樣子：還掛在手上的當作已經進網子，看戰利品看到一半關掉也不會不見 */
@@ -826,7 +863,7 @@ export class Game {
             this.out.push({ type: 'timeWarning' });
         }
         if (save.ticketMs <= 0 && !this.finishing) {
-            if (this.duel?.on) this.settleDuel(true);
+            if (this.duel?.on) this.settleDuel();
             this.duel = null;
             this.out.push({ type: 'ticketEnd', hour: this.closeTicket() });
         }
@@ -837,7 +874,7 @@ export class Game {
         this.pool.stock();
         const ribbons = (this.save.window.ribbons = this.rng.chance(RIBBON_CHANCE) ? this.rng.int(1, 3) : 0);
         this.blackoutAt = this.save.rank > 0 && this.rng.chance(BLACKOUT_CHANCE) ? this.rng.range(60_000, HOUR_MS - 60_000) : Infinity;
-        this.duelAt = this.save.stats.caught >= DUEL_FROM_CAUGHT && this.rng.chance(DUEL_CHANCE) ? this.rng.range(35_000, 150_000) : Infinity;
+        this.duelAt = this.save.stats.caught >= DUEL_FROM_CAUGHT && this.rng.chance(DUEL_CHANCE) ? this.rng.range(...DUEL_AT) : Infinity;
         this.out.push({ type: 'stock', ribbons });
     }
 
@@ -970,11 +1007,8 @@ export class Game {
             if (n.nextMs > 0) continue;
             n.pullingMs = NPC_PULL_MS;
             this.out.push({ type: 'npc', id: n.id });
-            if (this.duel?.on && this.duel.id === n.id && this.isFishing) {
-                this.duel.theirs++;
-                this.out.push({ type: 'duelTheirs', id: n.id });
-                this.settleDuel(false);
-            }
+            // 哨音以後起的不算
+            if (this.duel?.on && this.duel.id === n.id && this.isFishing && this.duel.leftMs > 0) this.scoreDuel('theirs', 1);
         }
     }
 }

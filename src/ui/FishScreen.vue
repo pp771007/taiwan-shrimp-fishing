@@ -2,9 +2,10 @@
 import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { HOUR_MS, RIVALS } from '../engine/balance.ts';
-import { DUEL_GOAL } from '../engine/game.ts';
 import CatchCard from './CatchCard.vue';
+import DuelBar from './DuelBar.vue';
 import DuelCard from './DuelCard.vue';
+import DuelEnd from './DuelEnd.vue';
 import Coins from './Coins.vue';
 import GuideHand from './GuideHand.vue';
 import Icon from './Icon.vue';
@@ -12,7 +13,7 @@ import Words from './Words.vue';
 import { clock, jin, rivalFaces } from './text.ts';
 
 const s = useSession();
-const { g, card } = s;
+const { g, card, finale } = s;
 const LOW_MS = 50_000;
 const FLY_MS = 480;
 /** 兩行字，第一次看到的人讀得完：中文字幕一秒最多九個字，再加上眼睛轉過去的時間 */
@@ -61,17 +62,25 @@ const ranking = computed(() => {
     if (!m) return [];
     return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: g.value.save.me.name, count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
-const fighting = computed(() => g.value.fishing.phase === 'fight');
+/** 釣起來的一離水就算進條子，不等收進網子。加賽輸的時候條子留到蓋輸贏，看得到是哪一隻推過去的 */
+const pk = computed(() => {
+    const { duel } = g.value;
+    if (duel?.on) return { id: duel.id, mine: duel.mine + (card.value?.items.length ?? 0), theirs: duel.theirs, leftMs: duel.leftMs, extra: duel.extra };
+    const { value: f } = finale;
+    return f?.extra && !f.sealed ? { id: f.id, mine: f.mine, theirs: f.theirs, leftMs: undefined, extra: true } : null;
+});
+/** 加賽被對手先釣走的時候，自己可能還在拉：看輸贏的那幾秒畫面照常，條子才看得到 */
+const fighting = computed(() => g.value.fishing.phase === 'fight' && !finale.value);
 /** 下面那排鈕晚一格才組：整個畫面一次組完，慢的手機坐下來會頓 */
 const settled = ref(false);
 /** 組好畫面的那一格自己也會叫一次 `onFrame`，第二次才是下一格 */
 let frames = 0;
 /** 線在水裡：眼睛只看浮標，其他的退到後面 */
-const watching = computed(() => g.value && s.watching);
+const watching = computed(() => g.value && s.watching && !finale.value);
 </script>
 
 <template>
-    <div class="fish" :class="{ watching, fighting, landed: card }">
+    <div class="fish" :class="{ watching, fighting, landed: card, finale }">
         <div class="top">
             <div class="row">
                 <button class="led" :class="{ low: left < LOW_MS }" :aria-label="`暫停，還剩 ${clock(left)}`" @click="s.sheet.value = 'time'"><i class="pause" />{{ clock(left) }}</button>
@@ -83,12 +92,8 @@ const watching = computed(() => g.value && s.watching);
             <ol v-if="g.match" class="score">
                 <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span :class="{ who: r.id === 'me' }">{{ r.name }}</span><b>{{ r.count }}</b></li>
             </ol>
-            <div v-else-if="g.duel?.on" class="goal duel" role="img" :aria-label="`你 ${g.duel.mine} 隻，對手 ${g.duel.theirs} 隻，先到 ${DUEL_GOAL} 隻的贏`">
-                <img :src="s.face('me')" alt="" /><span class="pips"><i v-for="i in DUEL_GOAL" :key="i" :class="{ got: g.duel.mine >= i }" /></span>
-                <b>{{ clock(g.duel.leftMs) }}</b>
-                <span class="pips"><i v-for="i in DUEL_GOAL" :key="i" :class="{ got: g.duel.theirs > DUEL_GOAL - i }" /></span><img :src="s.face(g.duel.id)" alt="" />
-            </div>
-            <div v-else-if="rival" class="goal next" :class="{ telling }">
+            <DuelBar v-else-if="pk" v-bind="pk" :calm="watching" />
+            <div v-else-if="rival && !finale" class="goal next" :class="{ telling }">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <div>
                     <p class="now">這小時 <b ref="num">{{ shown }}</b> 克</p>
@@ -99,7 +104,7 @@ const watching = computed(() => g.value && s.watching);
         </div>
 
         <Transition name="fade">
-            <div v-if="settled && !card && !fighting" class="tools">
+            <div v-if="settled && !card && !fighting && !finale" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon name="rod" /><span class="tape">裝備</span><span class="count bait"><Icon :name="`bait:${g.save.bait}`" /><template v-if="uses">{{ uses }}</template></span></button>
                 <button v-if="g.save.sip || drinks" class="cell" data-bag="drink" @click="s.sheet.value = 'drinks'">
@@ -114,6 +119,7 @@ const watching = computed(() => g.value && s.watching);
         <b v-if="gain" :key="gain.key" class="gain" aria-hidden="true" :style="{ '--from': gain.from, '--to': gain.to, animationDuration: `${FLY_MS}ms` }">+{{ gain.g }}</b>
         <GuideHand />
         <Transition name="rise"><DuelCard v-if="g.duel && !g.duel.on && g.fishing.phase === 'ready'" /></Transition>
+        <DuelEnd v-if="finale" :end="finale" />
         <!-- 旁邊的人拿手機拍一張 -->
         <i v-if="card?.cheer === 'grand' && s.tally.value >= 1" class="flash" />
         <Transition name="rise"><CatchCard v-if="card" :card="card" /></Transition>
@@ -125,10 +131,12 @@ const watching = computed(() => g.value && s.watching);
 .fish { position: absolute; inset: 0; overflow: hidden; }
 .top { position: absolute; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .led:not(.low), .right, .goal, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
+/* 下了竿鏡頭會往前，對手的臉剛好到條子的位置：設定和錢都收起來了，條子縮小讓到那裡去 */
+.duel { transition: opacity 0.35s, visibility 0.35s, width 0.35s, margin 0.35s; }
 /* 時間後面是跑馬燈和價目表，變透明會跟它們的字疊在一起，所以是變暗 */
 .watching .led:not(.low) { filter: brightness(0.45); }
 .watching :is(.duel, .score, .tools) { opacity: 0.4; }
-.watching :is(.right, .goal:not(.duel)), .fighting :is(.duel, .score) { opacity: 0; visibility: hidden; }
+.watching :is(.right, .goal), .fighting :is(.duel, .score) { opacity: 0; visibility: hidden; }
 .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; width: 100%; }
 .right { flex: 1 0 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .pause { flex: none; width: 13px; height: 17px; margin-right: 9px; border: solid currentColor; border-width: 0 4.5px; }
@@ -144,12 +152,6 @@ const watching = computed(() => g.value && s.watching);
 .faces { flex: none; display: flex; }
 .faces img { width: 52px; height: 52px; border: 2.5px solid #fff; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
 .faces img + img { margin-left: -14px; rotate: 4deg; }
-.duel { gap: 9px; padding: 5px 12px 6px; background: var(--grain), var(--neon); }
-.duel img { width: 42px; height: 42px; border-radius: 3px; background: #a9cfe8; box-shadow: 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; }
-.duel b { min-width: 2.4em; color: var(--red); font-size: 20px; font-weight: 400; font-variant-numeric: tabular-nums; text-align: center; }
-.pips { display: flex; gap: 5px; }
-.pips i { width: 19px; height: 19px; border: 2.4px solid var(--ink); border-radius: 50%; background: #fffdf0; }
-.pips .got { background: var(--red); animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes pip { from { scale: 2.2; } }
 .bar { display: block; height: 15px; margin-block: 2px 3px; background: var(--ruler) 0 100% / 8px 15px repeat-x; }
 .bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); }
