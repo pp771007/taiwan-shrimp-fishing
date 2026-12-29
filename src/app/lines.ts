@@ -2,8 +2,8 @@
 import type { DeedId } from '../engine/deeds.ts';
 import type { NpcId } from '../engine/game.ts';
 
-/** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、鎮店蝦、下戰帖、比輸你、比贏你 */
-export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat';
+/** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、鎮店蝦、下戰帖、比輸你、比贏你、垃圾車來了、別人喊垃圾車的時候接一句 */
+export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat' | 'truck' | 'trash';
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
@@ -24,6 +24,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dare: ['少年仔，輸贏一下。', '來，讓你見識一下。'],
         beaten: ['有夠厲害，這罐給你。', '老了，手慢了。'],
         beat: ['薑是老的辣。'],
+        truck: ['垃圾車來了，緊喔！'],
+        trash: ['放著，我收竿再去倒。'],
     },
     kid: {
         idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！'],
@@ -42,6 +44,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dare: ['我們來比賽！', '你敢跟我比嗎？'],
         beaten: ['再一次！再一次啦！', '我的彈珠汽水……'],
         beat: ['我贏了！阿公我贏了！'],
+        truck: ['垃圾車來了！垃圾車來了！'],
+        trash: ['阿公，垃圾還在家裡！'],
     },
     him: {
         idle: ['我以前釣很多，今天讓妳。', '老闆說好釣，他每次都說好釣。', '今天大跌倒，不要問。'],
@@ -58,6 +62,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dare: ['欸，比一場，她在看。'],
         beaten: ['我剛剛手滑。'],
         beat: ['看到沒，這就是手感。'],
+        truck: ['欸，垃圾車來了！'],
+        trash: ['你去倒啦，我在等訊號。'],
     },
     her: {
         idle: ['你不是說你很會嗎？', '釣這麼久，用買的比較便宜。', '等一下要吃鹽酥雞喔。'],
@@ -72,6 +78,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dare: ['跟我比好了，他太弱了。'],
         beaten: ['你好強喔。'],
         beat: ['嘿嘿，承讓。'],
+        truck: ['垃圾車來了，你去倒。'],
+        trash: ['你又忘記拿出來了喔？'],
     },
     pro: {
         idle: ['先看流水，再看人。', '我的鉤子一支三千。', '沒訊號就換點，不要死守。'],
@@ -88,6 +96,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dare: ['敢不敢跟我比？', '練習賽，來。'],
         beaten: ['……我回去練。'],
         beat: ['差距就在這裡。'],
+        truck: ['垃圾車，每天都這麼準。'],
+        trash: ['專心，垃圾明天再倒。'],
     },
     rider: {
         idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '剛剛放槍，當作沒看到喔。'],
@@ -105,6 +115,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dare: ['比一場？我還有十分鐘。'],
         beaten: ['好啦，五星好評。'],
         beat: ['已送達。'],
+        truck: ['垃圾車來了，借過借過！'],
+        trash: ['我剛剛還跟在它後面。'],
     },
     teacher: {
         idle: ['腰打直，眼睛看前面。', '以前學生比蝦子難帶。'],
@@ -117,6 +129,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         lose: ['沒關係，再練。'],
         early: ['還沒吹哨就跑，犯規。'],
         king: ['全體起立！'],
+        truck: ['垃圾車來了，值日生呢？'],
+        trash: ['資源回收要分類喔。'],
     },
     chef: {
         idle: ['這池的可以做胡椒蝦。', '火要大，蝦要活。'],
@@ -130,6 +144,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         big: ['這隻要剖開來烤。'],
         lose: ['到嘴的又飛了。'],
         king: ['這隻我不敢下鍋。'],
+        truck: ['垃圾車來了，廚餘拿出去！'],
+        trash: ['蝦殼要另外包好。'],
     },
 };
 
@@ -152,6 +168,9 @@ export const BOSS = {
     stock: ['放蝦喔！', '來，放蝦！'],
     /** 有人喊沒蝦 */
     dry: ['剛剛才倒一整桶！', '有啦，在水裡。', '整點就放，再等一下。', '你昨天也這樣講。'],
+    truck: ['垃圾車來了，要倒的快去！'],
+    /** 有人喊垃圾車來了 */
+    trash: ['店裡的我等一下拿去倒。', '蝦頭不要丟我桶子裡。'],
     ticket: ['位子自己挑，有空的就坐。', '還有時間，趕快坐。'],
     net: ['有喔？拿來秤。', '來，放秤上。'],
     bigNet: ['釣這麼多，你是來上班的喔。', '留幾隻給別人釣啦。'],
