@@ -50,6 +50,8 @@ export class Desk {
     readonly music: GainNode;
     /** 音樂從天花板的喇叭放出來：坐在池邊聽起來悶一點、遠一點 */
     readonly speaker: BiquadFilterNode;
+    /** 外面有別的音樂經過，店裡的先讓開 */
+    readonly duck: GainNode;
     readonly sfx: GainNode;
     readonly room: ConvolverNode;
     readonly noise: AudioBuffer;
@@ -82,7 +84,8 @@ export class Desk {
         this.speaker = ctx.createBiquadFilter();
         this.speaker.type = 'lowpass';
         this.speaker.frequency.value = 9000;
-        this.speaker.connect(this.music);
+        this.duck = ctx.createGain();
+        this.speaker.connect(this.duck).connect(this.music);
         this.music.connect(out);
 
         this.room = ctx.createConvolver();
