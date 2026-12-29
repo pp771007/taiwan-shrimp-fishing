@@ -58,7 +58,8 @@ for (const { name, slow, look } of SCREENS) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
     const opened = () => page.waitForFunction('window.session && !document.getElementById("shutter")', null, { timeout: 60_000 });
-    await page.goto('http://localhost:5231/');
+    // 埠被別的程式借走的時候會自己換一個
+    await page.goto(server.resolvedUrls.local[0]);
     await opened();
     // 有名字、有買時間的老客人，下次再來
     await page.evaluate(() => {
