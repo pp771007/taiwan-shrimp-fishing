@@ -9,7 +9,7 @@ import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
-import { photograph } from '../world/shrimp.ts';
+import { carve, photograph } from '../world/shrimp.ts';
 import { SHOW_MS, type Stage } from '../world/pour.ts';
 import { showcase, type Shown } from '../world/showcase.ts';
 import type { Place } from '../world/stroll.ts';
@@ -1141,7 +1141,7 @@ export class Session {
 
     photo(species: SpeciesId, color?: ColorId): string {
         const key = `${species}:${color ?? ''}`;
-        void this.darkroom.wash(key, () => photograph(this.world.renderer, this.world.env, species, 360, color));
+        void this.darkroom.wash(key, () => photograph(this.world.renderer, this.world.env, species, 360, color), { carve: () => carve(species, color) });
         return this.darkroom.prints.get(key) ?? BLANK;
     }
     face(id: PersonId | 'me'): string {
@@ -1167,14 +1167,14 @@ export class Session {
     }
     private display(skin: FlairSkin, now = false): Promise<string> {
         const { renderer, env } = this.world;
-        return this.darkroom.wash(this.skinKey(skin), () => showcase(renderer, env, { ...skin, rod: this.game.save.rod } as Shown), now);
+        return this.darkroom.wash(this.skinKey(skin), () => showcase(renderer, env, { ...skin, rod: this.game.save.rod } as Shown), { now });
     }
     /** 換了造型就是另一張 */
     private faceKey(id: PersonId | 'me'): string {
         return id === 'me' ? JSON.stringify(this.g.value.save.me.look) : id;
     }
     private pose(id: PersonId | 'me', now = false): Promise<string> {
-        return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);
+        return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), { now });
     }
     /** 拉開鐵門之前先把每一類照片拍過一張，畫法準備好了後面才不會頓。榜上的人都要先拍：捏一個人要花一點時間，進店以後才做會頓 */
     async prepare(): Promise<void> {
@@ -1182,7 +1182,7 @@ export class Session {
         const { renderer, env } = this.world;
         await Promise.allSettled([
             ...honors(this.game.save).flatMap((r) => r.faces).map((id) => this.pose(id, true)),
-            ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
+            ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), { now: true })),
             ...([{ kind: 'float', id: 'classic' }, { kind: 'watch', id: 'tv' }] as const).map((what) => this.display(what, true)),
         ]);
         await this.syncRoll();

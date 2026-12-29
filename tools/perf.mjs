@@ -1,4 +1,4 @@
-// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 走路 → 照鏡子 → 坐下 → 放蝦 → 下竿 → 上岸。有一段不夠順就以 1 結束。
+// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 開圖鑑 → 走路 → 照鏡子 → 坐下 → 放蝦 → 下竿 → 上岸。有一段不夠順就以 1 結束。
 // 用法：npm run perf。playwright 不在這個專案裡，裝在上一層資料夾；沒有的話 npm i --no-save playwright
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -15,7 +15,12 @@ const SCREENS = [
 ];
 const STEPS = [
     ['首頁', () => {}],
+    // 每一種蝦都是第一次捏、第一次拍
+    ['開圖鑑', () => {
+        window.session.sheet.value = 'dex';
+    }],
     ['走路', () => {
+        window.session.sheet.value = null;
         window.session.toSeats();
         window.session.world.stroll.go({ x: 2.9, z: -4 });
     }],
@@ -66,6 +71,8 @@ for (const { name, slow, look } of SCREENS) {
         const { game } = window.session;
         Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'strike', 'fight'] });
         game.save.me.name = '阿蝦';
+        // 公蝦留著沒釣過，最後上岸的那隻才會有第一次釣到的慶祝
+        for (const id of ['female', 'roe', 'soft', 'kuruma', 'blue', 'ribbon', 'remote', 'bigbro', 'king']) game.save.dex[id] = { count: 1, bestG: 60 };
         window.session.persist();
     });
     await page.reload();

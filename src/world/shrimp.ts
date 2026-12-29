@@ -95,6 +95,24 @@ interface Model {
 }
 /** 捏一隻要十幾毫秒，慢的手機五十幾，而且都在上鉤那一刻：同一種只捏一次 */
 const models = new Map<string, Model>();
+/** 捏到一半的 */
+const carving = new Map<string, Generator<void, Model>>();
+const modelKey = (species: SpeciesId, color?: ColorId) => `${species}:${color ?? ''}`;
+const lookOf = (species: SpeciesId, color?: ColorId): Look => ({ ...LOOKS[species], ...(color && TINTS[color]) });
+
+/** 先把零件捏好，拍照的時候才不會頓：一次捏一塊。捏到一半牠真的上鉤了，剩下的會當場捏完 */
+export function* carve(species: SpeciesId, color?: ColorId): Generator<void, void> {
+    const key = modelKey(species, color);
+    while (!models.has(key)) {
+        let job = carving.get(key);
+        if (!job) carving.set(key, (job = Shrimp.sculpt(species, lookOf(species, color))));
+        const { done, value } = job.next();
+        if (done) {
+            models.set(key, value);
+            carving.delete(key);
+        } else yield;
+    }
+}
 
 /** 一片殼：上面拱起來、兩側垂下去蓋住腳 */
 function plate(w: number, h: number, len: number): THREE.BufferGeometry {
@@ -127,15 +145,16 @@ export class Shrimp {
         this.species = species;
         this.color = color;
         const tint = color && TINTS[color];
-        const look: Look = { ...LOOKS[species], ...tint };
+        const look = lookOf(species, color);
         const mat = (this.mat = shellMaterial(look.alpha ?? 1, this.cook));
         if (tint) {
             mat.metalness = tint.metal ?? 0.05;
             mat.emissive.set(tint.glow);
         }
-        const key = `${species}:${color ?? ''}`;
-        let model = models.get(key);
-        if (!model) models.set(key, (model = Shrimp.sculpt(species, look)));
+        // 還沒捏好的部分一次捏完
+        const steps = carve(species, color);
+        while (!steps.next().done);
+        const model = models.get(modelKey(species, color))!;
         const solid = (geo: THREE.BufferGeometry) => {
             const m = new THREE.Mesh(geo, mat);
             m.castShadow = true;
@@ -174,7 +193,8 @@ export class Shrimp {
         this.pose(0.3);
     }
 
-    private static sculpt(species: SpeciesId, look: Look): Model {
+    /** 捏一塊停一下，要一次做完還是分好幾格做由叫的人決定 */
+    static *sculpt(species: SpeciesId, look: Look): Generator<void, Model> {
         const { shell, band, belly, fat } = look;
         const head = look.head ?? shell;
 
@@ -214,18 +234,26 @@ export class Shrimp {
             front.add(tube([[s * 0.03, -0.06, 0.35], [s * 0.05, -0.11, 0.42], [s * 0.035, -0.1, 0.5]], 0.008, 10, 6), belly);
         }
 
+        yield;
+        const shellFront = front.build();
+        yield;
+
         const eyes = new Batch();
         for (const s of [-1, 1]) {
             eyes.add(ball(0.0265, 16), '#120c10', { x: s * 0.078, y: 0.076, z: 0.5 }, 'plastic');
             eyes.add(ball(0.0075, 8), '#ffffff', { x: s * 0.084, y: 0.088, z: 0.522 }, 'glow');
         }
 
+        yield;
+
         // 長鬚
         const feelers = new Part();
         for (const s of [-1, 1]) feelers.add(tube([[0, 0, 0], [s * 0.1, 0.05, 0.16], [s * 0.3, 0.17, 0.1], [s * 0.48, 0.2, -0.22], [s * 0.6, 0.1, -0.62]], 0.0042, 34, 5), look.tail, { x: s * 0.036, y: 0.004 });
 
         // 大螯
-        const claws = [-1, 1].map((s) => {
+        const claws: THREE.BufferGeometry[] = [];
+        for (const s of [-1, 1]) {
+            yield;
             const L = look.clawLen;
             const F = look.clawFat;
             const k = species === 'blue' && s < 0 ? 0.86 : 1;
@@ -245,11 +273,13 @@ export class Shrimp {
             arm.add(tube([[s * 0.134, 0.056, tip], [s * 0.15, 0.064, tip + reach * 0.5], [s * 0.118, 0.06, tip + reach]], 0.0125 * F, 12, 7), look.claw, {}, () => 0.86);
             arm.add(tube([[s * 0.108, 0.05, tip], [s * 0.086, 0.052, tip + reach * 0.45], [s * 0.104, 0.056, tip + reach * 0.92]], 0.0105 * F, 12, 7), look.claw, {}, () => 0.86);
             for (let i = 0; i < 4; i++) arm.add(new THREE.ConeGeometry(0.0055 * F, 0.016 * F, 5), belly, { x: s * (0.15 + 0.004 * (i % 2)), y: 0.05, z: wrist[2] + palm * (0.2 + i * 0.22), rz: s * -Math.PI / 2 });
-            return arm.build();
-        });
+            claws.push(arm.build());
+        }
 
         // 身體六節
-        const joints = [0, 1, 2, 3, 4, 5].map((i) => {
+        const joints: THREE.BufferGeometry[] = [];
+        for (let i = 0; i < 6; i++) {
+            yield;
             const w = (0.108 - i * 0.0095) * fat;
             const h = (0.112 - i * 0.0085) * fat;
             const seg = new Part();
@@ -265,8 +295,9 @@ export class Shrimp {
                     seg.add(ball(0.0165, 7), e % 3 ? '#ff7f2e' : '#ff9d45', { x: Math.cos(a) * w * 0.62 * r, y: -h * 0.86 - 0.012 * (e % 3), z: -SEG / 2 + Math.sin(a) * SEG * 0.62 * r });
                 }
             }
-            return seg.build();
-        });
+            joints.push(seg.build());
+        }
+        yield;
         // 尾扇
         const tail = new Part();
         tail.add(plate(0.029, 0.015, 0.105), look.stripes ? look.claw : band, { z: -0.085, y: 0.012 });
@@ -276,10 +307,9 @@ export class Shrimp {
             tail.add(plate(0.038, 0.0085, 0.088), look.tail, { x: s * 0.088, z: -0.062, ry: s * 0.8, y: -0.002 }, sheen);
         }
 
-        return {
-            front: front.build(), eyes: eyes.build(), feelers: feelers.build(), claws, joints, tail: tail.build(),
-            extra: look.extra ? Shrimp.dress(look.extra, fat) : null,
-        };
+        const rest = { front: shellFront, eyes: eyes.build(), feelers: feelers.build(), claws, joints, tail: tail.build() };
+        yield;
+        return { ...rest, extra: look.extra ? Shrimp.dress(look.extra, fat) : null };
     }
 
     private static dress(kind: NonNullable<Look['extra']>, fat: number): THREE.Group {
