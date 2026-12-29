@@ -69,13 +69,14 @@ const pk = computed(() => {
     const { value: f } = finale;
     return f?.extra && !f.sealed ? { id: f.id, mine: f.mine, theirs: f.theirs, leftMs: undefined, extra: true } : null;
 });
-const fighting = computed(() => g.value.fishing.phase === 'fight');
+/** 加賽被對手先釣走的時候，自己可能還在拉：看輸贏的那幾秒畫面照常，條子才看得到 */
+const fighting = computed(() => g.value.fishing.phase === 'fight' && !finale.value);
 /** 下面那排鈕晚一格才組：整個畫面一次組完，慢的手機坐下來會頓 */
 const settled = ref(false);
 /** 組好畫面的那一格自己也會叫一次 `onFrame`，第二次才是下一格 */
 let frames = 0;
 /** 線在水裡：眼睛只看浮標，其他的退到後面 */
-const watching = computed(() => g.value && s.watching);
+const watching = computed(() => g.value && s.watching && !finale.value);
 </script>
 
 <template>
