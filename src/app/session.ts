@@ -48,6 +48,8 @@ export interface Shout {
     sub?: string;
     tone: 'good' | 'bad' | 'plain';
     key: number;
+    /** 寫的是比分：還掛著的時候比分變了，字要跟著變 */
+    score?: true;
 }
 /** 沒什麼吃到的原因：焦了、沒熟、放太少隻 */
 export type Uneaten = 'burnt' | 'raw' | 'few';
@@ -492,6 +494,8 @@ export class Session {
             else if (cue === 'truck') this.retort(who, 'trash', 'trash');
         }
         if (this.shout.value && (this.shoutLeft -= ms) <= 0) this.shout.value = null;
+        const { value: shout } = this.shout;
+        if (shout?.score && shout.sub !== this.scoreNow) this.shout.value = { ...shout, sub: this.scoreNow };
         // 後面這些是有東西入帳、規則變了：被獎狀或紙蓋住的時候不倒數，不然等他關掉已經不見了
         if (this.paused) return;
         this.weigh(ms);
@@ -770,7 +774,7 @@ export class Session {
                 const { mine, theirs } = game.duel!;
                 audio.announce(8);
                 this.world.hall.ticker.say(`剩 20 秒 ${mine} 比 ${theirs}`, '#ff5a5a');
-                if (!this.watching) this.yell('剩 20 秒', 'plain', `${mine} 比 ${theirs}`);
+                if (!this.watching) this.yellScore();
                 break;
             }
             case 'duelTime': audio.play('timeUp'); break;
@@ -809,16 +813,11 @@ export class Session {
             case 'matchHalf':
                 this.world.hall.ticker.say('比賽剩一半 再放一次蝦', '#7dff9a');
                 break;
-            case 'matchHurry': {
-                const race = standings(game.match!, '');
-                const at = race.findIndex((r) => r.id === 'me');
-                const [first, second] = race as [Placing, Placing];
-                const gap = at ? first.count - race[at]!.count : first.count - second.count;
+            case 'matchHurry':
                 audio.announce(8);
-                this.world.hall.ticker.say(`剩 20 秒 ${at ? first.name : `${this.seatNo} 號`} ${first.count} 隻 領先`, '#ff5a5a');
-                if (!this.watching) this.yell('剩 20 秒', 'plain', `第 ${at + 1} 名，${gap ? `${at ? '差' : '贏'} ${gap} 隻` : '同隻數比重量'}`);
+                this.world.hall.ticker.say('蝦王賽 剩 20 秒', '#ff5a5a');
+                if (!this.watching) this.yellScore();
                 break;
-            }
             case 'matchTime': audio.play('timeUp'); break;
             case 'matchEnd': {
                 const { won } = game.match!;
@@ -872,6 +871,20 @@ export class Session {
     yell(text: string, tone: Shout['tone'], sub?: string): void {
         this.shout.value = { text, tone, key: ++this.key, ...(sub ? { sub } : {}) };
         this.shoutLeft = SHOUT_MS + (sub ? 700 : 0);
+    }
+
+    private yellScore(): void {
+        this.yell('剩 20 秒', 'plain', this.scoreNow);
+        this.shout.value = { ...this.shout.value!, score: true };
+    }
+    /** 現在幾比幾；蝦王賽是第幾名、跟第一名差幾隻 */
+    private get scoreNow(): string {
+        const { match, duel } = this.game;
+        if (!match) return duel ? `${duel.mine} 比 ${duel.theirs}` : '';
+        const race = standings(match, '');
+        const at = race.findIndex((r) => r.id === 'me');
+        const gap = race[0]!.count - race[at || 1]!.count;
+        return `第 ${at + 1} 名，${gap ? `${at ? '差' : '贏'} ${gap} 隻` : '同隻數比重量'}`;
     }
 
     note(text: string, icon: string): void {
