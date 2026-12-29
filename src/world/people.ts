@@ -10,6 +10,7 @@ import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
 import { Batch, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
 import { glasses, type Bodies, type Outfit } from './outfit.ts';
+import { Shrimp } from './shrimp.ts';
 import { Skull } from './skull.ts';
 import { beard, outfitOf } from './wardrobe.ts';
 
@@ -202,6 +203,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 const SPREAD = 1.05;
 /** 坐著的人兩手握著竿子的地方，竿子從這裡往旁邊斜 */
 const GRASP = new THREE.Vector3(0.002, 0.148, 0.243);
+/** 竿尾，從握竿的地方量 */
+const TIP = new THREE.Vector3(0, 0.61, 1.584).sub(GRASP);
+/** 線從竿尾垂多長 */
+const LINE_M = 0.24;
+const LINE = new THREE.CylinderGeometry(0.0018, 0.0018, LINE_M, 4).translate(0, -LINE_M / 2, 0);
+const LINE_MAT = new THREE.MeshBasicMaterial({ color: '#dfeef0' });
+/** 客人釣到的都是最常見的那兩種，跟你釣到的是同一個模型。隔著池子看，放大一點才看得清楚 */
+const PREY = [['female', 56], ['male', 92], ['female', 64], ['male', 112]] as const;
+const PREY_SCALE = 1.25;
+/** 拉著的時候竿子往旁邊斜幾弧度，蝦才不會掛在他臉前面 */
+const PULL_LEAN = 0.24;
 
 export class Person {
     readonly root = new THREE.Group();
@@ -218,6 +230,10 @@ export class Person {
     /** 竿子跟釣上來的那隻，在 `arms` 裡面 */
     private readonly pole = new THREE.Group();
     private readonly catch: THREE.Group;
+    /** 掛著的那隻，釣到才做；`hauls` 釣過幾隻，`haul` 這一隻離水幾秒了 */
+    private prey: Shrimp | null = null;
+    private hauls = 0;
+    private haul = 0;
     private readonly phase: number;
     private pull = 0;
     /** 在替人高興，還剩幾秒 */
@@ -344,16 +360,11 @@ export class Person {
             const stick = rod.build(false);
             stick.position.copy(GRASP).negate();
             this.pole.position.copy(GRASP);
-            this.pole.add(stick, this.catch);
+            this.pole.add(stick);
             this.arms.add(this.pole);
-            const c = new Batch();
-            c.add(cyl(0.0018, 0.0018, 0.42, 4), '#dfeef0', { y: -0.21 }, 'plastic');
-            c.add(ball(0.03, 10), '#6d96a8', { y: -0.46, s: [0.9, 1.6, 0.9] }, 'plastic');
-            for (let i = 0; i < 4; i++) c.add(ball(0.026 - i * 0.003, 8), i % 2 ? '#517a8c' : '#6d96a8', { y: -0.51 - i * 0.026, z: i * i * 0.007 }, 'plastic');
-            c.add(ball(0.028, 8), '#e07a4a', { y: -0.605, z: 0.085, s: [1.1, 0.3, 0.8] }, 'plastic');
-            for (const s of [-1, 1]) c.add(tube([[s * 0.02, -0.44, 0], [s * 0.07, -0.5, 0.03], [s * 0.05, -0.61, 0.05]], 0.0075, 10, 6), '#3f74c4', {}, 'plastic');
-            this.catch.add(c.build(false));
-            this.catch.position.set(0, 0.61, 1.58).sub(GRASP);
+            this.catch.add(new THREE.Mesh(LINE, LINE_MAT));
+            // 掛在人身上、不掛在竿子上：蝦子永遠直直垂下來，也不會被胖瘦拉歪
+            this.root.add(this.catch);
             this.catch.visible = false;
         }
 
@@ -456,9 +467,9 @@ export class Person {
         this.head.rotation.x += this.droop * 0.34;
         this.head.rotation.y += this.droop * Math.sin(t * 5) * 0.2;
         this.torso.rotation.x = 0.05 + this.lean - this.pull * 0.13 + this.droop * 0.2 - this.raise * 0.06;
-        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.56 + Math.sin(t * 11) * 0.14) * (1 - this.pull * 0.4) - this.droop * 0.1;
-        // 竿子往旁邊斜，才不會擋在他臉前面
-        this.pole.rotation.y = this.raise * (0.68 + Math.sin(t * 5.5) * 0.12);
+        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.56 + Math.sin(t * 11) * 0.14) * (1 - this.pull * 0.8) - this.droop * 0.1;
+        // 竿子往旁邊斜，才不會擋在他臉前面。掛著蝦的少斜、少舉一點，不然蝦會跑出畫面
+        this.pole.rotation.y = this.raise * (0.68 - this.pull * 0.38 + Math.sin(t * 5.5) * (0.12 - this.pull * 0.08)) + this.pull * (1 - this.raise) * PULL_LEAN;
         // 手上沒竿子的才舉得起來
         if (this.stance === 'stand') {
             // 高興歸高興，手上有事就先做事
@@ -469,15 +480,39 @@ export class Person {
         this.arms.position.set(0, SHOULDER_Y * (1 - Math.cos(up)) + Math.sin(p * 1.6) * 0.0035, -SHOULDER_Y * Math.sin(up));
         if (this.stance === 'stand') this.stretch(dt);
         if (this.stance === 'walk') this.walk(dt);
-        this.catch.visible = this.pull > 0.4;
-        if (this.catch.visible) {
-            // 竿子怎麼轉，蝦子都是直直掛著
-            this.catch.rotation.set(Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
-            this.catch.quaternion.premultiply(turned.copy(this.arms.quaternion).multiply(this.pole.quaternion).invert());
-        }
+        this.dangle(dt, t);
         this.blink -= dt;
         if (this.blink < 0) this.blink = 2.2 + ((Math.sin(p * 11) + 1) * 2);
         this.face.show(this.blink < 0.11 || this.droop > 0.6, (this.talk > 0 && Math.sin(t * 17) > -0.15) || this.joy > 0);
+    }
+
+    /** 釣到的那隻掛在竿尾：剛離水彈得兇，慢慢變成抽一下停一下 */
+    private dangle(dt: number, t: number): void {
+        const { catch: hook } = this;
+        const show = this.stance === 'sit' && this.pull > 0.4;
+        if (show && !hook.visible) this.bait();
+        hook.visible = show;
+        if (!show) return;
+        this.haul += dt;
+        const wild = Math.max(0.12, 1 - this.haul / 1.3, 0.75 * Math.max(0, Math.sin(this.haul * 2.6 - 1.4)) ** 6);
+        this.pole.updateWorldMatrix(true, false);
+        this.root.worldToLocal(this.pole.localToWorld(hook.position.copy(TIP)));
+        hook.rotation.set(Math.sin(t * 2.9) * 0.05, Math.PI / 2 + Math.sin(t * 1.3 + this.phase) * 0.7, Math.sin(t * 3.7) * 0.07 + Math.sin(t * 19) * 0.12 * wild);
+        this.prey!.tick(dt, t + this.phase, wild);
+    }
+    private bait(): void {
+        this.haul = 0;
+        const [species, g] = PREY[(this.phase + this.hauls++) % PREY.length]!;
+        if (this.prey?.species === species) return;
+        this.prey?.dispose();
+        const { root } = (this.prey = new Shrimp(species, g));
+        root.scale.multiplyScalar(PREY_SCALE);
+        // 頭朝上，鉤在嘴上
+        root.rotation.x = -Math.PI / 2;
+        root.position.y = -LINE_M - 0.52 * root.scale.x;
+        // 店裡的影子只在有人換位子的時候重畫，掛著的這隻不可以留在地上
+        root.traverse((o) => (o.castShadow = false));
+        this.catch.add(root);
     }
 
     private walk(dt: number): void {
@@ -504,6 +539,7 @@ export class Person {
 
     dispose(): void {
         this.face.dispose();
+        this.prey?.dispose();
         drop(this.root);
     }
 }
