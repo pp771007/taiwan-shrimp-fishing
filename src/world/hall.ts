@@ -760,7 +760,8 @@ function fans(group: THREE.Group): THREE.Object3D[] {
         out.push(fan);
     }
     const ex = new Batch();
-    for (let i = 0; i < 5; i++) ex.add(box(0.24, 0.13, 0.012, 0.005), '#93a19d', { x: Math.cos(i * 1.2566) * 0.14, y: Math.sin(i * 1.2566) * 0.14, rz: i * 1.2566, rx: 0.4 }, 'metal');
+    // 每一片先自己斜、再繞一圈擺好。`rx` 和 `rz` 寫在一起的話五片會歪向同一邊，轉起來整台一起亮、一起暗。不用金屬：會輪流閃日光燈的倒影
+    for (let i = 0; i < 5; i++) ex.origin({ rz: i * 1.2566 }).add(box(0.24, 0.13, 0.012, 0.005), '#93a19d', { x: 0.14, rx: 0.4 });
     const blades = ex.build(false);
     const mount = new THREE.Group();
     mount.position.set(-ROOM.x + 0.17, 2.1, -2.3);
