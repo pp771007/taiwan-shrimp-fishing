@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
 import { RENEW_PRICE } from '../engine/balance.ts';
+import { standings } from '../engine/game.ts';
 import HourSlip from './HourSlip.vue';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
@@ -22,9 +23,7 @@ const leave = () => {
     s.toCounter();
 };
 const table = computed(() => {
-    if (m.value?.kind !== 'matchEnd') return [];
-    const { match } = m.value;
-    return [...match.rivals, { id: 'me', name: g.value.save.me.name, count: match.count, g: match.g }].sort((a, b) => b.count - a.count || b.g - a.g);
+    return m.value?.kind === 'matchEnd' ? standings(m.value.match, g.value.save.me.name) : [];
 });
 const COOKED = ['沒什麼吃到', '墊墊胃', '吃得剛好', '吃得好飽'];
 /** 贏了給獎狀，算帳給單子，其他老闆寫一張海報 */

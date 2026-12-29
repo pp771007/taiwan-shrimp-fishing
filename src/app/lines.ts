@@ -3,7 +3,8 @@ import type { DeedId } from '../engine/deeds.ts';
 import type { NpcId } from '../engine/game.ts';
 
 /** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、鎮店蝦、下戰帖、比輸你、比贏你、垃圾車來了、別人喊垃圾車的時候接一句 */
-export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat' | 'truck' | 'trash';
+/** `crowned`、`reign`：蝦王賽你拿冠軍、他拿冠軍 */
+export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat' | 'truck' | 'trash' | 'crowned' | 'reign';
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
@@ -26,6 +27,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['薑是老的辣。'],
         truck: ['垃圾車來了，緊喔！'],
         trash: ['放著，我收竿再去倒。'],
+        crowned: ['三十年了，換你坐這張椅子。', '少年仔，今天你是蝦王。'],
+        reign: ['蝦王還是我啦。'],
     },
     kid: {
         idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！'],
@@ -98,6 +101,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['差距就在這裡。'],
         truck: ['垃圾車，每天都這麼準。'],
         trash: ['專心，垃圾明天再倒。'],
+        crowned: ['冠軍給你，我回去練。'],
+        reign: ['冠軍，正常發揮。'],
     },
     rider: {
         idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '剛剛放槍，當作沒看到喔。'],
@@ -131,6 +136,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         king: ['全體起立！'],
         truck: ['垃圾車來了，值日生呢？'],
         trash: ['資源回收要分類喔。'],
+        crowned: ['滿分，全體鼓掌！'],
+        reign: ['冠軍示範，看清楚。'],
     },
     chef: {
         idle: ['這池的可以做胡椒蝦。', '火要大，蝦要活。'],
@@ -146,6 +153,8 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         king: ['這隻我不敢下鍋。'],
         truck: ['垃圾車來了，廚餘拿出去！'],
         trash: ['蝦殼要另外包好。'],
+        crowned: ['我服了，今天我炒給你吃。'],
+        reign: ['冠軍，今晚加菜！'],
     },
 };
 

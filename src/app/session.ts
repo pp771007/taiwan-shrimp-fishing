@@ -4,7 +4,7 @@ import { Audio, type Sound } from '../audio/audio.ts';
 import { TRIP_S, route } from '../audio/truck.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
-import { DUEL_HURRY_MS, EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
+import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import type { Beat, Deal } from '../world/counter.ts';
@@ -73,7 +73,7 @@ export interface Bubble {
     /** 為了什麼開口 */
     cue?: Cue;
 }
-/** 跟人比完的那幾秒：哨音、看他的反應、蓋上輸贏 */
+/** 跟人比完的那幾秒：哨音、看他的反應、蓋上輸贏。蝦王賽看的是對手裡最強的那個 */
 export interface Finale {
     id: NpcId;
     end: 'won' | 'lost' | 'draw';
@@ -83,6 +83,8 @@ export interface Finale {
     timeUp: boolean;
     /** 加賽分出來的：先講是誰先釣到，再蓋輸贏 */
     extra: boolean;
+    /** 蝦王賽才有：最後的名次 */
+    race?: readonly Placing[];
     /** 輸贏蓋上去了 */
     sealed: boolean;
 }
@@ -124,9 +126,9 @@ const CARD_MIN_MS = 450;
 const SEAL_S = 1.05;
 /** 加賽開打前停這麼久：手快的人馬上就下竿，規則會來不及看 */
 const EXTRA_RULE_S = 1.8;
-/** 加賽輸的時候，「誰先釣到」跟條子推到底要看得完，晚一點才蓋輸贏 */
+/** 加賽輸的時候，「誰先釣到」跟條子推到底要看得完；蝦王賽同隻數，要先看懂是比重量。都晚一點才蓋輸贏 */
 const EXTRA_SEAL_S = 1.8;
-const FINALE_S = 4;
+const FINALE_S = { duel: 4, race: 5 } as const;
 /** 蓋完這麼久才點得掉：正在點浮標的手指停不下來 */
 const FINALE_MIN_S = 0.5;
 /** 最後幾秒，一秒響一下 */
@@ -308,7 +310,8 @@ export class Session {
 
     /** 接電話、切去別的程式：先暫停，回來才不會手還沒放好蝦就跑了 */
     away(): void {
-        if (this.screen.value === 'fish' && !this.paused) this.sheet.value = 'time';
+        // 蝦王賽比完了就沒有「放棄比賽」可以選
+        if (this.screen.value === 'fish' && !this.paused && !this.game.match?.done) this.sheet.value = 'time';
     }
 
     /** 東西剛換位置就叫一次 */
@@ -320,12 +323,14 @@ export class Session {
     private tune(): void {
         const { game } = this;
         this.audio.setMood(
-            this.screen.value !== 'fish' || game.match?.done ? 'lobby'
+            // 蝦王賽的結果出來之前先安靜
+            game.match?.done && this.finale.value ? 'off'
+                : this.screen.value !== 'fish' || game.match?.done ? 'lobby'
                 : game.match ? 'match'
                 : game.blackoutMs > 0 || game.fishing.stalked ? 'off'
                 : 'pool',
         );
-        this.audio.hurry(!!game.duel?.on && (game.duel.extra || game.duel.leftMs <= DUEL_HURRY_MS));
+        this.audio.hurry(game.match ? !game.match.done && game.match.leftMs <= HURRY_MS : !!game.duel?.on && (game.duel.extra || game.duel.leftMs <= HURRY_MS));
         this.audio.hushTruck(this.watching || this.world.pouring);
         this.audio.faceTruck(this.world.towardDoor);
     }
@@ -406,8 +411,9 @@ export class Session {
 
     /** 比到最後幾秒：還剩幾下 */
     private get tocks(): number {
-        const { duel } = this.game;
-        return duel?.on ? Math.min(TOCK_S + 1, Math.ceil(duel.leftMs / 1000)) : 0;
+        const { duel, match } = this.game;
+        const leftMs = match?.leftMs ?? (duel?.on ? duel.leftMs : 0);
+        return Math.max(0, Math.min(TOCK_S + 1, Math.ceil(leftMs / 1000)));
     }
     private playFinale(dt: number): void {
         const { value: f } = this.finale;
@@ -419,16 +425,18 @@ export class Session {
             audio.play('stamp');
             audio.play(f.end === 'won' ? 'victory' : f.end === 'lost' ? 'defeat' : 'bell');
             buzz(f.end === 'won' ? [40, 40, 40, 40, 160] : 70);
-            this.world.sealDuel(f.end);
-            if (f.end !== 'draw') this.speak(f.id, this.lineOf(f.id, f.end === 'won' ? 'beaten' : 'beat'));
+            this.world.sealDuel(f.end, !!f.race);
+            const cues = f.race ? (['crowned', 'reign'] as const) : (['beaten', 'beat'] as const);
+            if (f.end !== 'draw') this.speak(f.id, this.lineOf(f.id, cues[f.end === 'won' ? 0 : 1]));
             const score = `${f.mine} 比 ${f.theirs}`;
-            this.world.hall.ticker.say(f.end === 'won' ? `恭喜 ${this.seatNo} 號 ${score} 贏了${NPC_NAMES[f.id]}` : `${this.seatNo} 號 跟${NPC_NAMES[f.id]} ${score}`, '#ffd23f');
+            if (f.race) this.world.hall.ticker.say(f.end === 'won' ? `恭喜 ${this.seatNo} 號 蝦王賽冠軍 ${f.mine} 隻` : `恭喜${NPC_NAMES[f.id]} 蝦王賽冠軍 ${f.theirs} 隻`, '#ffd23f');
+            else this.world.hall.ticker.say(f.end === 'won' ? `恭喜 ${this.seatNo} 號 ${score} 贏了${NPC_NAMES[f.id]}` : `${this.seatNo} 號 跟${NPC_NAMES[f.id]} ${score}`, '#ffd23f');
         }
-        if (this.finaleS >= this.sealS + FINALE_S) this.closeFinale();
+        if (this.finaleS >= this.sealS + FINALE_S[f.race ? 'race' : 'duel']) this.closeFinale();
     }
     private get sealS(): number {
         const { value: f } = this.finale;
-        return f?.extra && f.end !== 'won' ? EXTRA_SEAL_S : SEAL_S;
+        return f && ((f.extra && f.end !== 'won') || (f.race && f.mine === f.theirs)) ? EXTRA_SEAL_S : SEAL_S;
     }
     /** 正在講加賽的規則，講完才可以下竿 */
     get ruling(): boolean {
@@ -446,6 +454,11 @@ export class Session {
         const { lastSlip: hour } = this;
         this.lastSlip = null;
         if (hour) this.settleTicket(hour);
+        const { match } = this.game;
+        if (!match?.done) return;
+        // 冠軍的照片要現場拍，看完了再掛，才不會卡到
+        if (match.won) this.syncMe();
+        this.push({ kind: 'matchEnd', match });
     }
     private settleTicket(hour: HourResult): void {
         // 先領獎再算錢：領完可能就夠續一小時了
@@ -796,12 +809,29 @@ export class Session {
             case 'matchHalf':
                 this.world.hall.ticker.say('比賽剩一半 再放一次蝦', '#7dff9a');
                 break;
-            case 'matchEnd':
-                audio.play('whistle');
-                if (game.match!.won) this.syncMe();
-                this.push({ kind: 'matchEnd', match: game.match! });
+            case 'matchHurry': {
+                const race = standings(game.match!, '');
+                const at = race.findIndex((r) => r.id === 'me');
+                const [first, second] = race as [Placing, Placing];
+                const gap = at ? first.count - race[at]!.count : first.count - second.count;
+                audio.announce(8);
+                this.world.hall.ticker.say(`剩 20 秒 ${at ? first.name : `${this.seatNo} 號`} ${first.count} 隻 領先`, '#ff5a5a');
+                if (!this.watching) this.yell('剩 20 秒', 'plain', `第 ${at + 1} 名，${gap ? `${at ? '差' : '贏'} ${gap} 隻` : '同隻數比重量'}`);
+                break;
+            }
+            case 'matchTime': audio.play('timeUp'); break;
+            case 'matchEnd': {
+                const { won } = game.match!;
+                const race = standings(game.match!, game.save.me.name);
+                const best = race.find((r) => r.id !== 'me')!;
+                this.shout.value = null;
+                this.bubble.value = null;
+                this.finaleS = 0;
+                this.finale.value = { id: best.id as NpcId, end: won ? 'won' : 'lost', mine: game.match!.count, theirs: best.count, timeUp: e.atWhistle, extra: false, race, sealed: false };
+                this.world.faceDuel(best.id);
                 this.persist();
                 break;
+            }
         }
     }
 
@@ -858,7 +888,7 @@ export class Session {
     }
     /** 沒有人在講話，而且講了不會吵到看浮標的人 */
     private get quiet(): boolean {
-        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
+        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !this.game.match?.done && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
     }
     /** 有人喊沒蝦、喊垃圾車來了，老闆或旁邊的人回一句 */
     private retort(to: Bubble['who'], cue: Cue, boss: BossCue): void {
