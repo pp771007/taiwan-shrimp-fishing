@@ -28,9 +28,9 @@ const label = computed(() => `${WORD[props.end.end]}，${props.end.mine} 比 ${p
 .up { --o: #3b2219; position: absolute; top: 60%; left: 0; width: 100%; color: #fff; font-size: min(58px, 15vw); line-height: 1.05; text-align: center; rotate: -3deg; }
 .verdict { position: absolute; top: 58%; left: 50%; display: flex; flex-direction: column; align-items: center; gap: 12px; width: max-content; max-width: 100%; translate: -50% 0; }
 .verdict b { font-size: min(104px, 27vw); line-height: 1; rotate: -5deg; animation: slam 0.3s cubic-bezier(0.5, 0, 0.8, 0.4) both; }
-.won b { --o: #a3150f; color: #ffe95a; }
-.lost b { --o: #2c3440; color: #cfd8dd; }
-.draw b { --o: #3b2219; color: #fff; }
+.won .verdict b { --o: #a3150f; color: #ffe95a; }
+.lost .verdict b { --o: #2c3440; color: #cfd8dd; }
+.draw .verdict b { --o: #3b2219; color: #fff; }
 .tally { display: flex; align-items: center; gap: 14px; padding: 7px 18px 8px; background: var(--grain), var(--neon); clip-path: var(--torn); animation: pop 0.3s 0.22s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .lost .tally, .draw .tally { background: var(--grain), #f8efd6; }
 .tally img { width: 58px; height: 58px; border-radius: 3px; background: #a9cfe8; box-shadow: 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; }
