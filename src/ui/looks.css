@@ -39,6 +39,8 @@
 /* 廟口的芳名錄：紅楣、藍柱、黃紙 */
 .honor {
     --post: 30px;
+    --side-l: 10px;
+    --side-r: 10px;
     padding: 0 calc(var(--post) + 10px) var(--edge-b);
     background:
         linear-gradient(90deg, #d9a017, #ffe27a, #d9a017) 0 74px / 100% 3px no-repeat,

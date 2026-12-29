@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameBits, sizeRank, type ColorId, type Species } from '../engine/balance.ts';
+import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameBits, sizeRank, type ColorId, type Species, type SpeciesId } from '../engine/balance.ts';
 import Icon from './Icon.vue';
+import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import Words from './Words.vue';
 import { jin } from './text.ts';
 
 const s = useSession();
 const { g } = s;
-const open = ref<Species | null>(null);
-const entry = computed(() => open.value && g.value.save.dex[open.value.id]);
-/** 照片換成哪個顏色的 */
-const color = ref<ColorId>();
+const open = ref<SpeciesId | null>(null);
+/** 釣過的才有照片可以一張一張滑過去 */
+const caught = computed(() => SPECIES.filter((x) => g.value.save.dex[x.id]));
+/** 哪一張照片換成哪個顏色的 */
+const inked = reactive<Partial<Record<SpeciesId, ColorId>>>({});
 const colorsOf = (x: Species) => (COLORFUL.includes(x.id) ? COLORS : []);
 const has = (x: Species, c: ColorId) => g.value.save.dex[x.id]?.colors?.includes(c) ?? false;
 const size = (x: Species) => sizeRank(x.id, g.value.save.dex[x.id]?.bestG ?? 0);
@@ -23,28 +25,37 @@ const done = computed(() => {
     return Math.floor((have / all) * 100);
 });
 const look = (x: Species) => {
-    open.value = x;
-    color.value = undefined;
+    open.value = x.id;
+    for (const { id } of caught.value) delete inked[id];
+    s.audio.play('tap');
+};
+const dip = (id: SpeciesId, c: ColorId) => {
+    if (inked[id] === c) delete inked[id];
+    else inked[id] = c;
     s.audio.play('tap');
 };
 </script>
 
 <template>
-    <Paper title="圖鑑" icon="dex" look="wall">
+    <Paper class="full" title="圖鑑" icon="dex" look="wall" :paged="open !== null">
         <template #end><span class="pen">{{ done }}%</span></template>
-        <button v-if="open" class="btn small all" @click="(open = null), s.audio.play('tap')"><Icon name="back" />看全部</button>
-        <div v-if="open && entry" class="big">
-            <img :src="s.photo(open.id, color)" :alt="open.name" />
-            <h3><Words :text="nameBits({ species: open.id, color })" /></h3>
-            <div v-if="colorsOf(open).length" class="inks">
-                <button v-for="c in colorsOf(open)" :key="c.id" class="ink" :class="[c.id, { on: color === c.id }]" :disabled="!has(open, c.id)" @click="(color = color === c.id ? undefined : c.id), s.audio.play('tap')"><i />{{ has(open, c.id) ? c.name : '？' }}</button>
+        <template v-if="open">
+        <button class="btn small all" @click="(open = null), s.audio.play('tap')"><Icon name="back" />看全部</button>
+        <Pages v-slot="{ page: x }" v-model="open" :pages="caught" class="row">
+        <div class="body"><div class="big">
+            <img :src="s.photo(x.id, inked[x.id])" :alt="x.name" />
+            <h3><Words :text="nameBits({ species: x.id, color: inked[x.id] })" /></h3>
+            <div v-if="colorsOf(x).length" class="inks">
+                <button v-for="c in colorsOf(x)" :key="c.id" class="ink" :class="[c.id, { on: inked[x.id] === c.id }]" :disabled="!has(x, c.id)" @click="dip(x.id, c.id)"><i />{{ has(x, c.id) ? c.name : '？' }}</button>
             </div>
-            <p><Words :text="open.note" /></p>
-            <p class="pen">最重 {{ entry.bestG }} 克（{{ jin(entry.bestG) }}）</p>
-            <p class="stamps"><i v-for="(z, i) in SIZES" :key="z.name" class="seal flat" :class="{ not: i >= size(open) }">{{ z.name }}</i></p>
-            <p class="pen">釣過 {{ entry.count }} 隻</p>
-            <p class="pen">回蝦一斤 {{ open.pricePerJin * (color ? colorOf(color).worth : 1) }}</p>
-        </div>
+            <p><Words :text="x.note" /></p>
+            <p class="pen">最重 {{ g.save.dex[x.id]!.bestG }} 克（{{ jin(g.save.dex[x.id]!.bestG) }}）</p>
+            <p class="stamps"><i v-for="(z, i) in SIZES" :key="z.name" class="seal flat" :class="{ not: i >= size(x) }">{{ z.name }}</i></p>
+            <p class="pen">釣過 {{ g.save.dex[x.id]!.count }} 隻</p>
+            <p class="pen">回蝦一斤 {{ x.pricePerJin * (inked[x.id] ? colorOf(inked[x.id]!).worth : 1) }}</p>
+        </div></div>
+        </Pages>
+        </template>
         <div v-else class="grid">
             <button v-for="x in SPECIES" :key="x.id" class="one" :disabled="!g.save.dex[x.id]" :aria-label="g.save.dex[x.id] ? x.name : '還沒釣到'" @click="look(x)">
                 <img :src="s.photo(x.id)" alt="" />
@@ -71,7 +82,7 @@ const look = (x: Species) => {
 .one:disabled img { background: none; filter: brightness(0) opacity(0.24); }
 .one .icon { width: 22px; height: 22px; }
 .one .dim { min-height: 22px; }
-.big { gap: 2px; width: calc(100% - 20px); margin: 18px 10px 14px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
+.big { gap: 2px; width: calc(100% - 12px); margin: 14px 6px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
 .big::before { top: -12px; width: 74px; height: 25px; }
 .one .seal { right: 0; bottom: auto; top: 58px; font-size: 16px; }
 /* 照片白邊上的四個色點：釣到哪個顏色就塗滿 */
@@ -82,7 +93,11 @@ const look = (x: Species) => {
 .pink { --c: #ff86ad; }
 .black { --c: #17141f; }
 .gold { --c: linear-gradient(120deg, #f7b500, #fff0a8 50%, #f0a400); }
+.all { flex: none; align-self: flex-start; }
 .all .icon { width: 22px; height: 22px; }
+/* 貼成一排的照片，左右兩張各露一點邊：看得出來旁邊還有 */
+.row { padding-inline: 18px; }
+.row .body { padding-inline: 0; }
 .inks { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; margin-bottom: 4px; }
 .ink { display: inline-flex; align-items: center; gap: 6px; min-width: 66px; min-height: 46px; justify-content: center; padding: 4px 8px; font-size: 18px; }
 .ink i { width: 22px; height: 22px; }

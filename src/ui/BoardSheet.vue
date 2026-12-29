@@ -4,6 +4,7 @@ import { useSession } from '../app/session.ts';
 import { HOUR_MS, SPECIES, speciesOf } from '../engine/balance.ts';
 import { DEEDS } from '../engine/deeds.ts';
 import Icon from './Icon.vue';
+import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import SkinPic from './SkinPic.vue';
 import Trophy from './Trophy.vue';
@@ -16,18 +17,19 @@ const TABS = [{ id: 'board', name: '名次', title: '高手榜', icon: 'podium' 
 /** 關掉的時候紙還在往下滑，這時候不能換成別頁 */
 const tab = ref(TABS.find((t) => t.id === s.sheet.value) ?? TABS[0]);
 watch(s.sheet, (id) => (tab.value = TABS.find((t) => t.id === id) ?? tab.value));
-const at = computed(() => tab.value.id);
+const at = computed({ get: () => tab.value.id, set: (id) => (s.sheet.value = id) });
 /** 拿到的排前面：在這裡換。還沒做到的寫怎麼拿；藏起來的只看得到還有幾個 */
 const got = computed(() => DEEDS.filter((d) => g.value.earned.includes(d.id)));
 const todo = computed(() => DEEDS.filter((d) => !got.value.includes(d) && !d.hidden).map((d) => ({ ...d, now: Math.min(d.goal, d.have(g.value.save)) })));
 const secrets = computed(() => DEEDS.filter((d) => !got.value.includes(d) && d.hidden).length);
 const rows = computed(() => honors(g.value.save));
-/** 換頁從頭看起；名次低的時候自己在最底下，一打開就要看得到 */
-const tabs = useTemplateRef<HTMLElement>('tabs');
+/** 名次低的時候自己在最底下，一打開就要看得到。不用 scrollIntoView：它會連左右一起捲，把別頁換成這頁 */
 const list = useTemplateRef<HTMLElement>('list');
-watch([at, tabs], () => {
-    if (tabs.value) tabs.value.parentElement!.scrollTop = 0;
-    list.value?.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
+/** 紙的底邊會淡出去（skin.css 的 `--more`），要捲到那一截上面 */
+const ROOM_PX = 30;
+watch(list, (el) => {
+    const body = el?.parentElement;
+    if (body) body.scrollTop = body.querySelector('.me')!.getBoundingClientRect().bottom + ROOM_PX - body.getBoundingClientRect().bottom;
 }, { flush: 'post' });
 
 /** 最重的那一隻是哪一種 */
@@ -52,11 +54,12 @@ const rest = computed(() => {
 </script>
 
 <template>
-    <Paper :title="tab.title" :icon="tab.icon" look="honor">
-        <div ref="tabs" class="tabs" role="tablist">
+    <Paper class="full" :title="tab.title" :icon="tab.icon" look="honor" paged>
+        <div class="tabs" role="tablist">
             <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="at === t.id" :class="{ on: at === t.id }" @click="s.sheet.value = t.id">{{ t.name }}</button>
         </div>
-        <template v-if="at === 'deeds'">
+        <Pages v-slot="{ page }" v-model="at" :pages="TABS">
+        <div v-if="page.id === 'deeds'" class="body">
             <div v-if="got.length" class="got"><Trophy v-for="d in got" :key="d.id" :skin="d.reward" /></div>
             <ul>
                 <li v-for="d in todo" :key="d.id" class="line todo">
@@ -69,8 +72,8 @@ const rest = computed(() => {
                 </li>
                 <li v-if="secrets" class="line todo secret" :aria-label="`還有 ${secrets} 個不說`"><b v-for="i in secrets" :key="i">？</b></li>
             </ul>
-        </template>
-        <template v-else-if="at === 'records'">
+        </div>
+        <div v-else-if="page.id === 'records'" class="body">
             <dl class="tops">
                 <div><dt>最多連中</dt><dd v-if="g.save.stats.bestStreak"><b>{{ g.save.stats.bestStreak }}</b> 竿</dd><dd v-else class="none">—</dd></div>
                 <div><dt>最重一隻</dt><dd v-if="g.save.stats.biggestG"><b>{{ g.save.stats.biggestG }}</b> 克<img v-if="giant" :src="s.photo(giant)" :alt="speciesOf(giant).name" /></dd><dd v-else class="none">—</dd></div>
@@ -78,8 +81,9 @@ const rest = computed(() => {
                 <div><dt>拉最久</dt><dd v-if="g.save.stats.longestMs"><b>{{ Math.round(g.save.stats.longestMs / 1000) }}</b> 秒</dd><dd v-else class="none">—</dd></div>
             </dl>
             <dl class="rest"><div v-for="[name, value] in rest" :key="name" class="line"><dt>{{ name }}</dt><dd class="end">{{ value }}</dd></div></dl>
-        </template>
+        </div>
         <template v-else>
+        <div class="body">
         <p class="what">一小時釣幾克</p>
         <ol ref="list">
             <li v-for="r in rows" :key="r.id" class="line" :class="{ me: r.me, beaten: r.beaten, next: r.next }">
@@ -89,19 +93,18 @@ const rest = computed(() => {
                 <span class="end n">{{ r.hourG }}</span>
             </li>
         </ol>
+        </div>
+        <footer v-if="g.canCompete"><button class="btn red big wide" @click="s.sheet.value = 'match'"><Icon name="trophy" />報名蝦王賽</button></footer>
+        <footer v-else-if="placeOf(g.save.rank) > 1"><p class="dim foot"><Words text="拿到第 1 名，就能報名蝦王賽。" /></p></footer>
         </template>
-        <template v-if="at !== 'board'" #footer />
-        <template v-else-if="g.canCompete" #footer>
-            <button class="btn red big wide" @click="s.sheet.value = 'match'"><Icon name="trophy" />報名蝦王賽</button>
-        </template>
-        <template v-else-if="placeOf(g.save.rank) > 1" #footer>
-            <p class="dim foot"><Words text="拿到第 1 名，就能報名蝦王賽。" /></p>
-        </template>
+        </Pages>
     </Paper>
 </template>
 
 <style scoped>
-.tabs { position: sticky; top: -4px; z-index: 1; display: flex; gap: 5px; margin: -4px -4px 8px; padding-block: 4px; background: #ffe04f; }
+.tabs { display: flex; flex: none; gap: 5px; margin: 0 -4px; }
+/* 紅紙上的蝦會凸出去一截，留位置才不會被切掉 */
+.leaf > .body { padding-top: 12px; }
 .tabs button { flex: 1; min-height: 44px; background: var(--grain), #fff3c0; color: #8d150e; font-family: 'Shrimp Hand', serif; font-size: 22px; }
 .tabs .on { background: var(--grain), var(--red); color: #ffe27a; }
 /* 四張紅紙：最值得講的 */

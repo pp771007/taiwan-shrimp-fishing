@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, h, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { RIVALS } from '../engine/balance.ts';
 import { DEEDS } from '../engine/deeds.ts';
@@ -12,6 +12,7 @@ import { BLANK } from '../world/kit.ts';
 import { portrait, type Crop } from '../world/people.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
+import Pages from './Pages.vue';
 import Price from './Price.vue';
 import { money, myTitle } from './text.ts';
 
@@ -55,13 +56,19 @@ const TABS: readonly Tab[] = [
     { id: 'extra', name: '配件', shot: 'face', parts: [{ key: 'hat', name: '帽子', crop: 'face', list: HATS }, { key: 'glasses', name: '眼鏡', crop: 'cheek', list: GLASSES }] },
     { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS } },
 ];
-const tab = ref<Tab>(TABS[first ? 3 : 0]!);
+const tab = shallowRef<Tab>(TABS[first ? 3 : 0]!);
+const at = computed({ get: () => tab.value.id, set: (id) => (tab.value = TABS.find((t) => t.id === id)!) });
 const isWear = (key: Part): key is WearKind => key in CLOSET;
 /** 還沒釣過的人只看得到現在就能穿的，先不要拿價錢煩他 */
 const shown = (key: Part, list: readonly Wear[]) => (first && isWear(key) ? list.filter((x) => mine(key, x)) : list);
 
 // ------ 每個選項放一張自己換上之後的照片，一格洗一張
-const pics = reactive<Record<string, { key: string; url: string }>>({});
+const pics = reactive<Record<string, string>>({});
+/** 自成一個元件：洗好一張只換那一張，不用整本六頁重算 */
+const Pic = ({ at }: { at: string }) => h('img', { src: pics[at] ?? BLANK, alt: '' });
+Pic.props = ['at'];
+/** 每一格最後送洗的是哪個樣子 */
+const sent = new Map<string, string>();
 /** 拉桿還按著的時候照片先不重洗 */
 const settled = ref<Look>({ ...look });
 const sliding = ref(false);
@@ -69,9 +76,15 @@ watch([look, sliding], () => {
     if (!sliding.value) settled.value = { ...look };
 });
 /** 挑頭髮的時候先把帽子拿下來、挑眼睛的時候先拿下眼鏡，不然看不出差別 */
-const bare = (l: Look): Look => ({ ...l, ...(tab.value.id === 'hair' && { hat: 'none' }), ...(tab.value.id === 'eyes' && { hat: 'none', glasses: 'none' }) });
-const jobs = computed(() => tab.value.parts.flatMap(({ key, list, crop }) =>
-    shown(key, list).map((x) => ({ at: `${key}:${x.id}`, wear: { ...bare(settled.value), [key]: x.id } as Look, crop }))));
+const bare = (l: Look, { id } = tab.value): Look => ({ ...l, ...(id === 'hair' && { hat: 'none' }), ...(id === 'eyes' && { hat: 'none', glasses: 'none' }) });
+const shotsOf = (t: Tab) => t.parts.flatMap(({ key, list, crop }) =>
+    shown(key, list).map((x) => ({ at: `${key}:${x.id}`, wear: { ...bare(settled.value, t), [key]: x.id } as Look, crop })));
+const here = computed(() => shotsOf(tab.value));
+/** 左右兩頁先洗好，滑過去就有照片。每種頭髮、衣服都要重做一個人，手停下來這麼久（秒）才洗，不然滑到一半會頓 */
+const beside = computed(() => [1, -1].flatMap((d) => TABS[TABS.indexOf(tab.value) + d] ?? []).flatMap(shotsOf));
+const IDLE_S = 0.4;
+let idle = 0;
+watch([tab, settled], () => (idle = 0));
 const panel = ref<HTMLElement>();
 const plate = ref<HTMLElement>();
 const frame = () => {
@@ -86,13 +99,13 @@ let hold = 0.12;
 const tick = (dt: number) => {
     frame();
     if ((hold -= dt) > 0) return;
-    for (const j of jobs.value) {
+    idle += dt;
+    for (const j of idle > IDLE_S ? [...here.value, ...beside.value] : here.value) {
         const key = JSON.stringify(j.wear);
-        if (pics[j.at]?.key === key) continue;
-        // 新的洗好之前先留舊的
-        pics[j.at] = { key, url: pics[j.at]?.url ?? BLANK };
+        if (sent.get(j.at) === key) continue;
+        sent.set(j.at, key);
         void portrait(world.renderer, j.wear, 144, j.crop).then((url) => {
-            if (pics[j.at]?.key === key) pics[j.at]!.url = url;
+            if (sent.get(j.at) === key) pics[j.at] = url;
         });
         return;
     }
@@ -154,37 +167,39 @@ const tidy = () => (name.value = cleanName(name.value));
                 <label class="solid"><span class="tape">名字</span><input v-model="name" type="text" :maxlength="NAME_MAX * 2" autocomplete="off" enterkeyhint="done" @change="tidy" @keydown.enter="($event.target as HTMLElement).blur()" /><b v-if="myTitle(g.save)" class="fame">{{ myTitle(g.save) }}</b></label>
                 <button class="cell" @click="shuffle"><Icon name="dice" /><span class="tape">隨機</span></button>
             </div>
-            <div ref="panel" class="paper album">
+            <div ref="panel" class="paper album" @scroll.capture.passive="idle = 0">
                 <div class="tabs" role="tablist">
                     <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="t.id === tab.id" :class="{ on: t.id === tab.id }" @click="tab = t">{{ t.name }}</button>
                 </div>
-                <div :key="tab.id" class="body">
-                    <div v-if="tab.colors" class="colors" role="radiogroup" :aria-label="tab.colors.name">
+                <Pages v-slot="{ page: { name: title, colors, parts, sizes } }" v-model="at" :pages="TABS">
+                <div class="body">
+                    <div v-if="colors" class="colors" role="radiogroup" :aria-label="colors.name">
                         <button
-                            v-for="(c, i) in tab.colors.list" :key="c" role="radio" :aria-checked="look[tab.colors.key] === i" :aria-label="`${tab.colors.name} ${i + 1}`"
-                            :class="{ on: look[tab.colors.key] === i }" :style="{ '--c': c }" @click="set(tab.colors.key, i)"
+                            v-for="(c, i) in colors.list" :key="c" role="radio" :aria-checked="look[colors.key] === i" :aria-label="`${colors.name} ${i + 1}`"
+                            :class="{ on: look[colors.key] === i }" :style="{ '--c': c }" @click="set(colors.key, i)"
                         />
                     </div>
-                    <div v-for="p in tab.parts" :key="p.key" class="stickers" role="radiogroup" :aria-label="p.name ?? tab.name">
+                    <div v-for="p in parts" :key="p.key" class="stickers" role="radiogroup" :aria-label="p.name ?? title">
                         <span v-if="p.name" class="tape">{{ p.name }}</span>
                         <button
                             v-for="x in shown(p.key, p.list)" :key="x.id" role="radio" :aria-checked="look[p.key] === x.id" :aria-label="x.name"
                             :class="{ on: look[p.key] === x.id }" @click="set(p.key, x.id as never)"
                         >
-                            <img v-if="pics[`${p.key}:${x.id}`]" :src="pics[`${p.key}:${x.id}`]!.url" alt="" />
+                            <Pic :at="`${p.key}:${x.id}`" />
                             <template v-if="isWear(p.key) && !mine(p.key, x)">
                                 <Icon v-if="x.prize" name="lock" />
                                 <Price v-else :n="-x.price!" />
                             </template>
                         </button>
                     </div>
-                    <div v-if="tab.sizes" class="sizes">
-                        <label v-for="z in tab.sizes" :key="z.key" class="size">
+                    <div v-if="sizes" class="sizes">
+                        <label v-for="z in sizes" :key="z.key" class="size">
                             <span class="label">{{ z.name }}</span>
                             <input type="range" min="0" max="1" step="0.05" :value="look[z.key]" :style="{ '--v': look[z.key] }" @input="slide(z.key, $event)" @change="sliding = false" />
                         </label>
                     </div>
                 </div>
+                </Pages>
                 <footer>
                     <template v-if="trying.length">
                         <button class="btn" @click="undress">脫掉</button>
@@ -216,8 +231,9 @@ const tidy = () => (name.value = cleanName(name.value));
 
 /* 大頭貼本：粉紅格紋的底，一張一張貼紙 */
 .album { min-height: 0; padding-top: 0; background: linear-gradient(90deg, rgb(255 255 255 / 0.4) 50%, transparent 0) 0 0 / 26px 26px, linear-gradient(rgb(255 255 255 / 0.4) 50%, transparent 0) 0 0 / 26px 26px, #ffc3d2; box-shadow: 0 -4px 12px rgb(0 0 0 / 0.35); }
-.album > .body { display: grid; align-content: start; gap: 12px; height: 236px; padding-block: 12px 10px; }
-.tabs { display: flex; flex: none; gap: 3px; margin-inline: calc(-1 * max(16px, var(--edge-l))) calc(-1 * max(16px, var(--edge-r))); padding: 5px 6px 0; background: #e2527c; }
+.album > .pages { height: 236px; }
+.leaf > .body { display: grid; align-content: start; gap: 12px; padding-block: 12px 10px; }
+.tabs { display: flex; flex: none; gap: 3px; margin-inline: calc(-1 * var(--side-l)) calc(-1 * var(--side-r)); padding: 5px 6px 0; background: #e2527c; }
 .tabs button { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 4px 2px; border-radius: 9px 9px 0 0; background: #f58fab; color: #5e0f2a; font-size: 18px; line-height: 1.1; }
 .tabs .on { background: #fff3f6; box-shadow: inset 0 4px var(--red); color: var(--red); }
 .stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 9px 8px; }
@@ -243,13 +259,13 @@ footer .red { flex: 1; }
 /* 快門 */
 .flash { position: absolute; inset: 0; background: #fff; animation: flash 0.42s ease-out both; }
 @keyframes flash { from { opacity: 0; } 25% { opacity: 1; } }
-@media (max-height: 700px) { .album > .body { height: 196px; } }
+@media (max-height: 700px) { .album > .pages { height: 196px; } }
 @media (min-aspect-ratio: 1/1) {
     .side { inset: 0 0 0 auto; width: min(430px, 52%); max-height: none; }
     .tag { position: absolute; right: 100%; bottom: 6px; }
     .tag label { flex: none; width: 210px; }
     .album { flex: 1; }
-    .album > .body { flex: 1; height: auto; }
+    .album > .pages { flex: 1; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; opacity: 0; } }
 </style>

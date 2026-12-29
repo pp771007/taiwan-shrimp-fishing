@@ -246,9 +246,12 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 18px max(16px, var(--edge-r)) var(--edge-b) max(16px, var(--edge-l));
+    /* 內容離紙邊多遠。分頁左右滑的時候會用到這一截，才不會在離邊一點點的地方憑空切掉 */
+    --side-l: max(16px, var(--edge-l));
+    --side-r: max(16px, var(--edge-r));
+    padding: 18px var(--side-r) var(--edge-b) var(--side-l);
 }
-.paper > :is(header, footer) { flex: none; }
+:is(.paper, .leaf) > :is(header, footer) { flex: none; }
 .paper > header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 10px; }
 /* 關閉鈕釘在右上角，字放大時右邊那塊換行也擠不掉它 */
 .sheet .paper > header { min-height: 44px; padding-right: 50px; }
@@ -256,14 +259,15 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
 .paper > header > .icon { width: 34px; height: 34px; }
 /* 切分頁的時候高度不要跟著跳 */
 .sheet.tall { height: min(74%, 660px); }
-.sheet.tall > .paper, .sheet.tall .body { flex: 1; }
+.sheet.full { height: min(86%, 780px); }
+.sheet:is(.tall, .full) > .paper, .sheet:is(.tall, .full) > .paper > :is(.pages, .body) { flex: 1; }
 .paper > header .end { margin-left: auto; font-size: 22px; }
-.paper > .body {
+:is(.paper, .leaf) > .body {
     min-height: 0;
     margin-inline: -6px;
     padding: 4px 6px 8px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
     touch-action: pan-y;
     scrollbar-width: thin;
     scrollbar-color: rgb(90 60 20 / 0.35) transparent;
@@ -272,14 +276,31 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
 @property --more { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @keyframes more { 0%, 85% { --more: 30px; } 100% { --more: 0px; } }
 @supports (animation-timeline: scroll()) {
-    .paper > .body {
+    :is(.paper, .leaf) > .body {
         -webkit-mask: linear-gradient(#000 calc(100% - var(--more)), #0000);
         mask: linear-gradient(#000 calc(100% - var(--more)), #0000);
         animation: more linear both;
         animation-timeline: scroll(self);
     }
 }
-.paper > footer { padding-top: 10px; }
+:is(.paper, .leaf) > footer { padding-top: 10px; }
+
+/* 並排的好幾頁，見 Pages.vue。左右滑到底不可以變成瀏覽器的上一頁 */
+.pages {
+    display: grid;
+    grid: minmax(0, 1fr) / auto-flow 100%;
+    min-height: 0;
+    margin-inline: calc(-1 * var(--side-l)) calc(-1 * var(--side-r));
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    touch-action: pan-x pan-y;
+}
+.pages::-webkit-scrollbar { display: none; }
+.leaf { display: flex; flex-direction: column; min-width: 0; scroll-snap-align: center; scroll-snap-stop: always; }
+.leaf > :is(.body, footer) { margin: 0; padding-inline: var(--side-l) var(--side-r); }
+.leaf > .body { flex: 1 1 auto; touch-action: pan-x pan-y; }
 /* 紅圓貼紙，白筆畫一個叉 */
 .x {
     position: absolute;
@@ -347,6 +368,8 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
 @media (min-aspect-ratio: 1/1) {
     .sheet { inset: 0 0 0 auto; justify-content: center; width: min(430px, 52%); max-height: none; margin: 0; padding-block: 10px; }
     .sheet > .paper { padding-bottom: 18px; max-height: 100%; }
+    .sheet.full { height: auto; }
+    .sheet.full > .paper { flex: 0 1 780px; }
     .veil.low { place-items: stretch end; }
     .rise-enter-from, .rise-leave-to { transform: translateX(102%); }
 }
