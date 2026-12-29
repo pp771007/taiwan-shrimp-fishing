@@ -101,7 +101,7 @@ const watching = computed(() => g.value && s.watching);
         <Transition name="fade">
             <div v-if="settled && !card && !fighting" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
-                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">餌</span><span v-if="uses" class="count">{{ uses }}</span></button>
+                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">裝備</span><span v-if="uses" class="count">{{ uses }}</span></button>
                 <button v-if="g.save.sip || drinks" class="cell" data-bag="drink" @click="s.sheet.value = 'drinks'">
                     <Icon :name="g.save.sip ? `drink:${g.save.sip.drink}` : 'drink'" />
                     <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
