@@ -416,6 +416,24 @@ describe('釣', () => {
         expect(game.fishing.phase).toBe('soak');
     });
 
+    it('浮標沉多少竿尾就彎多少：看竿子分不出是試探、假動作還是真的吃', () => {
+        const seen: Partial<Record<string, number[]>> = {};
+        for (let seed = 0; seed < 40; seed++) {
+            const game = seated({ stats: { ...newSave().stats, caught: 90 } }, seed);
+            const f = game.fishing;
+            game.cast(...ahead(game), 1000);
+            run(game, () => f.phase === 'bite' || f.phase === 'ready');
+            for (; f.phase === 'bite'; game.tick(20)) {
+                const { sink } = f.float;
+                if (sink > 0.1) (seen[f.beat!.kind] ??= []).push(f.load / sink);
+            }
+        }
+        expect(Object.keys(seen)).toEqual(expect.arrayContaining(['nibble', 'fake', 'carry', 'take', 'dive']));
+        const all = Object.values(seen).flatMap((list) => list!);
+        expect(Math.min(...all)).toBeGreaterThan(0);
+        expect(Math.max(...all)).toBeCloseTo(Math.min(...all));
+    });
+
     it('線紅就放、不紅就拉，慢 0.3 秒也不會斷線', () => {
         const lost = Array.from({ length: 60 }, (_, seed): number => {
             const game = seated({ stats: { ...newSave().stats, caught: 90 } }, seed);

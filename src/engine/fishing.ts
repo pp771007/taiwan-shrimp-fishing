@@ -154,6 +154,8 @@ const RESTLESS_MS = 1100;
 /** 吃得短的也要先停住再抖，不然看不到「沉下去停住」那一刻 */
 const RESTLESS_PART = 0.4;
 const DIVE_MS = [1500, 2300] as const;
+/** 浮標沉到停住那麼深，竿尾彎這麼多 */
+const LOAD_PER_SINK = 0.22;
 /** 剛開始咬的那一下就按：手指本來是要抖竿，不算揚竿 */
 const JUST_BIT_MS = 350;
 /** 使招之前先給看多久；連彈的時候兩下之間隔多久 */
@@ -416,11 +418,10 @@ export class Fishing {
         }
     }
 
-    /** 竿尾彎多少：真的吃進去了，竿尾會跟著點下去 */
+    /** 竿尾彎多少。咬餌的時候只看浮標沉多少，不看是哪一種咬法：竿子要是比浮標多知道一點，看竿子就知道該不該拉 */
     get load(): number {
         if (this.phase === 'fight' && this.fight) return clamp(0.12 + (this.fight.tension / this.fight.breakAt) * 0.9, 0, 1);
-        if (!this.eating) return 0;
-        return this.beat!.kind === 'dive' ? 0.5 : 0.22 * smooth(this.beatT / 720);
+        return this.float.sink * LOAD_PER_SINK;
     }
 
     private enter(phase: Phase, ms: number): void {

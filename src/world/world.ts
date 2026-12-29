@@ -80,6 +80,8 @@ const CLEAR_BELOW = { tall: 0.34, short: 0.04 } as const;
 const HANG_M = 0.42;
 /** 竿尾到鉤子的線有多長。蝦竿沒有捲線器，線不會變長變短：竿尾抬多高，蝦就上來多高 */
 const LINE_M = 0.86;
+/** 浮標動得多快。竿尾跟它一樣快：慢一點的話，抖得快的試探就彎不下去，又變成彎了才是真的 */
+const FLOAT_RATE = 26;
 /** 完全沒在拉的時候，竿尾比線放低多少 */
 const SLACK_M = 0.01;
 /** 拉到底的時候鉤子離水面多高：整隻離水就好，再高竿尾會跑出畫面 */
@@ -1176,7 +1178,7 @@ export class World {
         this.nudged = chase(this.nudged, this.nudge, 12, dt);
         target.y += this.whip * 0.38 + this.nudged * 0.12;
         this.tip.lerp(target, 1 - Math.exp(-dt * (this.whip > 0.1 ? 16 : 8)));
-        this.load = chase(this.load, f.load, fighting ? 14 : 7, dt);
+        this.load = chase(this.load, f.load, fighting ? 14 : inWater ? FLOAT_RATE : 7, dt);
         const tip = this.tip.clone();
         let load = this.load;
         if (fighting) {
@@ -1272,14 +1274,14 @@ export class World {
         const { tackle } = this;
         if (inWater) {
             const pose = f.float;
-            this.sink = chase(this.sink, pose.sink, 26, dt);
+            this.sink = chase(this.sink, pose.sink, FLOAT_RATE, dt);
             const x = f.spot.x + rx * pose.slide;
             const z = f.spot.z + rz * pose.slide;
             const idle = Math.sin(t * 2.1) * 0.035;
             tackle.standFloat(x, z, this.sink + idle, Math.sin(t * 1.4) * 0.035 + Math.sin(t * 37) * 0.035 * pose.shake, Math.cos(t * 1.15) * 0.035 + Math.cos(t * 41) * 0.045 * pose.shake);
             this.bob.set(x, 0.2 - this.sink * 0.088, z);
-            // 真的吃進去，線就繃直了
-            tackle.string(this.bob, 0.06 * (1 - Math.min(1, f.load * 4)));
+            // 線先繃直，竿尾才彎得下去
+            tackle.string(this.bob, 0.06 * (1 - Math.min(1, this.load * 16)));
             tackle.dye(null, false, this.height);
             tackle.glow = pose.glow ? 0.65 + 0.25 * Math.sin(t * 9) : this.game.blackoutMs > 0 ? 0.55 : 0;
             if (pose.shake > 0.8 && Math.random() < dt * 7) this.water.ripple(x, z, 0.09);
