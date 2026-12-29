@@ -1,6 +1,7 @@
 /** 把規則、3D 場景、聲音、存檔接在一起。介面只讀這裡的狀態、只叫這裡的動作 */
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
+import { TRIP_S, route } from '../audio/truck.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
 import { EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
@@ -201,6 +202,8 @@ export class Session {
     private shoutLeft = 0;
     private chat = 9;
     private truckIn = between(TRUCK_S.first);
+    /** 垃圾車這一趟走到第幾秒；沒有車是 `null` */
+    private trip: number | null = null;
     private wowLeft = 0;
     /** 手上沒事多久了 */
     private idleS = 0;
@@ -293,6 +296,7 @@ export class Session {
                 : 'pool',
         );
         this.audio.hushTruck(this.watching || this.world.pouring);
+        this.audio.faceTruck(this.world.towardDoor);
     }
 
     private advance(dt: number): void {
@@ -316,14 +320,27 @@ export class Session {
         if (this.chat <= 0 && !this.world.pouring && this.gossip()) this.chat = 13 + Math.random() * 14;
     }
 
-    /** 垃圾車從門外經過，有人喊一聲。手上沒事的時候才來，半夜不收垃圾 */
+    /** 垃圾車開到門口停一下，有人喊一聲。在池邊或店裡走、手上沒事的時候才來，半夜不收垃圾 */
     private truck(dt: number): void {
+        if (this.trip !== null) return this.drive(this.trip + dt);
         const { game } = this;
-        if (this.screen.value !== 'fish' || (this.truckIn -= dt) > 0) return;
-        if (game.late || game.match || game.duel || game.blackoutMs > 0 || !this.idle || !this.quiet || !this.audio.truck()) return;
+        const at = this.screen.value;
+        if ((at !== 'fish' && at !== 'seats') || (this.truckIn -= dt) > 0) return;
+        if (game.late || game.match || game.duel || game.blackoutMs > 0 || !this.idle || (at === 'fish' && !this.quiet)) return;
         this.truckIn = between(TRUCK_S.again);
+        this.audio.truck();
+        this.drive(0);
         // 這個位子看不到別的客人，就換老闆喊
         if (!this.talk('truck', 1) && this.quiet && this.world.sees('boss')) this.speak('boss', this.bossLine('truck'), 'truck');
+    }
+
+    /** 車子照著音樂走，兩邊才對得起來；音樂關掉或中途收掉了就自己開完 */
+    private drive(t: number): void {
+        const heard = this.audio.truckAt;
+        const off = heard === null ? 0 : heard - t;
+        const now = t + (Math.abs(off) > 0.3 ? off : off * 0.05);
+        this.trip = now < TRIP_S ? now : null;
+        this.world.hall.truck(this.trip === null ? null : route(now), this.screen.value === 'fish' && this.watching);
     }
 
     private happen(e: GameEvent): void {

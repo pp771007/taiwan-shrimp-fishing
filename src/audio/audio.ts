@@ -304,11 +304,16 @@ export class Audio {
         if (this.desk?.ctx.state === 'running') PLAY[name](this.desk);
     }
 
-    /** 垃圾車從門外經過。聽不到的話回 `false` */
-    truck(): boolean {
-        if (this.desk?.ctx.state !== 'running' || !this.levels.sound) return false;
-        this.garbage!.come();
-        return true;
+    /** 垃圾車來了 */
+    truck(): void {
+        if (this.desk?.ctx.state === 'running' && this.levels.sound) this.garbage!.come();
+    }
+    /** 垃圾車的音樂放到第幾秒；沒在放是 `null` */
+    get truckAt(): number | null {
+        return this.garbage?.at ?? null;
+    }
+    faceTruck(k: number): void {
+        this.garbage?.face(k);
     }
     hushTruck(on: boolean): void {
         this.garbage?.hush(on);
