@@ -101,7 +101,7 @@ const watching = computed(() => g.value && s.watching);
         <Transition name="fade">
             <div v-if="settled && !card && !fighting" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
-                <button class="cell" @click="s.sheet.value = 'gear'"><Icon :name="`bait:${g.save.bait}`" /><span class="tape">裝備</span><span v-if="uses" class="count">{{ uses }}</span></button>
+                <button class="cell" @click="s.sheet.value = 'gear'"><Icon name="rod" /><span class="tape">裝備</span><span class="count bait"><Icon :name="`bait:${g.save.bait}`" /><template v-if="uses">{{ uses }}</template></span></button>
                 <button v-if="g.save.sip || drinks" class="cell" data-bag="drink" @click="s.sheet.value = 'drinks'">
                     <Icon :name="g.save.sip ? `drink:${g.save.sip.drink}` : 'drink'" />
                     <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
@@ -170,5 +170,8 @@ const watching = computed(() => g.value && s.watching);
 .tools { position: absolute; right: var(--edge-r); bottom: var(--edge-b); left: var(--edge-l); display: flex; align-items: flex-end; gap: 6px; }
 .tools .icon { width: 54px; height: 54px; }
 .tools .count { animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
+/* 現在用的餌，剩幾份 */
+.tools .bait { display: flex; align-items: center; gap: 2px; top: -19px; right: -7px; padding: 1px 6px 1px 3px; background: #fffdf5; color: var(--ink); }
+.tools .bait .icon { width: 25px; height: 25px; filter: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
