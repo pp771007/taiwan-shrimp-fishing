@@ -29,7 +29,11 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     const fishing = () => session.game.fishing;
 
     const press = () => {
-        if (session.owed) return;
+        if (session.finale.value) {
+            session.skipFinale();
+            return;
+        }
+        if (session.owed || session.ruling) return;
         pressed = true;
         struck = false;
         downAt = performance.now();
