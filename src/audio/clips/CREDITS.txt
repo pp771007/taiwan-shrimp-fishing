@@ -9,3 +9,6 @@ Kenney (https://kenney.nl) — Casino Audio, RPG Audio, Interface Sounds
 Joseph SARDIN - BigSoundBank (https://bigsoundbank.com)
   page 0164 | tear 3239 | coin 0339 | sizzle 0145 | brush1-3 1107
   splash1 1533 | splash2 1530 | splash3 1532 | plop1 1534 | plop2 1531
+
+垃圾車的〈少女的祈禱〉不是錄音，由 ../truck.ts 即時合成。曲子是 Tekla Bądarzewska 的作品（1856），已是公共財。
+The garbage truck tune is synthesised in ../truck.ts, not a recording. The composition (Tekla Bądarzewska, 1856) is in the public domain.

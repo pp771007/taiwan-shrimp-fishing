@@ -100,6 +100,9 @@ const FRESH_PART = 0.25;
 const DRY_PART = 0.5;
 /** 開口的時候，多常是在講池子 */
 const POOL_TALK = 0.6;
+/** 垃圾車隔幾秒來一次：坐下來玩一陣子就聽得到一次，之後大概隔兩三個小時（遊戲裡的） */
+const TRUCK_S = { first: [180, 300], again: [600, 900] } as const;
+const between = ([from, to]: readonly [number, number]) => from + Math.random() * (to - from);
 /** 多常漏一句口風 */
 const HINT_TALK = 0.15;
 const CARD_MIN_MS = 450;
@@ -197,6 +200,7 @@ export class Session {
     private readonly said = new Map<readonly string[], string>();
     private shoutLeft = 0;
     private chat = 9;
+    private truckIn = between(TRUCK_S.first);
     private wowLeft = 0;
     /** 手上沒事多久了 */
     private idleS = 0;
@@ -288,6 +292,7 @@ export class Session {
                 : game.blackoutMs > 0 || game.fishing.stalked ? 'off'
                 : 'pool',
         );
+        this.audio.hushTruck(this.watching || this.world.pouring);
     }
 
     private advance(dt: number): void {
@@ -306,8 +311,19 @@ export class Session {
         this.sinceSave += dt;
         if (this.sinceSave > SAVE_EVERY_S && this.screen.value === 'fish') this.persist();
         this.chat -= dt;
+        this.truck(dt);
         // 在看浮標就先憋著，收竿了再講
         if (this.chat <= 0 && !this.world.pouring && this.gossip()) this.chat = 13 + Math.random() * 14;
+    }
+
+    /** 垃圾車從門外經過，有人喊一聲。手上沒事的時候才來，半夜不收垃圾 */
+    private truck(dt: number): void {
+        const { game } = this;
+        if (this.screen.value !== 'fish' || (this.truckIn -= dt) > 0) return;
+        if (game.late || game.match || game.duel || game.blackoutMs > 0 || !this.idle || !this.quiet || !this.audio.truck()) return;
+        this.truckIn = between(TRUCK_S.again);
+        // 這個位子看不到別的客人，就換老闆喊
+        if (!this.talk('truck', 1) && this.quiet && this.world.sees('boss')) this.speak('boss', this.bossLine('truck'), 'truck');
     }
 
     private happen(e: GameEvent): void {
@@ -356,7 +372,8 @@ export class Session {
         if (this.bubble.value && (this.bubbleLeft -= ms) <= 0) {
             const { who, cue } = this.bubble.value;
             this.bubble.value = null;
-            if (cue === 'dry') this.retort(who);
+            if (cue === 'dry') this.retort(who, 'jeer', 'dry');
+            else if (cue === 'truck') this.retort(who, 'trash', 'trash');
         }
         if (this.shout.value && (this.shoutLeft -= ms) <= 0) this.shout.value = null;
         // 後面這些是有東西入帳、規則變了：被獎狀或紙蓋住的時候不倒數，不然等他關掉已經不見了
@@ -727,13 +744,13 @@ export class Session {
     private get quiet(): boolean {
         return CHATTY.includes(this.screen.value) && !this.bubble.value && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
     }
-    /** 有人喊沒蝦，老闆或旁邊的人回一句 */
-    private retort(to: Bubble['who']): void {
+    /** 有人喊沒蝦、喊垃圾車來了，老闆或旁邊的人回一句 */
+    private retort(to: Bubble['who'], cue: Cue, boss: BossCue): void {
         if (!this.quiet) return;
-        const able: Bubble['who'][] = this.game.npcs.filter((n) => n.id !== to && LINES[n.id].jeer && this.world.sees(n.id)).map((n) => n.id);
-        if (this.world.sees('boss')) able.push('boss');
+        const able: Bubble['who'][] = this.game.npcs.filter((n) => n.id !== to && LINES[n.id][cue] && this.world.sees(n.id)).map((n) => n.id);
+        if (to !== 'boss' && this.world.sees('boss')) able.push('boss');
         const who = able[Math.floor(Math.random() * able.length)];
-        if (who) this.speak(who, who === 'boss' ? this.bossLine('dry') : this.lineOf(who, 'jeer'));
+        if (who) this.speak(who, who === 'boss' ? this.bossLine(boss) : this.lineOf(who, cue));
     }
     private lineOf(id: NpcId, cue: Cue): string {
         return this.another(LINES[id][cue]!);

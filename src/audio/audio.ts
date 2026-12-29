@@ -2,6 +2,7 @@
 import { Clips } from './clips.ts';
 import { Desk, pitch } from './desk.ts';
 import { Jukebox, type Mood } from './music.ts';
+import { Truck } from './truck.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit' | 'weigh' | 'beep' | 'till'
@@ -232,6 +233,7 @@ export class Audio {
     private readonly clips = new Clips();
     private desk: Desk | null = null;
     private songs: Jukebox | null = null;
+    private garbage: Truck | null = null;
     private strain: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private creak: OscillatorNode | null = null;
     private creakGain: GainNode | null = null;
@@ -260,6 +262,7 @@ export class Audio {
             return;
         }
         this.songs = new Jukebox(d);
+        this.garbage = new Truck(d);
         this.strain = d.loop('bandpass', 700, 4);
         void this.clips.ready.then(() => {
             this.sizzleGain = d.clipLoop('sizzle', SIZZLE_S);
@@ -293,11 +296,22 @@ export class Audio {
 
     setMood(mood: Mood): void {
         this.mood = mood;
+        if (mood === 'off' || mood === 'match') this.garbage?.leave();
         this.songs?.play(mood);
     }
 
     play(name: Sound): void {
         if (this.desk?.ctx.state === 'running') PLAY[name](this.desk);
+    }
+
+    /** 垃圾車從門外經過。聽不到的話回 `false` */
+    truck(): boolean {
+        if (this.desk?.ctx.state !== 'running' || !this.levels.sound) return false;
+        this.garbage!.come();
+        return true;
+    }
+    hushTruck(on: boolean): void {
+        this.garbage?.hush(on);
     }
 
     /** 磅秤的數字在跳：`v` 0 剛開始 → 1 到了，越來越高 */
