@@ -205,7 +205,7 @@ export type GameEvent =
     | { type: 'gift'; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
     | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelHurry' | 'duelTime' | 'duelExtra'; id: NpcId }
-    | { type: 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId; mine: number; theirs: number; /** 哨音一響就比完了 */ atWhistle: boolean }
+    | { type: 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId; mine: number; theirs: number; /** 哨音一響就比完了 */ atWhistle: boolean; /** 加賽分出來的 */ extra: boolean }
     | { type: 'rankUp'; rank: number }
     | { type: 'npc'; id: NpcId }
     | { type: 'blackout'; on: boolean };
@@ -219,7 +219,7 @@ export interface Match {
     won: boolean;
 }
 
-/** 店裡的人找你比一場：時間內釣得多的贏，一樣多就加賽，先起一隻的贏。不理他就算了，輸了也不扣東西 */
+/** 店裡的人找你比一場：時間內釣得多的贏，一樣多就加賽，先釣到一隻的贏。不理他就算了，輸了也不扣東西 */
 export interface Duel {
     id: NpcId;
     on: boolean;
@@ -616,7 +616,7 @@ export class Game {
         if (duel.mine === duel.theirs && !duel.extra) this.extraTime(duel);
         else this.settleDuel(was > 0 && !duel.extra);
     }
-    /** 平手：兩個人都重新下竿，先起一隻的贏 */
+    /** 平手：兩個人都重新下竿，先釣到一隻的贏 */
     private extraTime(duel: Duel): void {
         Object.assign(duel, { extra: true, leftMs: DUEL_EXTRA_MS });
         this.freshStart(duel.id);
@@ -638,9 +638,9 @@ export class Game {
         this.settleDuel();
     }
     private settleDuel(atWhistle = false): void {
-        const { id, mine, theirs } = this.duel!;
+        const { id, mine, theirs, extra } = this.duel!;
         this.duel = null;
-        this.out.push({ type: mine > theirs ? 'duelWon' : mine < theirs ? 'duelLost' : 'duelDraw', id, mine, theirs, atWhistle });
+        this.out.push({ type: mine > theirs ? 'duelWon' : mine < theirs ? 'duelLost' : 'duelDraw', id, mine, theirs, atWhistle, extra });
         if (mine <= theirs) return;
         this.save.stats.duels++;
         this.gift(this.save, this.out, 'duel');

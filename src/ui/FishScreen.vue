@@ -62,6 +62,13 @@ const ranking = computed(() => {
     if (!m) return [];
     return [...m.rivals.map((r) => ({ id: r.id, name: r.name, count: r.count, g: r.g })), { id: 'me', name: g.value.save.me.name, count: m.count, g: m.g }].sort((a, b) => b.count - a.count || b.g - a.g);
 });
+/** 釣起來的一離水就算進條子，不等收進網子。加賽輸的時候條子留到蓋輸贏，看得到是哪一隻推過去的 */
+const pk = computed(() => {
+    const { duel } = g.value;
+    if (duel?.on) return { id: duel.id, mine: duel.mine + (card.value?.items.length ?? 0), theirs: duel.theirs, leftMs: duel.leftMs, extra: duel.extra };
+    const { value: f } = finale;
+    return f?.extra && !f.sealed ? { id: f.id, mine: f.mine, theirs: f.theirs, leftMs: undefined, extra: true } : null;
+});
 const fighting = computed(() => g.value.fishing.phase === 'fight');
 /** 下面那排鈕晚一格才組：整個畫面一次組完，慢的手機坐下來會頓 */
 const settled = ref(false);
@@ -84,7 +91,7 @@ const watching = computed(() => g.value && s.watching);
             <ol v-if="g.match" class="score">
                 <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span :class="{ who: r.id === 'me' }">{{ r.name }}</span><b>{{ r.count }}</b></li>
             </ol>
-            <DuelBar v-else-if="g.duel?.on" :id="g.duel.id" :mine="g.duel.mine" :theirs="g.duel.theirs" :left-ms="g.duel.leftMs" :extra="g.duel.extra" :calm="watching" />
+            <DuelBar v-else-if="pk" v-bind="pk" :calm="watching" />
             <div v-else-if="rival && !finale" class="goal next" :class="{ telling }">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <div>
@@ -122,7 +129,9 @@ const watching = computed(() => g.value && s.watching);
 <style scoped>
 .fish { position: absolute; inset: 0; overflow: hidden; }
 .top { position: absolute; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.led:not(.low), .right, .goal, .duel, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
+.led:not(.low), .right, .goal, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
+/* 下了竿鏡頭會往前，對手的臉剛好到條子的位置：設定和錢都收起來了，條子縮小讓到那裡去 */
+.duel { transition: opacity 0.35s, visibility 0.35s, width 0.35s, margin 0.35s; }
 /* 時間後面是跑馬燈和價目表，變透明會跟它們的字疊在一起，所以是變暗 */
 .watching .led:not(.low) { filter: brightness(0.45); }
 .watching :is(.duel, .score, .tools) { opacity: 0.4; }

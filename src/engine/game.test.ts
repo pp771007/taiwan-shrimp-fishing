@@ -667,7 +667,7 @@ describe('鄰座的戰帖', () => {
         expect(kinds(run(game, () => game.duel === null)).at(-1)).toBe('duelLost');
         expect(JSON.stringify([game.save.coins, game.save.drinks, game.save.prizes])).toBe(before);
     });
-    it('平手就加賽，先起一隻的贏', () => {
+    it('平手就加賽，先釣到一隻的贏', () => {
         for (const mine of [true, false]) {
             const game = start();
             expect(kinds(run(game, () => game.duel!.extra))).toEqual(['duelHurry', 'duelTime', 'duelExtra']);

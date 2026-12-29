@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { NPC_NAMES } from '../app/lines.ts';
 import { useSession, type Finale } from '../app/session.ts';
 
 /** 比完：先看對手的反應，再把輸贏蓋上去。點一下就收掉，不點也會自己收 */
 const props = defineProps<{ end: Finale }>();
 const s = useSession();
 const WORD = { won: '贏了', lost: '輸了', draw: '平手' } as const;
+/** 蓋輸贏之前先講為什麼。自己先釣到的，蝦還提在手上就講過了 */
+const why = computed(() => (props.end.extra && props.end.end === 'lost' ? `${NPC_NAMES[props.end.id]}先釣到` : props.end.timeUp || props.end.end === 'draw' ? '時間到' : ''));
 const label = computed(() => `${WORD[props.end.end]}，${props.end.mine} 比 ${props.end.theirs}`);
 </script>
 
 <template>
     <div class="end" :class="end.end">
-        <Transition name="pop"><b v-if="end.timeUp && !end.sealed" class="sign huge up">時間到</b></Transition>
+        <Transition name="pop"><b v-if="why && !end.sealed" class="sign huge up">{{ why }}</b></Transition>
         <div v-if="end.sealed" class="verdict" role="status" :aria-label="label">
             <b class="sign huge">{{ WORD[end.end] }}</b>
             <div class="tally">

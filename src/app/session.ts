@@ -81,6 +81,8 @@ export interface Finale {
     theirs: number;
     /** 哨音一響就比完的，先寫「時間到」。響了還在拉的、加賽的，前面已經看過了 */
     timeUp: boolean;
+    /** 加賽分出來的：先講是誰先釣到，再蓋輸贏 */
+    extra: boolean;
     /** 輸贏蓋上去了 */
     sealed: boolean;
 }
@@ -120,9 +122,13 @@ const HINT_TALK = 0.15;
 const CARD_MIN_MS = 450;
 /** 比完：鏡頭轉過去、看到他的反應，再蓋章；蓋完看個幾秒自己收掉 */
 const SEAL_S = 1.05;
-const FINALE_S = 5;
+/** 加賽開打前停這麼久：手快的人馬上就下竿，規則會來不及看 */
+const EXTRA_RULE_S = 1.8;
+/** 加賽輸的時候，「誰先釣到」跟條子推到底要看得完，晚一點才蓋輸贏 */
+const EXTRA_SEAL_S = 1.8;
+const FINALE_S = 4;
 /** 蓋完這麼久才點得掉：正在點浮標的手指停不下來 */
-const FINALE_MIN_S = SEAL_S + 0.5;
+const FINALE_MIN_S = 0.5;
 /** 最後幾秒，一秒響一下 */
 const TOCK_S = 5;
 /** 磅秤的數字跳多久：普通的要比收網子快；值得慶祝的慢慢來 */
@@ -182,6 +188,8 @@ export class Session {
     readonly card = shallowRef<Card | null>(null);
     readonly finale = shallowRef<Finale | null>(null);
     private finaleS = 0;
+    /** 加賽的規則還要停幾秒 */
+    private ruleS = 0;
     /** 比完那一刻單子也到了：等看完輸贏再結帳 */
     private lastSlip: HourResult | null = null;
     /** 磅秤的數字跳到哪：0 → 1 */
@@ -327,6 +335,7 @@ export class Session {
         this.game.tick(dt * 1000 * this.speed());
         if (this.tocks < tockBefore) this.audio.play('tock');
         this.playFinale(dt);
+        this.ruleS -= dt;
         this.sinceGo += dt;
         for (const e of this.game.drain()) {
             if (e.type === 'stock') this.stocking = e;
@@ -404,7 +413,7 @@ export class Session {
         const { value: f } = this.finale;
         if (!f) return;
         this.finaleS += dt;
-        if (!f.sealed && this.finaleS >= SEAL_S) {
+        if (!f.sealed && this.finaleS >= this.sealS) {
             this.finale.value = { ...f, sealed: true };
             const { audio } = this;
             audio.play('stamp');
@@ -415,11 +424,19 @@ export class Session {
             const score = `${f.mine} 比 ${f.theirs}`;
             this.world.hall.ticker.say(f.end === 'won' ? `恭喜 ${this.seatNo} 號 ${score} 贏了${NPC_NAMES[f.id]}` : `${this.seatNo} 號 跟${NPC_NAMES[f.id]} ${score}`, '#ffd23f');
         }
-        if (this.finaleS >= FINALE_S) this.closeFinale();
+        if (this.finaleS >= this.sealS + FINALE_S) this.closeFinale();
+    }
+    private get sealS(): number {
+        const { value: f } = this.finale;
+        return f?.extra && f.end !== 'won' ? EXTRA_SEAL_S : SEAL_S;
+    }
+    /** 正在講加賽的規則，講完才可以下竿 */
+    get ruling(): boolean {
+        return this.ruleS > 0 && !!this.game.duel?.extra;
     }
     /** 點一下就收掉 */
     skipFinale(): void {
-        if (this.finaleS >= FINALE_MIN_S) this.closeFinale();
+        if (this.finaleS >= this.sealS + FINALE_MIN_S) this.closeFinale();
     }
     private closeFinale(): void {
         if (!this.finale.value) return;
@@ -438,7 +455,7 @@ export class Session {
 
     private speed(): number {
         // 看輸贏的時候時間停著，跟看戰利品一樣
-        if (this.finale.value) return 0;
+        if (this.finale.value || this.ruling) return 0;
         if (this.screen.value !== 'fish' || this.game.match) return 1;
         const { value: guide } = this.guide;
         if (this.wowLeft > 0) return SLOW_TWO;
@@ -745,14 +762,17 @@ export class Session {
             }
             case 'duelTime': audio.play('timeUp'); break;
             case 'duelExtra':
-                this.world.hall.ticker.say('平手！先起一隻的贏', '#ff5a5a');
-                this.yell('平手，再比', 'plain', '先起一隻的贏');
+                this.world.hall.ticker.say('平手加賽 先釣到的贏', '#ff5a5a');
+                this.world.aiming = false;
+                this.ruleS = EXTRA_RULE_S;
+                audio.play('bell');
+                this.yell('先釣到的贏', 'bad', '平手，加賽 30 秒');
                 break;
             case 'duelWon': case 'duelLost': case 'duelDraw':
                 this.shout.value = null;
                 this.bubble.value = null;
                 this.finaleS = 0;
-                this.finale.value = { id: e.id, end: e.type === 'duelWon' ? 'won' : e.type === 'duelLost' ? 'lost' : 'draw', mine: e.mine, theirs: e.theirs, timeUp: e.atWhistle, sealed: false };
+                this.finale.value = { id: e.id, end: e.type === 'duelWon' ? 'won' : e.type === 'duelLost' ? 'lost' : 'draw', mine: e.mine, theirs: e.theirs, timeUp: e.atWhistle, extra: e.extra, sealed: false };
                 this.world.faceDuel(e.id);
                 this.persist();
                 break;

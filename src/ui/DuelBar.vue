@@ -1,46 +1,52 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { DUEL_HURRY_MS } from '../engine/game.ts';
 import type { PersonId } from '../world/people.ts';
 import { clock } from './text.ts';
 
 /** `calm`：線在水裡，眼睛要看浮標，條子慢慢滑過去就好，不撞不閃 */
-const { id, mine, theirs, leftMs, extra, calm } = defineProps<{ id: PersonId; mine: number; theirs: number; leftMs: number; extra?: boolean; calm?: boolean }>();
+const { id, mine, theirs, leftMs, extra, calm } = defineProps<{ id: PersonId; mine: number; theirs: number; leftMs?: number | undefined; extra?: boolean; calm?: boolean }>();
 const s = useSession();
 /** 最多推到離中間幾趴：落後再多，自己那邊也還剩一截 */
 const FAR = 29;
 /** 差一隻就推掉剩下的幾成，所以差一隻看得很清楚，後面越推越少 */
 const EACH = 0.45;
+/** 加賽一隻就分勝負，直接推到底 */
+const DECIDED = 30;
+/** 自己那隻離水的時候，條子才剛從淡掉變回來，等看得到再推 */
+const BACK_MS = 380;
+const wait = ref(0);
 
-const late = computed(() => extra || leftMs <= DUEL_HURRY_MS);
+const late = computed(() => extra || (leftMs ?? 0) <= DUEL_HURRY_MS);
 const lead = computed(() => mine - theirs);
-const at = computed(() => 50 + Math.sign(lead.value) * FAR * (1 - (1 - EACH) ** Math.abs(lead.value)));
+const at = computed(() => 50 + Math.sign(lead.value) * (extra ? DECIDED : FAR * (1 - (1 - EACH) ** Math.abs(lead.value))));
 
 const [bar, spark, me, him] = [useTemplateRef<HTMLElement>('bar'), useTemplateRef<HTMLElement>('spark'), useTemplateRef<HTMLElement>('me'), useTemplateRef<HTMLElement>('him')];
 /** 誰中了就往對面撞：臉衝出去，另一張臉被頂開，條子跟著晃，交界爆一下 */
 const push = (dir: 1 | -1) => {
+    const delay = (wait.value = dir > 0 ? BACK_MS : 0);
     if (calm || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const [from, to] = dir > 0 ? [me, him] : [him, me];
-    from.value?.animate([{}, { transform: `translateX(${dir * 13}px) scale(1.24) rotate(${dir * 7}deg)`, offset: 0.3 }, {}], { duration: 460, easing: 'ease-out' });
-    to.value?.animate([{}, { transform: `translateX(${dir * 6}px) scale(0.86) rotate(${dir * 11}deg)`, offset: 0.4 }, {}], { duration: 520, delay: 90, easing: 'ease-out' });
-    bar.value?.animate([{}, { transform: `translateX(${dir * 7}px)` }, { transform: `translateX(${dir * -4}px)` }, { transform: `translateX(${dir * 2}px)` }, {}], { duration: 380, delay: 110 });
-    spark.value?.animate([{}, { transform: 'scale(2.1) rotate(50deg)', offset: 0.25 }, {}], { duration: 620, delay: 60, easing: 'ease-out' });
+    from.value?.animate([{}, { transform: `translateX(${dir * 13}px) scale(1.24) rotate(${dir * 7}deg)`, offset: 0.3 }, {}], { duration: 460, delay, easing: 'ease-out' });
+    to.value?.animate([{}, { transform: `translateX(${dir * 6}px) scale(0.86) rotate(${dir * 11}deg)`, offset: 0.4 }, {}], { duration: 520, delay: delay + 90, easing: 'ease-out' });
+    bar.value?.animate([{}, { transform: `translateX(${dir * 7}px)` }, { transform: `translateX(${dir * -4}px)` }, { transform: `translateX(${dir * 2}px)` }, {}], { duration: 380, delay: delay + 110 });
+    spark.value?.animate([{}, { transform: 'scale(2.1) rotate(50deg)', offset: 0.25 }, {}], { duration: 620, delay: delay + 60, easing: 'ease-out' });
 };
 watch(() => mine, (now, was) => now > was && push(1));
 watch(() => theirs, (now, was) => now > was && push(-1));
 </script>
 
 <template>
-    <div class="duel" :class="{ late, calm }" role="img" :aria-label="`你 ${mine} 隻，對手 ${theirs} 隻，${extra ? '加賽' : ''}還剩 ${clock(leftMs)}`">
+    <div class="duel" :class="{ late, calm }" role="img" :aria-label="`你 ${mine} 隻，對手 ${theirs} 隻，${extra ? '加賽，先釣到的贏，' : ''}${leftMs === undefined ? '' : `還剩 ${clock(leftMs)}`}`">
         <span ref="me" class="face mine"><img :src="s.face('me')" alt="" /><i>你</i></span>
         <div ref="bar" class="bar">
-            <div class="side" :style="{ transform: `translateX(${at - 100}%)` }" />
-            <div class="seam" :style="{ transform: `translateX(${at}%)` }"><i><svg ref="spark" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-19 4-8 14-13 9-3 19 1 9 5 12 15 3 9-2 19-5 8-15 13-9 3-19-1-9-6-12-15-3-9Z" /></svg></i></div>
+            <div class="side" :style="{ transform: `translateX(${at - 100}%)`, transitionDelay: `${wait}ms` }" />
+            <div class="seam" :style="{ transform: `translateX(${at}%)`, transitionDelay: `${wait}ms` }"><i><svg ref="spark" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-19 4-8 14-13 9-3 19 1 9 5 12 15 3 9-2 19-5 8-15 13-9 3-19-1-9-6-12-15-3-9Z" /></svg></i></div>
             <b :key="`me${mine}`">{{ mine }}</b><b :key="`him${theirs}`">{{ theirs }}</b>
         </div>
         <span ref="him" class="face"><img :src="s.face(id)" alt="" /></span>
-        <span class="left"><template v-if="extra">加賽 </template>{{ clock(leftMs) }}</span>
+        <span v-if="leftMs !== undefined" class="left"><small v-if="extra">先釣到的贏</small>{{ clock(leftMs) }}</span>
     </div>
 </template>
 
@@ -70,9 +76,19 @@ watch(() => theirs, (now, was) => now > was && push(-1));
 .late .left { padding-inline: 15px; background: var(--neon); color: var(--red); font-size: 23px; }
 .late:not(.calm) .seam > i { animation: strain 0.32s steps(2, jump-none) infinite alternate; }
 @keyframes strain { from { rotate: -9deg; scale: 0.94; } to { rotate: 9deg; scale: 1.12; } }
+/* 線在水裡：縮到右上角，不疊在對手臉上 */
+.left small { margin-right: 7px; font-size: 0.78em; }
+.calm { align-self: flex-end; width: calc(100% - 150px); margin-top: -54px; }
+.calm .mine i { display: none; }
+.calm .face img { width: 42px; height: 42px; }
+.calm .bar { height: 28px; }
+.calm .bar b { font-size: 24px; line-height: 22px; }
+.calm .seam > i { left: -14px; width: 28px; height: 28px; }
+.calm .left { padding-inline: 10px; font-size: 18px; }
 /* 橫的手機很矮：擺到時間和錢中間，才不會壓到浮標 */
 @media (max-height: 480px) and (min-width: 640px) {
     .duel { width: min(100% - 350px, 440px); margin-top: -56px; }
+    .duel.calm { width: 270px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .side, .seam { transition: none; }

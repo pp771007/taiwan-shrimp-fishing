@@ -33,7 +33,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
             session.skipFinale();
             return;
         }
-        if (session.owed) return;
+        if (session.owed || session.ruling) return;
         pressed = true;
         struck = false;
         downAt = performance.now();
