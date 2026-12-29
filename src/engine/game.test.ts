@@ -626,19 +626,103 @@ describe('鄰座的戰帖', () => {
         run(game, () => game.duel === null);
         expect(JSON.stringify([game.save.coins, game.save.drinks, game.save.net])).toBe(before);
     });
-    it('先釣到兩隻就贏一罐飲料', () => {
+    const start = () => {
         const game = asked();
         game.acceptDuel();
+        game.drain();
+        // 對手先別釣，隻數由測試決定
+        rest(game);
+        return game;
+    };
+    const rest = (game: Game) => Object.assign(game.npcs.find((n) => n.id === game.duel!.id)!, { pullingMs: 0, nextMs: 1e9 });
+    const land = (game: Game, n = 1) => {
+        landed(game, ...Array.from({ length: n }, () => ['female', 50] as [SpeciesId, number]));
+        game.stow();
+    };
+    const theirs = (game: Game) => {
+        const { theirs: before } = game.duel!;
+        game.npcs.find((n) => n.id === game.duel!.id)!.nextMs = 0;
+        run(game, () => game.duel === null || game.duel.theirs > before);
+        if (game.duel) rest(game);
+    };
+    const kinds = (events: GameEvent[]) => events.map((e) => e.type).filter((t) => t.startsWith('duel'));
+
+    it('比兩分鐘：先釣到幾隻都還沒完，時間到釣得多的贏一罐飲料', () => {
+        const game = start();
         const drinks = () => Object.values(game.save.drinks).reduce((a, b) => a + b, 0);
-        game.fishing.phase = 'landed';
-        game.fishing.catches = [{ species: 'female', g: 50 }];
-        game.stow();
-        expect([game.duel?.mine, drinks()]).toEqual([1, 0]);
-        game.fishing.phase = 'landed';
-        game.fishing.catches = [{ species: 'female', g: 50 }];
-        game.stow();
+        land(game);
+        land(game, 2);
+        theirs(game);
+        expect(game.duel).toMatchObject({ mine: 3, theirs: 1 });
+        const seen = run(game, () => game.duel === null);
+        expect(kinds(seen)).toEqual(['duelHurry', 'duelTime', 'duelWon']);
+        expect(seen.find((e) => e.type === 'duelWon')).toMatchObject({ mine: 3, theirs: 1, atWhistle: true });
         game.claim();
-        expect([game.duel, drinks(), game.save.stats.duels]).toEqual([null, 1, 1]);
+        expect([drinks(), game.save.stats.duels]).toEqual([1, 1]);
+    });
+    it('輸了什麼都不扣', () => {
+        const game = start();
+        theirs(game);
+        const before = JSON.stringify([game.save.coins, game.save.drinks, game.save.prizes]);
+        expect(kinds(run(game, () => game.duel === null)).at(-1)).toBe('duelLost');
+        expect(JSON.stringify([game.save.coins, game.save.drinks, game.save.prizes])).toBe(before);
+    });
+    it('平手就加賽，先起一隻的贏', () => {
+        for (const mine of [true, false]) {
+            const game = start();
+            expect(kinds(run(game, () => game.duel!.extra))).toEqual(['duelHurry', 'duelTime', 'duelExtra']);
+            rest(game);
+            if (mine) land(game);
+            else theirs(game);
+            expect(game.duel).toBeNull();
+            expect(game.save.stats.duels).toBe(mine ? 1 : 0);
+        }
+    });
+    it('加賽半分鐘都沒起，就算平手', () => {
+        const game = start();
+        run(game, () => game.duel!.extra);
+        rest(game);
+        const seen = run(game, () => game.duel === null, 40_000);
+        expect(kinds(seen)).toEqual(['duelTime', 'duelDraw']);
+        expect(game.save.prizes).toEqual([]);
+    });
+    it('哨音響的時候正在拉，拉上來還算；對手哨音以後起的不算', () => {
+        const game = start();
+        fight(game);
+        game.duel!.leftMs = 1;
+        const his = game.npcs.find((n) => n.id === game.duel!.id)!;
+        game.tick(20);
+        his.nextMs = 0;
+        game.tick(20);
+        expect(game.duel).toMatchObject({ mine: 0, theirs: 0 });
+        land(game);
+        expect(kinds(run(game, () => game.duel === null)).at(-1)).toBe('duelWon');
+    });
+    it('哨音響了線還泡著，就收竿比完', () => {
+        const game = start();
+        land(game);
+        game.cast(...ahead(game), 1000);
+        run(game, () => game.fishing.phase === 'soak');
+        game.duel!.leftMs = 1;
+        game.tick(20);
+        expect([game.duel, game.fishing.phase]).toEqual([null, 'busy']);
+    });
+    it('單子剩的時間不夠比完就不來問；問了拖太久，他就不等了', () => {
+        const short = seated({ stats: { ...newSave().stats, caught: 50 }, ticketMs: 155_000 });
+        expect(run(short, () => short.save.ticketMs <= 0).some((e) => e.type === 'duelAsk')).toBe(false);
+        const game = asked();
+        game.save.ticketMs = 149_000;
+        game.tick(20);
+        expect(game.duel).toBeNull();
+    });
+    it('比到一半單子到期，當場照隻數算', () => {
+        const game = start();
+        land(game);
+        game.save.ticketMs = 10;
+        const seen = run(game, () => game.duel === null);
+        const at = (type: string) => seen.findIndex((e) => e.type === type);
+        expect(at('duelWon')).toBeGreaterThan(-1);
+        expect(at('duelWon')).toBeLessThan(at('ticketEnd'));
     });
 });
 

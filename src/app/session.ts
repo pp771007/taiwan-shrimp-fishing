@@ -4,7 +4,7 @@ import { Audio, type Sound } from '../audio/audio.ts';
 import { TRIP_S, route } from '../audio/truck.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
-import { EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
+import { DUEL_HURRY_MS, EASY_CAUGHT, Game, featOf, lootOf, newSave, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import type { Beat, Deal } from '../world/counter.ts';
@@ -73,6 +73,17 @@ export interface Bubble {
     /** 為了什麼開口 */
     cue?: Cue;
 }
+/** 跟人比完的那幾秒：哨音、看他的反應、蓋上輸贏 */
+export interface Finale {
+    id: NpcId;
+    end: 'won' | 'lost' | 'draw';
+    mine: number;
+    theirs: number;
+    /** 哨音一響就比完的，先寫「時間到」。響了還在拉的、加賽的，前面已經看過了 */
+    timeUp: boolean;
+    /** 輸贏蓋上去了 */
+    sealed: boolean;
+}
 /** 示範的手在浮標旁邊做什麼 */
 export type Guide = 'drag' | 'tap' | 'hold' | 'release';
 
@@ -107,6 +118,13 @@ const between = ([from, to]: readonly [number, number]) => from + Math.random() 
 /** 多常漏一句口風 */
 const HINT_TALK = 0.15;
 const CARD_MIN_MS = 450;
+/** 比完：鏡頭轉過去、看到他的反應，再蓋章；蓋完看個幾秒自己收掉 */
+const SEAL_S = 1.05;
+const FINALE_S = 5;
+/** 蓋完這麼久才點得掉：正在點浮標的手指停不下來 */
+const FINALE_MIN_S = SEAL_S + 0.5;
+/** 最後幾秒，一秒響一下 */
+const TOCK_S = 5;
 /** 磅秤的數字跳多久：普通的要比收網子快；值得慶祝的慢慢來 */
 const COUNT_MS = { none: 380, pop: 1150, grand: 1150 } as const;
 /** 隔多久答一聲 */
@@ -162,6 +180,10 @@ export class Session {
     readonly sheet = ref<Sheet | null>(null);
     readonly modal = shallowRef<Modal | null>(null);
     readonly card = shallowRef<Card | null>(null);
+    readonly finale = shallowRef<Finale | null>(null);
+    private finaleS = 0;
+    /** 比完那一刻單子也到了：等看完輸贏再結帳 */
+    private lastSlip: HourResult | null = null;
     /** 磅秤的數字跳到哪：0 → 1 */
     readonly tally = ref(1);
     readonly shout = shallowRef<Shout | null>(null);
@@ -295,12 +317,16 @@ export class Session {
                 : game.blackoutMs > 0 || game.fishing.stalked ? 'off'
                 : 'pool',
         );
+        this.audio.hurry(!!game.duel?.on && (game.duel.extra || game.duel.leftMs <= DUEL_HURRY_MS));
         this.audio.hushTruck(this.watching || this.world.pouring);
         this.audio.faceTruck(this.world.towardDoor);
     }
 
     private advance(dt: number): void {
+        const tockBefore = this.tocks;
         this.game.tick(dt * 1000 * this.speed());
+        if (this.tocks < tockBefore) this.audio.play('tock');
+        this.playFinale(dt);
         this.sinceGo += dt;
         for (const e of this.game.drain()) {
             if (e.type === 'stock') this.stocking = e;
@@ -369,7 +395,50 @@ export class Session {
         return one !== undefined;
     }
 
+    /** 比到最後幾秒：還剩幾下 */
+    private get tocks(): number {
+        const { duel } = this.game;
+        return duel?.on ? Math.min(TOCK_S + 1, Math.ceil(duel.leftMs / 1000)) : 0;
+    }
+    private playFinale(dt: number): void {
+        const { value: f } = this.finale;
+        if (!f) return;
+        this.finaleS += dt;
+        if (!f.sealed && this.finaleS >= SEAL_S) {
+            this.finale.value = { ...f, sealed: true };
+            const { audio } = this;
+            audio.play('stamp');
+            audio.play(f.end === 'won' ? 'victory' : f.end === 'lost' ? 'defeat' : 'bell');
+            buzz(f.end === 'won' ? [40, 40, 40, 40, 160] : 70);
+            this.world.sealDuel(f.end);
+            if (f.end !== 'draw') this.speak(f.id, this.lineOf(f.id, f.end === 'won' ? 'beaten' : 'beat'));
+            const score = `${f.mine} 比 ${f.theirs}`;
+            this.world.hall.ticker.say(f.end === 'won' ? `恭喜 ${this.seatNo} 號 ${score} 贏了${NPC_NAMES[f.id]}` : `${this.seatNo} 號 跟${NPC_NAMES[f.id]} ${score}`, '#ffd23f');
+        }
+        if (this.finaleS >= FINALE_S) this.closeFinale();
+    }
+    /** 點一下就收掉 */
+    skipFinale(): void {
+        if (this.finaleS >= FINALE_MIN_S) this.closeFinale();
+    }
+    private closeFinale(): void {
+        if (!this.finale.value) return;
+        this.finale.value = null;
+        this.bubble.value = null;
+        this.world.faceDuel(null);
+        const { lastSlip: hour } = this;
+        this.lastSlip = null;
+        if (hour) this.settleTicket(hour);
+    }
+    private settleTicket(hour: HourResult): void {
+        // 先領獎再算錢：領完可能就夠續一小時了
+        for (const prize of this.game.save.prizes) this.push({ kind: 'prize', prize, key: ++this.key });
+        this.push({ kind: 'ticketEnd', hour });
+    }
+
     private speed(): number {
+        // 看輸贏的時候時間停著，跟看戰利品一樣
+        if (this.finale.value) return 0;
         if (this.screen.value !== 'fish' || this.game.match) return 1;
         const { value: guide } = this.guide;
         if (this.wowLeft > 0) return SLOW_TWO;
@@ -461,6 +530,7 @@ export class Session {
     /** 手上沒事：線不在水裡、沒在瞄、老闆沒在倒蝦；或是人在店裡、在櫃台 */
     private get idle(): boolean {
         const at = this.screen.value;
+        if (this.finale.value) return false;
         return at === 'fish' ? this.game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring : at === 'seats' || (at === 'counter' && !this.dealing.value);
     }
     /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿。等不到就離開座位的，人在店裡或櫃台再給 */
@@ -633,9 +703,8 @@ export class Session {
                 audio.play('bell');
                 this.world.hall.ticker.say(`${this.seatNo} 號 時間到`, '#ffd23f');
                 this.hourSlip = null;
-                // 先領獎再算錢：領完可能就夠續一小時了
-                for (const prize of this.game.save.prizes) this.push({ kind: 'prize', prize, key: ++this.key });
-                this.push({ kind: 'ticketEnd', hour: e.hour });
+                if (this.finale.value) this.lastSlip = e.hour;
+                else this.settleTicket(e.hour);
                 this.persist();
                 break;
             case 'hourOver': this.hourSlip = e.hour; break;
@@ -662,20 +731,30 @@ export class Session {
                 audio.play('whistle');
                 this.world.hall.ticker.say(`${this.seatNo} 號 跟${NPC_NAMES[e.id]}比一場`, '#ffd23f');
                 break;
-            case 'duelMine': audio.play('chime'); break;
-            case 'duelTheirs': buzz(30); break;
-            case 'duelWon':
-                audio.play('rank');
-                this.speak(e.id, this.lineOf(e.id, 'beaten'));
+            case 'duelMine': audio.play('done'); break;
+            case 'duelTheirs':
+                // 線在水裡的時候手機一震，會以為是蝦在咬
+                if (!this.watching) buzz(30);
                 break;
-            case 'duelLost':
-                audio.play('bell');
-                this.yell('輸了', 'bad');
-                this.speak(e.id, this.lineOf(e.id, 'beat'));
+            case 'duelHurry': {
+                const { mine, theirs } = game.duel!;
+                audio.announce(8);
+                this.world.hall.ticker.say(`剩 20 秒 ${mine} 比 ${theirs}`, '#ff5a5a');
+                if (!this.watching) this.yell('剩 20 秒', 'plain', `${mine} 比 ${theirs}`);
                 break;
-            case 'duelDraw':
-                audio.play('bell');
-                this.yell('平手', 'plain');
+            }
+            case 'duelTime': audio.play('timeUp'); break;
+            case 'duelExtra':
+                this.world.hall.ticker.say('平手！先起一隻的贏', '#ff5a5a');
+                this.yell('平手，再比', 'plain', '先起一隻的贏');
+                break;
+            case 'duelWon': case 'duelLost': case 'duelDraw':
+                this.shout.value = null;
+                this.bubble.value = null;
+                this.finaleS = 0;
+                this.finale.value = { id: e.id, end: e.type === 'duelWon' ? 'won' : e.type === 'duelLost' ? 'lost' : 'draw', mine: e.mine, theirs: e.theirs, timeUp: e.atWhistle, sealed: false };
+                this.world.faceDuel(e.id);
+                this.persist();
                 break;
             case 'rankUp':
                 audio.announce(6);
@@ -759,7 +838,7 @@ export class Session {
     }
     /** 沒有人在講話，而且講了不會吵到看浮標的人 */
     private get quiet(): boolean {
-        return CHATTY.includes(this.screen.value) && !this.bubble.value && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
+        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
     }
     /** 有人喊沒蝦、喊垃圾車來了，老闆或旁邊的人回一句 */
     private retort(to: Bubble['who'], cue: Cue, boss: BossCue): void {
@@ -837,6 +916,7 @@ export class Session {
     // ------ 走動
 
     private go(screen: Screen): void {
+        this.closeFinale();
         this.screen.value = screen;
         this.sinceGo = 0;
         this.sheet.value = null;

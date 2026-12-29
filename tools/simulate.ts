@@ -2,7 +2,7 @@
 //   npm run sim
 import { BAITS, DRINKS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
 import { GATHER_SPEED } from '../src/engine/fishing.ts';
-import { Game, newSave, worthOf, type GameEvent } from '../src/engine/game.ts';
+import { Game, newSave, worthOf, type GameEvent, type Save } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
 import { Rng } from '../src/engine/rng.ts';
 
@@ -27,12 +27,12 @@ const SKILLS: Skill[] = [
 
 const STEP = 25;
 
-function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onStep?: () => void) {
+function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onStep?: () => void, done?: () => boolean) {
     let idle = 0, act = -1, fooledAt = false, release = 0, minute = 0, was = false;
     let spot: { x: number; z: number } | null = null;
     const f = game.fishing;
     const until = game.save.playedMs + HOUR_MS;
-    while (game.isFishing && game.save.playedMs < until) {
+    while (game.isFishing && game.save.playedMs < until && !done?.()) {
         if (f.phase === 'ready') {
             idle -= STEP;
             if (idle <= 0) {
@@ -128,7 +128,7 @@ function grill(game: Game) {
 }
 
 /** 從頭玩到榜首：錢夠就買三小時、留幾隻烤來吃、有飲料就喝，有閒錢就升級買得起的下一件 */
-function career(skill: Skill, seed: number, onHour?: (hour: number, news: GameEvent[]) => void) {
+function career(skill: Skill, seed: number, onHour?: (hour: number, news: GameEvent[]) => void, onSit?: (save: Save) => void) {
     const game = new Game(newSave(), seed);
     const rng = new Rng(seed + 5);
     const { save } = game;
@@ -144,6 +144,7 @@ function career(skill: Skill, seed: number, onHour?: (hour: number, news: GameEv
         const free = SEATS.filter((s) => !game.npcs.some((n) => n.seat.id === s.id));
         const hot = (s: (typeof SEATS)[number]) => game.pool.density(s.x - Math.sin(s.yaw) * 1.7, s.z - Math.cos(s.yaw) * 1.7);
         game.sit((rng.chance(skill.reads) ? free.reduce((a, b) => (hot(b) > hot(a) ? b : a)) : rng.pick(free)).id);
+        onSit?.(save);
         const was = save.rank;
         playHour(game, skill, rng, () => {
             const have = DRINKS.find((d) => save.drinks[d.id]);
@@ -233,6 +234,32 @@ function tempers(skill: Skill, gear: keyof typeof GEARS) {
     console.table(Object.fromEntries(Object.entries(seen).map(([id, s]) => [speciesOf(id as never).name, { 隻: s.n, 跑掉: `${((s.lost / s.n) * 100).toFixed(0)}%`, 拉幾秒: (s.ms / s.n / 1000).toFixed(1) }])));
 }
 
+const DUELS = 700;
+/** 坐下來等到有人來找，比完一場 */
+function duelOnce(skill: Skill, save: Save, seed: number, table: Record<string, { n: number; won: number; drawn: number; extra: number; mine: number; theirs: number }>, total = '全部') {
+    save.ticketMs = 3 * HOUR_MS;
+    const game = new Game(save, seed);
+    const rng = new Rng(seed + 3);
+    game.sit(rng.pick(SEATS.filter((x) => !game.npcs.some((n) => n.seat.id === x.id))).id);
+    for (let t = 0; t < HOUR_MS && !game.duel; t += STEP) game.tick(STEP);
+    if (!game.duel) return;
+    const { id } = game.duel;
+    game.acceptDuel();
+    game.drain();
+    playHour(game, skill, rng, undefined, undefined, () => game.duel === null);
+    const news = game.drain();
+    const end = news.find((e) => e.type === 'duelWon' || e.type === 'duelLost' || e.type === 'duelDraw')!;
+    for (const key of [`榜上 ${save.rank}・${id}`, total]) {
+        const t = (table[key] ??= { n: 0, won: 0, drawn: 0, extra: 0, mine: 0, theirs: 0 });
+        t.n++;
+        if (end.type === 'duelWon') t.won++;
+        if (end.type === 'duelDraw') t.drawn++;
+        if (news.some((e) => e.type === 'duelExtra')) t.extra++;
+        t.mine += end.mine;
+        t.theirs += end.theirs;
+    }
+}
+
 /** 訊號全開的人：難度看釣過幾隻 */
 const veteran = (g: Game) => (g.save.stats.caught = 500);
 const GEARS = {
@@ -273,6 +300,33 @@ const PARTS: Record<string, () => void> = {
                 if (game.save.dex.king) king++;
             }
             console.log(s.name, gear, `比賽平均 ${(count / 40).toFixed(1)} 隻、勝率 ${(won / 0.4).toFixed(0)}%；一小時遇到鎮店蝦 ${(met / 40).toFixed(1)} 次、釣起 ${(king / 0.4).toFixed(0)}%`);
+        }
+    },
+    /** 跟店裡的人比一場，各贏幾成。目標：看得懂浮標的六成多，第一次玩的四成左右。用從頭玩到榜首一路上真的裝備去比 */
+    duel() {
+        const only = SKILLS[Number(process.env.SKILL ?? NaN)];
+        for (const s of only ? [only] : SKILLS) {
+            const saves: Save[] = [];
+            for (let seed = 1; seed <= 12; seed++) career(s, seed, undefined, (save) => saves.push(structuredClone(save)));
+            const table: Record<string, { n: number; won: number; drawn: number; extra: number; mine: number; theirs: number }> = {};
+            // 榜首前那一段最久，抽樣就好，不用每個小時都比
+            const some = saves.filter((x) => x.stats.caught >= 10);
+            const each = Math.max(1, Math.round(DUELS / some.length));
+            const step = Math.max(1, Math.floor(some.length / DUELS));
+            some.filter((_, i) => i % step === 0).forEach((save, i) => {
+                for (let k = 0; k < each; k++) duelOnce(s, structuredClone(save), i * 31 + k * 7 + 1, table);
+            });
+            // 模擬的人頭一小時就爬過前三名；真人慢一點，拿公用裝備碰到前面這幾個的也要量
+            for (let rank = 0; rank <= 3; rank++) for (let k = 0; k < 90; k++) {
+                const save = { ...newSave(), rank };
+                save.stats.caught = 20;
+                duelOnce(s, save, 9000 + rank * 997 + k * 7, table, '剛開始');
+            }
+            console.log(s.name);
+            console.table(Object.fromEntries(Object.entries(table).sort(([a], [b]) => a.localeCompare(b)).map(([k, t]) => {
+                const pct = (v: number) => `${((v / t.n) * 100).toFixed(0)}%`;
+                return [k, { 場: t.n, 贏: pct(t.won), 平手: pct(t.drawn), 加賽: pct(t.extra), 我幾隻: (t.mine / t.n).toFixed(1), 他幾隻: (t.theirs / t.n).toFixed(1) }];
+            })));
         }
     },
     choice() {

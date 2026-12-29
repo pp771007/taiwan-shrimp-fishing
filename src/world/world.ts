@@ -103,6 +103,13 @@ const TWIRL = { start: 1.35, wide: 0.9, alone: 0.2, held: 0.08, away: 0.6, speed
 const HEAD_M = 0.32;
 /** 拉炮離眼睛多遠：蝦子提在眼前，紙花要噴在牠前後左右 */
 const POP_M = 0.8;
+/** 比完抬頭看對手：臉在多高、看的地方往下讓多少、畫面上下框多少公尺（直拿、橫拿），鏡頭最窄最寬幾度 */
+const FACE_OFF = { y: 0.55, under: 0.32, underWide: 0.16, high: 2.5, highWide: 1.7, least: 15, most: 62 } as const;
+/** 他高興或懊惱幾秒：比字幕久一點，收掉之前不會先停 */
+const FACE_OFF_S = 6;
+/** 這時候手整隻放到畫面外：鏡頭拉近，手會大得擋住他 */
+const AWAY_HAND = 3.2;
+const HAND_GONE = 1.2;
 const RAYS_BEHIND_M = 0.45;
 const AWE_S = 1.3;
 /** 剛勾到的蝦子連尾巴到多深 */
@@ -288,6 +295,8 @@ export class World {
     private twirl = { t: 0, wide: 0 };
     /** 第二隻剛出水，鏡頭湊近看，還剩幾秒 */
     private awe = 0;
+    /** 剛跟誰比完：鏡頭轉過去看他 */
+    private rival: Person | null = null;
     private hookedFor: readonly Catch[] | null = null;
     private readonly held = new THREE.Vector3();
 
@@ -818,6 +827,26 @@ export class World {
         this.personOf('boss')?.cheer(camera.position, grand ? 2.4 : 1.4);
     }
 
+    /** 比完了，抬頭看對手；`null` 是看完了，回來看池子 */
+    faceDuel(id: string | null): void {
+        this.rival?.calm();
+        this.rival = (id && this.personOf(id)) || null;
+        this.rival?.watch(this.camera.position, FACE_OFF_S);
+    }
+    /** 輸贏蓋上去的那一刻，他的反應和旁邊的人的反應 */
+    sealDuel(end: 'won' | 'lost' | 'draw'): void {
+        const at = this.camera.position;
+        const { rival } = this;
+        if (end === 'won') {
+            this.cheer(false);
+            rival?.sulk(at, FACE_OFF_S);
+        } else if (end === 'lost' && rival) {
+            const his = rival.root.position;
+            for (const { person } of this.people) if (person !== rival) person.cheer(his, 1.4);
+            rival.triumph(at, FACE_OFF_S);
+        }
+    }
+
     // ------ 烤蝦
 
     layGrill(list: readonly Catch[]): void {
@@ -1061,6 +1090,14 @@ export class World {
             look.set(lerp(seat.x + fx * ahead, px, mix), 0.12, lerp(seat.z + fz * ahead, pz, mix));
             this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
         }
+        if (this.rival) {
+            const { x, z } = this.rival.root.position;
+            // 遠的拉近看、近的抬頭看：人都佔畫面差不多大，底下留給比數
+            const far = Math.hypot(x - pos.x, z - pos.z);
+            look.set(x, FACE_OFF.y - (tall ? FACE_OFF.under : FACE_OFF.underWide), z);
+            this.want.fov = Math.max(FACE_OFF.least, Math.min(FACE_OFF.most, (Math.atan(((tall ? FACE_OFF.high : FACE_OFF.highWide) / 2) / far) * 360) / Math.PI));
+            return;
+        }
         // 老闆在倒蝦：抬頭轉過去看
         if (!this.pour.showing || this.aiming || f.phase === 'fight') return;
         const [dx, dz] = [look.x - pos.x, look.z - pos.z];
@@ -1126,7 +1163,7 @@ export class World {
     private hands(dt: number, t: number): void {
         const seat = this.game.seat;
         const arrived = this.pose.pos.distanceToSquared(this.want.pos) < 0.3;
-        const show = this.view === 'fish' && seat !== null && arrived;
+        const show = this.view === 'fish' && seat !== null && arrived && !(this.rival && this.lowered > HAND_GONE);
         this.tackle.root.visible = show;
         if (!show || !seat) {
             this.water.murk(null);
@@ -1148,7 +1185,7 @@ export class World {
         const hw = Math.min(hh * this.camera.aspect, hh * 0.72);
         const phase = f.phase;
         // 看戰利品的時候手放下去，不要擋在蝦子前面
-        this.lowered = chase(this.lowered, phase === 'landed' ? 0.75 : phase === 'soak' || phase === 'bite' ? 0.14 : 0, 7, dt);
+        this.lowered = chase(this.lowered, this.rival ? AWAY_HAND : phase === 'landed' ? 0.75 : phase === 'soak' || phase === 'bite' ? 0.14 : 0, 7, dt);
         this.heave = chase(this.heave, phase === 'fight' && f.holding ? 1 : 0, 9, dt);
         const grip = this.camera.position.clone().addScaledVector(fwd, depth).addScaledVector(right, hw * (0.56 + this.lowered * 0.25)).addScaledVector(up, -hh * (0.74 + this.lowered - this.heave * 0.05));
 
@@ -1178,7 +1215,7 @@ export class World {
             if (phase === 'flying') {
                 const p = f.phaseT / f.phaseMs;
                 target.set(f.spot.x - fx * 0.2, 0.56 + (p < 0.3 ? 0.35 : 0.1), f.spot.z - fz * 0.2);
-            } else if (phase === 'landed') target.set(seat.x + fx * 0.9 + rx * 0.75, 0.3, seat.z + fz * 0.9 + rz * 0.75);
+            } else if (phase === 'landed' || this.rival) target.set(seat.x + fx * 0.9 + rx * 0.75, 0.3, seat.z + fz * 0.9 + rz * 0.75);
         }
         this.nudged = chase(this.nudged, this.nudge, 12, dt);
         target.y += this.whip * 0.38 + this.nudged * 0.12;

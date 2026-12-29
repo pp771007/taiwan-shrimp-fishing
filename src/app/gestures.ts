@@ -29,6 +29,10 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     const fishing = () => session.game.fishing;
 
     const press = () => {
+        if (session.finale.value) {
+            session.skipFinale();
+            return;
+        }
         if (session.owed) return;
         pressed = true;
         struck = false;

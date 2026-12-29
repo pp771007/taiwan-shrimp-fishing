@@ -14,6 +14,8 @@ const SONGS: Record<Song, { url: string; gain: number; tone: number }> = {
     match: { url: match, gain: 0.8, tone: 16000 },
 };
 const FADE_S = 0.6;
+/** 快到了：同一首放快一點，調子也跟著高一點 */
+const HURRY = 1.18;
 /** 一首解開來要佔幾十 MB；壓過的 mp3 本來就沒有 16 kHz 以上，用低一點的取樣率放 */
 const RATE = 32000;
 
@@ -26,6 +28,7 @@ export class Jukebox {
     private open: { song: Song; sound: AudioBuffer } | null = null;
     private playing: { song: Song; src: AudioBufferSourceNode; gain: GainNode; since: number } | null = null;
     private mood: Mood = 'off';
+    private rate = 1;
 
     constructor(d: Desk) {
         this.d = d;
@@ -38,12 +41,25 @@ export class Jukebox {
         if (mood !== 'off') void this.start(mood);
     }
 
+    hurry(on: boolean): void {
+        const rate = on ? HURRY : 1;
+        if (rate === this.rate) return;
+        const p = this.playing;
+        if (p) {
+            // 前面那段是用原本的速度放的，換算完再改，停下來的時候才記得放到哪
+            const t = this.d.now;
+            p.since = t - ((t - p.since) * this.rate) / rate;
+            p.src.playbackRate.setValueAtTime(rate, t);
+        }
+        this.rate = rate;
+    }
+
     private stop(): void {
         const p = this.playing;
         if (!p) return;
         const t = this.d.now;
         // 每場比賽都從頭放
-        this.at[p.song] = p.song === 'match' ? 0 : (t - p.since) % p.src.buffer!.duration;
+        this.at[p.song] = p.song === 'match' ? 0 : ((t - p.since) * this.rate) % p.src.buffer!.duration;
         p.gain.gain.setTargetAtTime(0, t, FADE_S / 4);
         p.src.stop(t + FADE_S);
         this.playing = null;
@@ -63,6 +79,7 @@ export class Jukebox {
         const src = ctx.createBufferSource();
         src.buffer = sound;
         src.loop = true;
+        src.playbackRate.value = this.rate;
         const gain = ctx.createGain();
         gain.gain.setValueAtTime(0, now);
         gain.gain.linearRampToValueAtTime(SONGS[song].gain, now + FADE_S);
@@ -70,7 +87,7 @@ export class Jukebox {
         src.connect(gain).connect(speaker);
         const at = this.at[song] ?? 0;
         src.start(now, at);
-        this.playing = { song, src, gain, since: now - at };
+        this.playing = { song, src, gain, since: now - at / this.rate };
     }
 
     private async load(song: Song): Promise<AudioBuffer> {

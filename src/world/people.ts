@@ -214,6 +214,11 @@ export class Person {
     /** 在替人高興，還剩幾秒 */
     private joy = 0;
     private glee = 0;
+    /** 比贏了，竿子舉高高；比輸了，頭垂下去 */
+    private proud = 0;
+    private raise = 0;
+    private sorry = 0;
+    private droop = 0;
     /** 手有多空：0 正在拿東西 */
     private spare = 1;
     /** 坐著（站著）的時候身體多高 */
@@ -401,10 +406,29 @@ export class Person {
         this.joy = secs;
     }
 
+    /** 贏了：坐著跳、連竿子一起舉起來 */
+    triumph(at: THREE.Vector3, secs: number): void {
+        this.cheer(at, secs);
+        this.proud = secs;
+    }
+    /** 輸了：看你一眼，垂下頭來搖 */
+    sulk(at: THREE.Vector3, secs: number): void {
+        this.watch(at, secs);
+        this.joy = 0;
+        this.sorry = secs;
+    }
+    calm(): void {
+        this.joy = this.proud = this.sorry = 0;
+    }
+
     tick(dt: number, t: number, pulling: boolean): void {
         const p = t + this.phase;
         this.joy = Math.max(0, this.joy - dt);
         this.glee = chase(this.glee, this.joy > 0 ? 1 : 0, 8, dt);
+        this.proud = Math.max(0, this.proud - dt);
+        this.sorry = Math.max(0, this.sorry - dt);
+        this.raise = chase(this.raise, this.proud > 0 ? 1 : 0, 9, dt);
+        this.droop = chase(this.droop, this.sorry > 0 ? 1 : 0, 5, dt);
         this.torso.position.y = this.waist + Math.abs(Math.sin(p * 8)) * 0.045 * this.glee;
         this.pull = chase(this.pull, pulling ? 1 : 0, pulling ? 7 : 4, dt);
         this.nextLook -= dt;
@@ -416,9 +440,13 @@ export class Person {
         this.nod = chase(this.nod, this.talk > 0 ? 1 : 0, 8, dt);
         this.talk = Math.max(0, this.talk - dt);
         this.head.rotation.set(0.14 + this.dip - this.pull * 0.25 + Math.sin(p * 1.3) * 0.02 + this.nod * Math.sin(t * 15) * 0.055, this.look, Math.sin(p * 0.7) * 0.03 + this.nod * Math.sin(t * 6) * 0.05);
-        this.torso.rotation.x = 0.05 + this.lean - this.pull * 0.13;
+        this.head.rotation.x += this.droop * 0.34;
+        this.head.rotation.y += this.droop * Math.sin(t * 5) * 0.2;
+        this.torso.rotation.x = 0.05 + this.lean - this.pull * 0.13 + this.droop * 0.2 - this.raise * 0.06;
         this.arms.position.y = Math.sin(p * 1.6) * 0.0035;
-        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008;
+        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.75 + Math.sin(t * 11) * 0.16) * (1 - this.pull * 0.4) + this.droop * 0.16;
+        // 竿子往旁邊斜，才不會擋在他臉前面
+        this.arms.rotation.z = this.raise * (0.34 + Math.sin(t * 5.5) * 0.08);
         // 手上沒竿子的才舉得起來
         if (this.stance === 'stand') {
             // 高興歸高興，手上有事就先做事
@@ -431,7 +459,7 @@ export class Person {
         if (this.catch.visible) this.catch.rotation.set(this.arms.rotation.x * -1 + Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
         this.blink -= dt;
         if (this.blink < 0) this.blink = 2.2 + ((Math.sin(p * 11) + 1) * 2);
-        this.face.show(this.blink < 0.11, (this.talk > 0 && Math.sin(t * 17) > -0.15) || this.joy > 0);
+        this.face.show(this.blink < 0.11 || this.droop > 0.6, (this.talk > 0 && Math.sin(t * 17) > -0.15) || this.joy > 0);
     }
 
     private walk(dt: number): void {

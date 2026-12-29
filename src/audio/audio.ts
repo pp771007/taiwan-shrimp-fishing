@@ -10,7 +10,8 @@ export type Sound =
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'unveil' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
-    | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle';
+    | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle'
+    | 'timeUp' | 'tock' | 'stamp' | 'victory' | 'defeat';
 
 const arp = (d: Desk, notes: string, gap: number, gain: number, dur: number, type: OscillatorType = 'triangle') =>
     notes.split(' ').forEach((n, i) => d.tone({ f: pitch(n), at: i * gap, dur, gain, type, room: 0.35 }));
@@ -159,6 +160,29 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     rank: (d) => {
         for (const [n, at, dur] of [['G4', 0, 0.16], ['G4', 0.17, 0.09], ['G4', 0.27, 0.09], ['C5', 0.38, 0.32], ['E5', 0.38, 0.32], ['G5', 0.72, 0.8], ['E5', 0.72, 0.8], ['C5', 0.72, 0.8]] as const) d.tone({ f: pitch(n), at, dur, gain: 0.13, type: 'sawtooth', attack: 0.015, room: 0.4 });
     },
+    // 哨音一短一短一長：時間到
+    timeUp: (d) => {
+        for (const [at, dur] of [[0, 0.13], [0.2, 0.13], [0.4, 0.95]] as const) {
+            d.tone({ f: 2500, to: 2620, at, dur, gain: 0.13, room: 0.4 });
+            d.tone({ f: 2740, to: 2660, at, dur, gain: 0.1, room: 0.4 });
+        }
+    },
+    // 最後五秒，一秒一下
+    tock: (d) => d.tone({ f: 990, dur: 0.07, gain: 0.13, type: 'triangle', room: 0.15 }),
+    // 印章砸在紙上
+    stamp: (d) => {
+        d.tone({ f: 170, to: 52, dur: 0.2, gain: 0.5 });
+        d.hiss({ f: 1500, to: 300, q: 0.7, dur: 0.09, gain: 0.4 });
+    },
+    // 贏了：喇叭、旁邊的人拍手
+    victory: (d) => {
+        for (const [n, at, dur] of [['G4', 0, 0.12], ['C5', 0.13, 0.12], ['E5', 0.26, 0.12], ['G5', 0.39, 0.28], ['E5', 0.68, 0.12], ['G5', 0.81, 0.9], ['E5', 0.81, 0.9], ['C5', 0.81, 0.9]] as const) d.tone({ f: pitch(n), at, dur, gain: 0.13, type: 'sawtooth', attack: 0.012, room: 0.4 });
+        clap(d, 36, 1.8);
+    },
+    // 輸了：伸縮喇叭一路往下掉
+    defeat: (d) => {
+        for (const [f, to, at, dur] of [[311, 300, 0, 0.26], [294, 283, 0.3, 0.26], [277, 266, 0.6, 0.26], [262, 208, 0.9, 0.95]] as const) d.tone({ f, to, at, dur, gain: 0.15, type: 'sawtooth', attack: 0.03, room: 0.35 });
+    },
     king: (d) => {
         for (const [n, at, dur] of [['C4', 0, 0.3], ['G4', 0.3, 0.3], ['C5', 0.6, 0.45], ['E5', 1.05, 0.2], ['D5', 1.25, 0.2], ['C5', 1.45, 0.2], ['G5', 1.65, 1.4], ['E5', 1.65, 1.4], ['C5', 1.65, 1.4], ['C4', 1.65, 1.4]] as const) d.tone({ f: pitch(n), at, dur, gain: 0.13, type: 'sawtooth', attack: 0.02, room: 0.55 });
     },
@@ -298,6 +322,11 @@ export class Audio {
         this.mood = mood;
         if (mood === 'off' || mood === 'match') this.garbage?.leave();
         this.songs?.play(mood);
+    }
+
+    /** 時間快到了，音樂變急 */
+    hurry(on: boolean): void {
+        this.songs?.hurry(on);
     }
 
     play(name: Sound): void {
