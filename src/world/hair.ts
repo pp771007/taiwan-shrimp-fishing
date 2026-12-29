@@ -167,8 +167,8 @@ const on = (theta: number, phi: number, out: number): P3 => [Math.sin(phi) * Mat
 
 // ------ 各種髮型
 
-/** 綁起來的：髮際線貼著頭皮，全部往髮旋梳 */
-const TIED: Pick<Cut, 'hem' | 'edge' | 'tip' | 'groove' | 'puff' | 'clumps'> = { hem: [0.98, 1.08, 1.27, 2.1, 2.38], edge: 0.012, tip: 0, groove: 0.022, puff: 0.075, clumps: 22 };
+/** 綁起來的：髮際線貼著頭皮，全部往髮旋梳，兩側蓋過耳朵 */
+const TIED: Pick<Cut, 'hem' | 'edge' | 'tip' | 'groove' | 'puff' | 'clumps'> = { hem: [0.98, 1.16, 1.98, 2.16, 2.38], edge: 0.03, tip: 0, groove: 0.022, puff: 0.075, clumps: 22 };
 const BANGS: Cut = { hem: [1.16, 1.42, 1.5, 1.5, 1.5], whorl: [-0.42, 0.1], puff: 0.1, edge: 0.075, clumps: 7, tip: 0.2, groove: 0.045, sweep: 0.42, span: 1.12, seed: 5 };
 const HAIRLINE: Line = [0.92, 1.04, 1.3, 2.12, 2.4];
 
@@ -182,7 +182,7 @@ const CUT: Partial<Record<Style, Cut>> = {
     buzz: { hem: HAIRLINE, puff: 0.042, edge: 0.014, clumps: 40, tip: 0.03, groove: 0.004, streak: 0.22, whorl: [0.4, 0.1] },
     bowl: { hem: [1.24, 1.27, 1.5, 2.1, 2.2], puff: 0.13, edge: 0.095, clumps: 24, tip: 0.018, groove: 0.026, whorl: [0.18, 0] },
     bob: { hem: [1.22, 1.3, 2.36, 2.44, 2.42], puff: 0.14, edge: 0.13, clumps: 17, tip: 0.05, groove: 0.04, sweep: 0.16, drop: 1.56, flare: -0.06, whorl: [0.22, 0.08], seed: 3 },
-    wolf: { hem: [1.2, 1.32, 1.6, 2.55, 2.85], puff: 0.16, edge: 0.085, clumps: 15, tip: 0.34, groove: 0.07, sweep: 0.3, drop: 1.85, flare: 0.14, whorl: [0.3, -0.1], seed: 21 },
+    wolf: { hem: [1.2, 1.36, 2.3, 2.6, 2.85], puff: 0.16, edge: 0.085, clumps: 15, tip: 0.34, groove: 0.07, sweep: 0.3, drop: 1.85, flare: 0.14, whorl: [0.3, -0.1], seed: 21 },
     long: { hem: [1.12, 1.5, 3.1, 3.3, 3.35], puff: 0.13, edge: 0.14, clumps: 17, tip: 0.2, groove: 0.045, sweep: 0.5, drop: 1.56, flare: 0.03, whorl: [0.14, -0.38], part: [-0.5, 0.2, 0.16], seed: 13 },
     /** 阿土伯：頭頂光的，兩側和後面還有 */
     fringe: { hem: [0.9, 0.95, 1.42, 2.15, 2.4], puff: 0.1, edge: 0.05, clumps: 20, tip: 0.1, groove: 0.05, bald: 1.2, whorl: [0.1, 0] },
@@ -259,8 +259,9 @@ function spikes(b: Batch, color: string, press: Press): void {
     }
 }
 
-/** 耳朵整個被頭髮蓋住的髮型 */
-export const hidesEars = (id: Style): boolean => id === 'bob' || id === 'long';
+/** 耳朵整個被頭髮蓋住的髮型：留長的都是，綁起來的也一樣 */
+const OVER_EARS: ReadonlySet<Style> = new Set<Style>(['bob', 'long', 'wolf', 'pony', 'twin', 'braid', 'bun']);
+export const hidesEars = (id: Style): boolean => OVER_EARS.has(id);
 
 export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Press = FREE): void {
     const cut = CUT[id];
@@ -303,7 +304,7 @@ export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Pr
             }
             break;
         case 'braid':
-            shell(b, skull, { ...TIED, hem: [1.02, 1.2, 1.62, 2.1, 2.36], whorl: [0.02, 0], part: [0, 0.34, 0.24], puff: 0.1, edge: 0.05, clumps: 18, groove: 0.035 }, color, press);
+            shell(b, skull, { ...TIED, hem: [1.02, 1.24, 1.98, 2.14, 2.36], whorl: [0.02, 0], part: [0, 0.34, 0.24], puff: 0.1, edge: 0.05, clumps: 18, groove: 0.035 }, color, press);
             for (const s of [-1, 1]) braid(b, color, s);
             break;
         case 'quiff':
