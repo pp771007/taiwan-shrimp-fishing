@@ -667,6 +667,11 @@ export class World {
         return pourSpot({ x: seat.x - fx * EYE_BACK_M, z: seat.z - fz * EYE_BACK_M }, now, ahead, this.loungeHalf);
     }
 
+    /** 面向門外是 1，背對著是 -1 */
+    get towardDoor(): number {
+        return this.camera.getWorldDirection(new THREE.Vector3()).z;
+    }
+
     /** 這個人現在有沒有在畫面裡 */
     sees(id: string): boolean {
         const person = this.personOf(id);
