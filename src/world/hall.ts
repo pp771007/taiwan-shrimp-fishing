@@ -24,6 +24,8 @@ export interface Hall {
     setPower: (k: number) => void;
     /** 牆上的鐘、日曆、外面的天色是真的時間 */
     tell: (now: Date) => void;
+    /** 垃圾車離門口正中間幾公尺，還沒到是負的；`null` 沒有車。`calm`：玩家在看浮標，警示燈不要搶眼 */
+    truck: (x: number | null, calm: boolean) => void;
     tick: (dt: number, t: number) => void;
 }
 
@@ -819,6 +821,7 @@ export function buildHall(): Hall {
             turnPage(now);
             street.tell(now);
         },
+        truck: (x, calm) => street.truck(x, calm),
         tick(dt, t) {
             if (power > 0.5) {
                 ticker.tick(dt);

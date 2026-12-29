@@ -1,4 +1,4 @@
-/** 垃圾車從門外開過去，放的是第五代單音版的〈少女的祈禱〉。曲子是公共財，聲音自己合成；速度、音高、音色照真車量的 */
+/** 垃圾車開到門口停一下再開走，放的是第五代單音版的〈少女的祈禱〉。曲子是公共財，聲音自己合成；速度、音高、音色照真車量的 */
 import type { Desk } from './desk.ts';
 
 /** 一格：三連音的一個音 */
@@ -17,8 +17,8 @@ const FADING = [[0.012, 1.5], [0.05, 0], [0.13, -2.5], [0.24, -4.3], [0.3, -5.6]
 const EDGE_S = 0.004;
 /** 擴大機的交連電容：方波的平頂會斜下來 */
 const DROOP_S = 0.002;
-/** 開多快、離門口多近（公尺）、第幾秒經過門口 */
-const DRIVE = { mps: 4.2, near: 6, pass: 12.6 };
+/** 開多快、離門口多近（公尺）；第幾秒停好、又開走；煞車跟起步各要幾秒 */
+const DRIVE = { mps: 4.2, near: 6, stop: 7.4, go: 15.4, slow: 2.5, gather: 3 };
 /** 開頭冒出來、最後開遠 */
 const EASE_S = { in: 1.5, out: 3 };
 const POINTS_PER_S = 20;
@@ -39,9 +39,21 @@ export function melody(): Beep[] {
     });
 }
 
+/** 開場 `t` 秒的時候離門口正中間幾公尺，還沒到是負的。聲音跟畫面都照這條走 */
+export function route(t: number): number {
+    const { mps, stop, go, slow, gather } = DRIVE;
+    const [left, gone] = [stop - t, t - go];
+    if (left > slow) return -mps * (left - slow / 2);
+    if (left > 0) return (-mps * left * left) / slow / 2;
+    if (gone < 0) return 0;
+    return gone < gather ? (mps * gone * gone) / gather / 2 : mps * (gone - gather / 2);
+}
+/** 整趟幾秒：一首放完剛好開遠 */
+export const TRIP_S = melody().reduce((s, b) => s + b.dur, 0) + 0.1;
+
 export class Truck {
     private readonly d: Desk;
-    private playing: { chip: OscillatorNode; level: GainNode; hushed: boolean } | null = null;
+    private playing: { chip: OscillatorNode; level: GainNode; facing: GainNode; start: number; hushed: boolean } | null = null;
 
     constructor(d: Desk) {
         this.d = d;
@@ -53,8 +65,7 @@ export class Truck {
         const { ctx } = this.d;
         const beeps = melody();
         const start = this.d.now + 0.05;
-        const last = beeps.at(-1)!;
-        const total = last.at + last.dur + 0.1;
+        const total = TRIP_S;
 
         const chip = ctx.createOscillator();
         chip.type = 'square';
@@ -88,13 +99,12 @@ export class Truck {
             bend('highpass', 300, 0.6), bend('peaking', 1800, 0.9, 2.5), bend('lowpass', 6500, 0.6),
         ];
 
-        const x = (t: number) => (t - DRIVE.pass) * DRIVE.mps;
-        const far = (t: number) => Math.hypot(x(t), DRIVE.near);
+        const far = (t: number) => Math.hypot(route(t), DRIVE.near);
         const drive = (p: AudioParam, f: (t: number) => number) => {
             const n = Math.ceil(total * POINTS_PER_S);
             p.setValueCurveAtTime(Float32Array.from({ length: n }, (_, i) => f((i / (n - 1)) * total)), start, total);
         };
-        // 開過去的時候音高會往下掉一點點
+        // 開過來音高會高一點點，開走會低一點點
         const lag = ctx.createDelay(1);
         drive(lag.delayTime, (t) => far(t) / SOUND_MPS);
         const air = bend('lowpass', 2200, 0.5);
@@ -102,8 +112,15 @@ export class Truck {
         const path = ctx.createGain();
         path.gain.value = 0;
         drive(path.gain, (t) => (DRIVE.near / far(t)) ** 0.75 * Math.min(1, t / EASE_S.in, (total - t) / EASE_S.out));
+        // 從左邊還是右邊來，要看玩家面向哪裡
         const side = ctx.createStereoPanner();
-        drive(side.pan, (t) => (0.45 * x(t)) / far(t));
+        const across = ctx.createConstantSource();
+        across.offset.value = 0;
+        drive(across.offset, (t) => (0.45 * route(t)) / far(t));
+        const facing = ctx.createGain();
+        across.connect(facing).connect(side.pan);
+        across.start(start);
+        across.stop(start + total);
         const level = ctx.createGain();
         level.gain.value = LEVEL.open;
 
@@ -111,7 +128,7 @@ export class Truck {
         this.d.out(level, this.d.sfx, 0, 0.6);
         chip.start(start);
         chip.stop(start + total);
-        const now = (this.playing = { chip, level, hushed: false });
+        const now = (this.playing = { chip, level, facing, start, hushed: false });
         chip.onended = () => {
             level.disconnect();
             if (this.playing !== now) return;
@@ -119,6 +136,16 @@ export class Truck {
             this.duck(1);
         };
         this.duck(DUCK.open);
+    }
+
+    /** 放到第幾秒；沒在放是 `null` */
+    get at(): number | null {
+        return this.playing && this.d.now - this.playing.start;
+    }
+
+    /** 玩家面向哪裡：1 看著門外（車子從左開到右）→ -1 背對著門 */
+    face(k: number): void {
+        this.playing?.facing.gain.setTargetAtTime(k, this.d.now, 0.1);
     }
 
     /** 眼睛在浮標上的時候退到後面 */

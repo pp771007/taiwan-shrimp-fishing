@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Batch, ball, box, canvasTexture, cyl, pill, ring, scatter, texturedPlane, tube, type Place } from './kit.ts';
 import { DOOR, FLOOR_Y, ROOM, WINDOWS } from './layout.ts';
+import { GarbageTruck } from './garbage-truck.ts';
 import { FONT } from './signs.ts';
 import { skyAt } from './sky.ts';
 
@@ -13,7 +14,18 @@ const BACKDROP = { r: 5.2, back: 1.15, turn: 1.31, y: -0.75, h: 7 };
 const TOWN = { w: 2048, h: 512, share: 0.5 };
 /** 房子站的那條線、遠山的山腳（貼圖的高度） */
 const CURB = 433;
-const PASS = { every: [9, 22], mps: 5.2, x: 6.4, z: ROOM.z + 2.75 } as const;
+const PASS = { every: [9, 22], mps: 5.2, x: 9.5, z: ROOM.z + 2.75 } as const;
+/** 垃圾車走外面那條，靠店這側的車身剛好讓開停著的機車。店在它的右手邊，所以往 -x 開 */
+const TRUCK = { z: ROOM.z + 3.7, way: -1 } as const;
+/** 街景是彎的，車子也跟著路彎過來：離門口 `from` 公尺外開始轉，轉到牆後面才收，從哪裡看都不會憑空冒出來 */
+const BEND = { from: 2, k: 0.05, till: 9 };
+function onRoad(car: THREE.Object3D, x: number, z: number, way: number): void {
+    const past = Math.max(0, Math.min(Math.abs(x), BEND.till) - BEND.from);
+    const slope = -2 * BEND.k * past * Math.sign(x);
+    const beyond = Math.max(0, Math.abs(x) - BEND.till);
+    car.position.set(x, FLOOR_Y - 0.03, z - BEND.k * past * past - Math.abs(slope) * beyond);
+    car.rotation.y = Math.atan2(way, way * slope);
+}
 
 /** 天、房子、燈一次算好。`share`：貼圖佔下面幾成，0 是沒有天（馬路） */
 const FRAG = /* glsl */ `
@@ -59,11 +71,14 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
 }`;
+/** `uBack`：街景離門口才四公尺，車子比它長。遠近壓到最後面，車子才不會有一截穿進畫裡 */
 const VERT = /* glsl */ `
+uniform float uBack;
 varying vec2 vUv;
 void main() {
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position.z = mix(gl_Position.z, gl_Position.w, uBack);
 }`;
 
 /** 天色是大家共用的，換一次全部跟著變 */
@@ -73,7 +88,7 @@ const air = {
 };
 
 /** 同一個景畫兩張：白天看到的樣子、天黑以後會亮的東西 */
-function outside(w: number, h: number, draw: (day: G, lamp: G) => void, look: { share: number; wide: number; horizon: number }): THREE.ShaderMaterial {
+function outside(w: number, h: number, draw: (day: G, lamp: G) => void, look: { share: number; wide: number; horizon: number; back?: number }): THREE.ShaderMaterial {
     let day!: G;
     const base = canvasTexture(w, h, (g) => (day = g));
     const lamps = canvasTexture(w, h, (g) => {
@@ -82,7 +97,7 @@ function outside(w: number, h: number, draw: (day: G, lamp: G) => void, look: { 
         draw(day, g);
     });
     return new THREE.ShaderMaterial({
-        uniforms: { ...air, uBase: { value: base }, uLamps: { value: lamps }, uShare: { value: look.share }, uWide: { value: look.wide }, uHorizon: { value: look.horizon } },
+        uniforms: { ...air, uBase: { value: base }, uLamps: { value: lamps }, uShare: { value: look.share }, uWide: { value: look.wide }, uHorizon: { value: look.horizon }, uBack: { value: look.back ?? 0 } },
         vertexShader: VERT, fragmentShader: FRAG, toneMapped: false, fog: false,
     });
 }
@@ -451,6 +466,7 @@ export class Street {
     private way = 1;
     private turn = 0;
     private bright = 0;
+    private readonly garbage = new GarbageTruck();
 
     constructor() {
         const { root } = this;
@@ -458,14 +474,14 @@ export class Street {
         const wide = 2 * turn * r;
         const wall = new THREE.Mesh(
             new THREE.CylinderGeometry(r, r, h, 48, 1, true, -turn, turn * 2),
-            outside(TOWN.w, TOWN.h, town, { share: TOWN.share, wide: (wide / h) * 5, horizon: ((TOWN.h - CURB + 60) / TOWN.h) * TOWN.share }),
+            outside(TOWN.w, TOWN.h, town, { share: TOWN.share, wide: (wide / h) * 5, horizon: ((TOWN.h - CURB + 60) / TOWN.h) * TOWN.share, back: 0.99 }),
         );
         // 從圓筒裡面往外看：左右會反過來，翻一次
         wall.geometry.scale(-1, 1, 1);
         wall.position.set(0, y + h / 2, ROOM.z - back);
         root.add(wall);
 
-        const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.6).rotateX(-Math.PI / 2).rotateY(Math.PI), outside(1024, 512, road, { share: 0, wide: 1, horizon: 0 }));
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.6).rotateX(-Math.PI / 2).rotateY(Math.PI), outside(1024, 512, road, { share: 0, wide: 1, horizon: 0, back: 0.99 }));
         ground.position.set(0, FLOOR_Y - 0.03, ROOM.z + 2.3);
         root.add(ground);
 
@@ -492,6 +508,8 @@ export class Street {
             root.add(g);
             return g;
         });
+        this.garbage.root.visible = false;
+        root.add(this.garbage.root);
         this.beam = texturedPlane(2.6, 1.1, canvasTexture(128, 64, (g) => {
             const grad = g.createRadialGradient(0, 32, 2, 0, 32, 124);
             grad.addColorStop(0, '#fff');
@@ -541,6 +559,7 @@ export class Street {
         air.uStars.value = s.stars;
         air.uMoon.value = s.moon;
         this.bright = s.lamps;
+        this.garbage.dress(air.uLight.value);
         put(this.spill.material.color, s.light).multiplyScalar(0.13 * s.spill);
         this.spill.visible = s.spill > 0.02;
     }
@@ -549,24 +568,35 @@ export class Street {
         air.uPower.value = k;
     }
 
+    /** 垃圾車開到哪、警示燈要不要收斂，見 `Hall.truck` */
+    truck(x: number | null, calm: boolean): void {
+        const { root } = this.garbage;
+        root.visible = x !== null;
+        this.garbage.calm = calm;
+        if (x !== null) onRoad(root, TRUCK.way * x, TRUCK.z, TRUCK.way);
+    }
+
     tick(dt: number): void {
         this.now += dt;
         air.uTime.value = this.now;
+        if (this.garbage.root.visible) this.garbage.tick(dt, this.now, this.bright);
         const car = this.riders[this.turn]!;
         if (this.x === null) {
             this.wait -= dt;
-            if (this.wait > 0) return;
+            // 垃圾車在的時候路被擋住了，機車等它走
+            if (this.wait > 0 || this.garbage.root.visible) return;
             this.way = this.turn ? -1 : 1;
             this.x = -this.way * PASS.x;
-            car.rotation.y = (this.way * Math.PI) / 2;
             car.visible = true;
         }
         this.x += this.way * PASS.mps * dt;
-        car.position.set(this.x, FLOOR_Y - 0.03 + Math.sin(this.now * 19) * 0.004, PASS.z);
+        onRoad(car, this.x, PASS.z, this.way);
+        car.position.y += Math.sin(this.now * 19) * 0.004;
         this.beam.visible = this.bright > 0.05;
         this.beam.material.color.setScalar(0.5 * this.bright);
-        this.beam.position.set(this.x + this.way * 0.5, this.beam.position.y, PASS.z);
-        this.beam.rotation.y = this.way > 0 ? 0 : Math.PI;
+        const { y } = car.rotation;
+        this.beam.position.set(car.position.x + Math.sin(y) * 0.5, this.beam.position.y, car.position.z + Math.cos(y) * 0.5);
+        this.beam.rotation.y = y - Math.PI / 2;
         if (Math.abs(this.x) <= PASS.x) return;
         this.x = null;
         car.visible = this.beam.visible = false;
