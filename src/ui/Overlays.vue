@@ -39,9 +39,12 @@ const follow = () => {
     const above = (at?.y ?? 160) - el.offsetHeight - 14;
     // 橫的畫面上面很矮，但牌子只在兩邊：中間沒擋到就可以貼到最上面
     const signs = [...document.querySelectorAll('.fish .led, .fish .right > *')].map((sign) => sign.getBoundingClientRect());
-    const lid = signs.length && !signs.some((r) => r.left < left + w && r.right > left) ? MARGIN : HUD_PX;
+    // PK 的比分條也不可以蓋到
+    const score = document.querySelector('.fish .duel')?.getBoundingClientRect();
+    const low = score && score.left < left + w && score.right > left ? score.bottom + 4 : 0;
+    const lid = Math.max(low, signs.length && !signs.some((r) => r.left < left + w && r.right > left) ? MARGIN : HUD_PX);
     const under = !!at && above < lid;
-    let top = under ? Math.max(HUD_PX, at.chin + 14) : Math.max(lid, above);
+    let top = under ? Math.max(low, HUD_PX, at.chin + 14) : Math.max(lid, above);
     el.classList.toggle('under', under);
     // 釣上來的蝦提在前面，頭不可以被話蓋住：往上讓
     const heads = world.prizes().map((p) => new DOMRect(p.x - FACE_PX, p.y - FACE_PX, FACE_PX * 2, FACE_PX * 2));
