@@ -195,6 +195,13 @@ const DESK_HAND = (side: number): [number, number, number] => [side * 0.115, 0.1
 /** 伸手：手臂最短縮到幾成、最長伸到幾倍、多快到 */
 const REACH = { least: 0.8, most: 1.6, rate: 15 };
 const [turned, toward, resting] = [new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
+/** 肩膀多高。兩手一起舉要繞著這裡轉，繞著腰轉的話肩膀會跟著往後跑，手就跟身體分家 */
+const SHOULDER_Y = 0.315;
+const UP = new THREE.Vector3(0, 1, 0);
+/** 歡呼的時候兩手往旁邊張開幾弧度 */
+const SPREAD = 1.05;
+/** 坐著的人兩手握著竿子的地方，竿子從這裡往旁邊斜 */
+const GRASP = new THREE.Vector3(0.002, 0.148, 0.243);
 
 export class Person {
     readonly root = new THREE.Group();
@@ -208,6 +215,8 @@ export class Person {
     /** 臉部縮放以外的頭部比例 */
     private readonly headScale: THREE.Vector3;
     private nose = new THREE.Group();
+    /** 竿子跟釣上來的那隻，在 `arms` 裡面 */
+    private readonly pole = new THREE.Group();
     private readonly catch: THREE.Group;
     private readonly phase: number;
     private pull = 0;
@@ -300,7 +309,7 @@ export class Person {
         const both = new Batch();
         for (const s of [-1, 1]) {
             const arms = stance === 'sit' ? both : new Batch();
-            const shoulder: [number, number, number] = [s * 0.142, 0.315, 0];
+            const shoulder: [number, number, number] = [s * 0.142, SHOULDER_Y, 0];
             const elbow: [number, number, number] = stance === 'walk' ? [s * 0.212, 0.185, 0] : stance === 'stand' ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
             const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : id === 'boss' ? DESK_HAND(s) : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
             armOf(arms, o, s, shoulder, elbow, hand);
@@ -332,7 +341,11 @@ export class Person {
             const rod = new Batch();
             rod.add(cyl(0.004, 0.0115, 1.42, 8), '#2d2d33', { y: 0.36, z: 0.92, rx: Math.PI / 2 - 0.36 }, 'plastic');
             rod.add(cyl(0.0155, 0.0155, 0.2, 10), '#b98a5a', { y: 0.16, z: 0.27, rx: Math.PI / 2 - 0.36 });
-            this.arms.add(rod.build(false));
+            const stick = rod.build(false);
+            stick.position.copy(GRASP).negate();
+            this.pole.position.copy(GRASP);
+            this.pole.add(stick, this.catch);
+            this.arms.add(this.pole);
             const c = new Batch();
             c.add(cyl(0.0018, 0.0018, 0.42, 4), '#dfeef0', { y: -0.21 }, 'plastic');
             c.add(ball(0.03, 10), '#6d96a8', { y: -0.46, s: [0.9, 1.6, 0.9] }, 'plastic');
@@ -340,9 +353,8 @@ export class Person {
             c.add(ball(0.028, 8), '#e07a4a', { y: -0.605, z: 0.085, s: [1.1, 0.3, 0.8] }, 'plastic');
             for (const s of [-1, 1]) c.add(tube([[s * 0.02, -0.44, 0], [s * 0.07, -0.5, 0.03], [s * 0.05, -0.61, 0.05]], 0.0075, 10, 6), '#3f74c4', {}, 'plastic');
             this.catch.add(c.build(false));
-            this.catch.position.set(0, 0.61, 1.58);
+            this.catch.position.set(0, 0.61, 1.58).sub(GRASP);
             this.catch.visible = false;
-            this.arms.add(this.catch);
         }
 
         this.stance = stance;
@@ -390,7 +402,8 @@ export class Person {
         this.limbs.arms.forEach((arm, i) => {
             const [rest, goal] = [this.rests[i]!, this.goals[i]];
             let size = 1;
-            turned.identity();
+            // 舉起來的時候往兩旁張開，不然手會戳到臉
+            turned.setFromAxisAngle(UP, (i ? 1 : -1) * SPREAD * this.glee * this.spare);
             if (goal) {
                 this.arms.worldToLocal(toward.copy(goal)).sub(arm.position);
                 size = Math.max(REACH.least, Math.min(REACH.most, toward.length() / rest.length()));
@@ -443,20 +456,25 @@ export class Person {
         this.head.rotation.x += this.droop * 0.34;
         this.head.rotation.y += this.droop * Math.sin(t * 5) * 0.2;
         this.torso.rotation.x = 0.05 + this.lean - this.pull * 0.13 + this.droop * 0.2 - this.raise * 0.06;
-        this.arms.position.y = Math.sin(p * 1.6) * 0.0035;
-        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.75 + Math.sin(t * 11) * 0.16) * (1 - this.pull * 0.4) + this.droop * 0.16;
+        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.56 + Math.sin(t * 11) * 0.14) * (1 - this.pull * 0.4) - this.droop * 0.1;
         // 竿子往旁邊斜，才不會擋在他臉前面
-        this.arms.rotation.z = this.raise * (0.34 + Math.sin(t * 5.5) * 0.08);
+        this.pole.rotation.y = this.raise * (0.68 + Math.sin(t * 5.5) * 0.12);
         // 手上沒竿子的才舉得起來
         if (this.stance === 'stand') {
             // 高興歸高興，手上有事就先做事
             this.spare = chase(this.spare, this.goals.some(Boolean) ? 0 : 1, 12, dt);
             this.arms.rotation.x -= this.glee * this.spare * (1.5 + Math.sin(t * 13) * 0.25);
-            this.stretch(dt);
         }
+        const up = this.arms.rotation.x;
+        this.arms.position.set(0, SHOULDER_Y * (1 - Math.cos(up)) + Math.sin(p * 1.6) * 0.0035, -SHOULDER_Y * Math.sin(up));
+        if (this.stance === 'stand') this.stretch(dt);
         if (this.stance === 'walk') this.walk(dt);
         this.catch.visible = this.pull > 0.4;
-        if (this.catch.visible) this.catch.rotation.set(this.arms.rotation.x * -1 + Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
+        if (this.catch.visible) {
+            // 竿子怎麼轉，蝦子都是直直掛著
+            this.catch.rotation.set(Math.sin(t * 17) * 0.12, 0, Math.sin(t * 13) * 0.22);
+            this.catch.quaternion.premultiply(turned.copy(this.arms.quaternion).multiply(this.pole.quaternion).invert());
+        }
         this.blink -= dt;
         if (this.blink < 0) this.blink = 2.2 + ((Math.sin(p * 11) + 1) * 2);
         this.face.show(this.blink < 0.11 || this.droop > 0.6, (this.talk > 0 && Math.sin(t * 17) > -0.15) || this.joy > 0);

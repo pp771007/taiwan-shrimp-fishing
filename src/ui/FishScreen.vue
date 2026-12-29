@@ -2,8 +2,8 @@
 import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { HOUR_MS, RIVALS } from '../engine/balance.ts';
-import { DUEL_HURRY_MS } from '../engine/game.ts';
 import CatchCard from './CatchCard.vue';
+import DuelBar from './DuelBar.vue';
 import DuelCard from './DuelCard.vue';
 import DuelEnd from './DuelEnd.vue';
 import Coins from './Coins.vue';
@@ -84,11 +84,7 @@ const watching = computed(() => g.value && s.watching);
             <ol v-if="g.match" class="score">
                 <li v-for="r in ranking" :key="r.id" :class="{ me: r.id === 'me' }"><span :class="{ who: r.id === 'me' }">{{ r.name }}</span><b>{{ r.count }}</b></li>
             </ol>
-            <div v-else-if="g.duel?.on" class="goal duel" :class="{ late: g.duel.extra || g.duel.leftMs <= DUEL_HURRY_MS }" role="img" :aria-label="`你 ${g.duel.mine} 隻，對手 ${g.duel.theirs} 隻，${g.duel.extra ? '加賽' : ''}還剩 ${clock(g.duel.leftMs)}`">
-                <img :src="s.face('me')" alt="" /><b :key="`me${g.duel.mine}`" class="got">{{ g.duel.mine }}</b>
-                <span class="left"><i v-if="g.duel.extra">加賽</i>{{ clock(g.duel.leftMs) }}</span>
-                <b :key="`you${g.duel.theirs}`" class="got">{{ g.duel.theirs }}</b><img :src="s.face(g.duel.id)" alt="" />
-            </div>
+            <DuelBar v-else-if="g.duel?.on" :id="g.duel.id" :mine="g.duel.mine" :theirs="g.duel.theirs" :left-ms="g.duel.leftMs" :extra="g.duel.extra" :calm="watching" />
             <div v-else-if="rival && !finale" class="goal next" :class="{ telling }">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <div>
@@ -126,11 +122,11 @@ const watching = computed(() => g.value && s.watching);
 <style scoped>
 .fish { position: absolute; inset: 0; overflow: hidden; }
 .top { position: absolute; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.led:not(.low), .right, .goal, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
+.led:not(.low), .right, .goal, .duel, .score, .tools { transition: opacity 0.35s, visibility 0.35s, filter 0.35s; }
 /* 時間後面是跑馬燈和價目表，變透明會跟它們的字疊在一起，所以是變暗 */
 .watching .led:not(.low) { filter: brightness(0.45); }
 .watching :is(.duel, .score, .tools) { opacity: 0.4; }
-.watching :is(.right, .goal:not(.duel)), .fighting :is(.duel, .score) { opacity: 0; visibility: hidden; }
+.watching :is(.right, .goal), .fighting :is(.duel, .score) { opacity: 0; visibility: hidden; }
 .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; width: 100%; }
 .right { flex: 1 0 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .pause { flex: none; width: 13px; height: 17px; margin-right: 9px; border: solid currentColor; border-width: 0 4.5px; }
@@ -146,14 +142,6 @@ const watching = computed(() => g.value && s.watching);
 .faces { flex: none; display: flex; }
 .faces img { width: 52px; height: 52px; border: 2.5px solid #fff; background: #bfe3d3; object-fit: cover; object-position: 50% 20%; rotate: -3deg; }
 .faces img + img { margin-left: -14px; rotate: 4deg; }
-.duel { gap: 9px; padding: 5px 12px 6px; background: var(--grain), var(--neon); }
-.duel img { width: 42px; height: 42px; border-radius: 3px; background: #a9cfe8; box-shadow: 0 0 0 2px #fff; object-fit: cover; object-position: 50% 20%; }
-.duel b { min-width: 0.7em; color: var(--red); font-family: 'Shrimp Sign', sans-serif; font-size: 32px; font-weight: 400; line-height: 1; text-align: center; }
-.duel .got { animation: pip 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
-.left { display: grid; min-width: 2.4em; font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.1; text-align: center; }
-.left i { font-size: 15px; font-style: normal; }
-/* 最後二十秒和加賽 */
-.duel.late { background: var(--grain), #ffb03a; }
 @keyframes pip { from { scale: 2.2; } }
 .bar { display: block; height: 15px; margin-block: 2px 3px; background: var(--ruler) 0 100% / 8px 15px repeat-x; }
 .bar i { display: block; height: 9px; background: var(--red); clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); }

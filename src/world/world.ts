@@ -830,7 +830,10 @@ export class World {
     /** 比完了，抬頭看對手；`null` 是看完了，回來看池子 */
     faceDuel(id: string | null): void {
         this.rival?.calm();
+        if (this.rival) this.away.delete(this.rival.id);
         this.rival = (id && this.personOf(id)) || null;
+        // 他舉竿子的時候，線不會跟著竿尾走，所以他的浮標跟線先收起來
+        if (this.rival) this.away.add(this.rival.id);
         this.rival?.watch(this.camera.position, FACE_OFF_S);
     }
     /** 輸贏蓋上去的那一刻，他的反應和旁邊的人的反應 */
