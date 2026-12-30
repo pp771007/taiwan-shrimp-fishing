@@ -110,7 +110,7 @@ const watching = computed(() => g.value && s.watching && !finale.value);
                     <span class="tape">{{ g.save.sip ? clock(g.save.sip.leftMs) : '飲料' }}</span>
                     <span v-if="cans > 0" :key="cans" class="count">{{ cans }}</span>
                 </button>
-                <span v-if="g.save.fullness" class="cell"><Icon name="grill" /><span class="tape">手穩</span></span>
+                <span v-if="g.save.fedMs" class="cell"><Icon name="grill" /><span class="tape">{{ clock(g.save.fedMs) }}</span></span>
             </div>
         </Transition>
 

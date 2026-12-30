@@ -45,7 +45,7 @@ const LIST = [
     { id: 'doubles', how: '雙弓 5 次', goal: 5, have: (s) => s.stats.doubles, reward: { kind: 'paint', id: 'candy' } },
     { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, have: (s) => s.tasted.length, reward: { kind: 'float', id: 'marble' } },
     { id: 'duels', how: '贏隔壁 3 場', goal: 3, have: (s) => s.stats.duels, reward: { kind: 'glasses', id: 'flame' } },
-    { id: 'feast', how: '烤蝦拿三顆星', goal: 1, have: (s) => s.stats.feasts, reward: { kind: 'hat', id: 'toque' } },
+    { id: 'feast', how: '三隻蝦都烤得漂亮', goal: 1, have: (s) => s.stats.feasts, reward: { kind: 'hat', id: 'toque' } },
     { id: 'seats', how: '在 10 個位子釣到蝦', goal: 10, have: (s) => s.sat.length, reward: { kind: 'title', id: 'seats' } },
     { id: 'colors', how: '四種變色蝦都釣到', goal: COLORS.length, have: colors, reward: { kind: 'paint', id: 'four' } },
     { id: 'champion', how: '拿到蝦王賽冠軍', goal: 1, have: (s) => Number(s.champion), reward: { kind: 'paint', id: 'gold' } },

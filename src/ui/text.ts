@@ -21,6 +21,9 @@ export function clock(ms: number): string {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** 0–3 顆星飽多久，跟 `FED_MS` 對著看 */
+export const FED_FOR = ['', '半小時', '一小時', '兩小時'] as const;
+
 /** 浮標、稱號、帽子……叫什麼 */
 export const skinName = (skin: Skin) => (isFlair(skin) ? flairName(skin) : (CLOSET[skin.kind] as readonly Wear[]).find((x) => x.id === skin.id)!.name);
 

@@ -11,6 +11,8 @@ import { buildHall, halo, type Hall } from './hall.ts';
 import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
 import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
+import { Coals, DISH_Z } from './coals.ts';
+import { GOOD, sideLook, type Grill } from '../engine/grill.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
 import { Dog, Person } from './people.ts';
@@ -24,9 +26,10 @@ import { FLOAT_TOP } from './floats.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
-/** 並排三隻隔多遠（公尺）、每隻要留多寬（像素，GrillScreen 的 `.spot` 一半，加右下角那顆「翻」） */
-const GRILL_GAP = 0.18;
-const GRILL_RING_PX = 72;
+/** 蝦躺在烤網上多高 */
+const GRILL_LIE_Y = GRILL.top + 0.082;
+/** 手機直拿的時候，烤網從正中間往旁邊至少看得到多遠（公尺） */
+const GRILL_SEE_M = 0.29;
 
 export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
 const TITLE_EYE = { x: 0.35, z: 4.75 };
@@ -310,7 +313,8 @@ export class World {
     private readonly held = new THREE.Vector3();
 
     // 烤台上的
-    private grilling: { shrimp: Shrimp; x: number; z: number; side: number; flip: number }[] = [];
+    private readonly coals = new Coals();
+    private grilling: { shrimp: Shrimp; x: number; z: number; up: number; to: { x: number; z: number }; side: number; flip: number }[] = [];
 
     constructor(canvas: HTMLCanvasElement, game: Game) {
         this.game = game;
@@ -369,7 +373,7 @@ export class World {
         this.marker = this.makeMarker();
         this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
-            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root,
+            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root, this.coals.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
         );
         this.tackle.root.visible = false;
@@ -894,45 +898,52 @@ export class World {
 
     // ------ 烤蝦
 
-    layGrill(list: readonly Catch[]): void {
+    layGrill(list: readonly Catch[], grill: Grill): void {
         this.clearGrill();
-        const cols = list.length > 3 ? 2 : list.length;
         const rnd = scatter(list.length + 3);
+        this.coals.grill = grill;
+        this.hall.charcoal.visible = false;
         this.grilling = list.map((c, i) => {
             const shrimp = new Shrimp(c.species, c.g, c.color);
-            shrimp.root.scale.multiplyScalar(Math.min(1, (cols === 3 ? 0.16 : 0.18) / shrimp.root.scale.x));
-            const row = Math.floor(i / cols);
-            // 頭朝右、螯伸得長，往左挪一點才會在正中間。排三隻的時候挪了，左邊那隻的圈會出去
-            const x = GRILL.x - (cols === 3 ? 0 : 0.03) + (cols === 1 ? 0 : (i % cols) - (cols - 1) / 2) * (cols === 3 ? GRILL_GAP : 0.24);
-            const z = GRILL.z + (list.length > 3 ? (row - 0.5) * 0.24 : 0);
+            shrimp.root.scale.multiplyScalar(Math.min(1, 0.16 / shrimp.root.scale.x));
             shrimp.pose(0.62);
             shrimp.root.rotation.set(0, Math.PI / 2 + (rnd() - 0.5) * 0.3, Math.PI / 2, 'YXZ');
             this.scene.add(shrimp.root);
-            return { shrimp, x, z, side: 0, flip: 0 };
+            const { x, z } = grill.list[i]!;
+            return { shrimp, x, z, up: 0, to: { x, z }, side: 0, flip: 0 };
         });
         this.warm.intensity = 2.2;
     }
     clearGrill(): void {
         for (const g of this.grilling) g.shrimp.dispose();
         this.grilling = [];
+        this.coals.grill = null;
+        this.hall.charcoal.visible = true;
         this.warm.intensity = WARM;
     }
     flipGrill(i: number): void {
         const g = this.grilling[i];
         if (g) g.side++;
     }
-    takeGrill(i: number): void {
+    /** 夾著的那一隻現在要去哪 */
+    carryGrill(i: number, x: number, z: number): void {
         const g = this.grilling[i];
-        if (g) g.shrimp.root.visible = false;
+        if (g) g.to = { x, z };
     }
-    heatGrill(i: number, heat: number): void {
-        const g = this.grilling[i];
-        if (!g) return;
-        g.shrimp.heat = heat;
-        if (g.shrimp.root.visible && Math.random() < 0.02 + heat * 0.03) this.smoke.puff(g.x - GRILL.x, g.z - GRILL.z, smooth01((heat - 1.05) * 3));
-    }
+    /** 每一隻在畫面上哪裡 */
     grillSpots(): { x: number; y: number }[] {
-        return this.grilling.map((g) => this.toScreen(new THREE.Vector3(g.x, GRILL.top + 0.08, g.z)));
+        return this.grilling.map((g) => this.toScreen(g.shrimp.root.position.clone()));
+    }
+    /** 烤網上的一點在畫面上哪裡 */
+    grillAt(x: number, z: number): { x: number; y: number } {
+        return this.toScreen(new THREE.Vector3(GRILL.x + x, GRILL_LIE_Y, GRILL.z + z));
+    }
+    /** 畫面上這一點是烤網的哪裡 */
+    grillPoint(x: number, y: number): { x: number; z: number } {
+        const { position: eye } = this.camera;
+        const way = new THREE.Vector3((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(this.camera).sub(eye);
+        const at = way.multiplyScalar((GRILL_LIE_Y - eye.y) / way.y).add(eye);
+        return { x: THREE.MathUtils.clamp(at.x - GRILL.x, -0.3, 0.3), z: THREE.MathUtils.clamp(at.z - GRILL.z, -0.25, 0.42) };
     }
 
     // ------ 每一格
@@ -1044,11 +1055,29 @@ export class World {
     }
 
     private grill(dt: number, t: number): void {
+        this.coals.tick(t);
+        const { grill } = this.coals;
+        if (!grill) return;
         this.grilling.forEach((g, i) => {
+            const s = grill.list[i]!;
+            const plated = s.off === 'plate';
+            if (plated) g.to = { x: (i - 1) * 0.085, z: DISH_Z };
+            else if (!s.held) g.to = { x: s.x, z: s.z };
+            g.x = chase(g.x, g.to.x, 22, dt);
+            g.z = chase(g.z, g.to.z, 22, dt);
+            g.up = chase(g.up, s.held ? 0.07 : plated ? -0.1 : 0, 16, dt);
             g.flip = chase(g.flip, g.side, 11, dt);
             const air = Math.abs(Math.sin(g.flip * Math.PI));
-            g.shrimp.root.position.set(g.x, GRILL.top + 0.082 + air * 0.16, g.z);
-            g.shrimp.root.rotation.z = Math.PI / 2 + g.flip * Math.PI + Math.sin(t * 9 + i) * 0.006;
+            const { root } = g.shrimp;
+            root.visible = s.off !== 'burnt';
+            root.position.set(GRILL.x + g.x, GRILL_LIE_Y + g.up + air * 0.16, GRILL.z + g.z);
+            root.rotation.z = Math.PI / 2 + g.flip * Math.PI + (s.off || s.held ? 0 : Math.sin(t * 9 + i) * 0.006);
+            g.shrimp.roast(s.heat, Math.cos(g.flip * Math.PI));
+            if (s.off || s.held) return;
+            const dark = smooth01((s.heat[s.down] - GOOD[1]) * 5);
+            // 熟了就冒白煙，過頭了變黑煙
+            const ripe = sideLook(s.heat[s.down]) === 'raw' ? 0 : 0.09;
+            if (Math.random() < (0.01 + 0.02 * grill.hotAt(s.x, s.z) + ripe + dark * 0.06) * dt * 60) this.smoke.puff(g.x, g.z, dark);
         });
     }
 
@@ -1088,8 +1117,8 @@ export class World {
         else if (this.view === 'grill') {
             pos.set(GRILL.x, GRILL.top + 0.98, GRILL.z + 0.52);
             look.set(GRILL.x, GRILL.top, GRILL.z + (tall ? 0 : 0.02));
-            // 又窄又長的手機：退到三隻的圈都在畫面裡
-            const perM = (this.width / 2 - GRILL_RING_PX) / GRILL_GAP;
+            // 又窄又長的手機：退到整片放得到蝦的地方都在畫面裡
+            const perM = this.width / 2 / GRILL_SEE_M;
             const far = pos.distanceTo(look);
             this.want.fov = tall ? Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(this.height / (2 * far * perM)))) : 44;
         } else this.seatCamera(tall);

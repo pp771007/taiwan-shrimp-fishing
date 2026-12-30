@@ -1,11 +1,12 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, DRINKS, DRINK_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, DRINKS, DRINK_MS, FED_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
 import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
+import { GRILL_ROOM } from './grill.ts';
 import { CLOSET, PLAIN, wearKey, type Look, type Me, type Wear, type WearKind } from './look.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
@@ -36,8 +37,8 @@ export interface Save {
     baits: Partial<Record<BaitId, number>>;
     drinks: Partial<Record<DrinkId, number>>;
     sip: { drink: DrinkId; leftMs: number } | null;
-    /** 烤蝦吃飽 0–3，持續到這張單結束 */
-    fullness: number;
+    /** 烤蝦吃飽還剩多久，釣的時候才算；時間到、換一張單都留著 */
+    fedMs: number;
     dex: Partial<Record<SpeciesId, DexEntry>>;
     /** 這張單從開始到現在釣了多少 */
     trip: { g: number; count: number };
@@ -153,7 +154,7 @@ export function newSave(): Save {
         baits: { liver: 5 },
         drinks: {},
         sip: null,
-        fullness: 0,
+        fedMs: 0,
         dex: {},
         trip: { g: 0, count: 0 },
         window: freshWindow(0),
@@ -196,7 +197,7 @@ export type GameEvent =
     | { type: 'stock'; ribbons: number }
     /** 新手期過了，蝦子開始有花招 */
     | { type: 'grown' }
-    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
+    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'fedEnd' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
     | { type: 'matchEnd'; /** 哨音一響就比完了 */ atWhistle: boolean }
     /** 一小時滿了，榜上比的重量從頭算 */
     /** 一小時到了，或整張單的時間到了 */
@@ -288,7 +289,6 @@ const BLACKOUT_CHANCE = 0.14;
 const BLACKOUT_MS = 22_000;
 const CHORE_HOURS = 0.5;
 const REMOTE_REWARD = 1000;
-const FULL_STARS_G = [70, 170, 300] as const;
 /** 整數小時的單，最後一小時跟單子同時結束；差這麼一點就當作一起，超時拉上來那隻才算得進這一小時 */
 const SAME_END_MS = 1000;
 
@@ -528,16 +528,15 @@ export class Game {
         return true;
     }
 
-    /** 烤蝦：`done` 是每一隻烤得多好 0–1，0 是焦掉不能吃 */
-    eat(indexes: readonly number[], done: readonly number[]): number {
-        const worth = indexes.reduce((sum, at, i) => sum + (done[i] ? this.save.net[at]!.g * (0.4 + 0.6 * done[i]) : 0), 0);
-        this.save.net = this.save.net.filter((_, i) => !indexes.includes(i));
-        this.save.stats.eaten += done.filter((d) => d > 0).length;
-        const stars = FULL_STARS_G.filter((g) => worth >= g).length;
-        this.save.fullness = Math.max(this.save.fullness, stars);
-        if (stars === FULL_STARS_G.length) this.save.stats.feasts++;
-        this.award(this.save);
-        return stars;
+    /** 烤蝦：網子裡的 `indexes` 吃掉。`eaten` 幾隻能吃（焦掉的丟了）、`stars` 幾隻烤得漂亮 */
+    eat(indexes: readonly number[], eaten: number, stars: number): void {
+        const { save } = this;
+        save.net = save.net.filter((_, i) => !indexes.includes(i));
+        save.stats.eaten += eaten;
+        // 還飽著又吃，不會越加越久
+        save.fedMs = Math.max(save.fedMs, FED_MS[stars]!);
+        if (stars === GRILL_ROOM) save.stats.feasts++;
+        this.award(save);
     }
 
     // ------ 座位
@@ -728,6 +727,7 @@ export class Game {
                 this.out.push({ type: 'sipEnd' });
             }
         }
+        if (save.fedMs > 0 && (save.fedMs = Math.max(0, save.fedMs - ms)) === 0) this.out.push({ type: 'fedEnd' });
         if (this.match) this.tickMatch(ms);
         else this.tickTicket(ms);
     }
@@ -828,7 +828,6 @@ export class Game {
         this.seatNpcs();
     }
     private closeTicket(): HourResult {
-        this.save.fullness = 0;
         this.fishing.reset();
         return this.weighIn();
     }
@@ -943,7 +942,7 @@ export class Game {
             rig: rigOf(save.rig),
             bait: baitOf(save.bait),
             drink: () => this.save.sip?.drink ?? null,
-            fullness: save.fullness,
+            fed: () => this.save.fedMs > 0,
             rank: save.rank,
             seasoned: this.seasoned,
             lure: this.lure(),

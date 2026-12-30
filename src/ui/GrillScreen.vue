@@ -2,109 +2,161 @@
 import { onUnmounted, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
 import { buzz } from '../app/settings.ts';
+import { GRILL_NET, PLATE_Z, sideLook } from '../engine/grill.ts';
+import { DISH_Z } from '../world/coals.ts';
 import Icon from './Icon.vue';
 import Words from './Words.vue';
 
-/**
- * 每一隻烤兩面：指針走進綠色那一段就點，第一下翻面、第二下夾起來。
- * 小隻的熟得快，大家的速度錯開，才會手忙腳亂。
- */
+/** 拖著蝦換位置、點一下翻面、拖到盤子上就是烤好了。熟了沒有看顏色，不放指針 */
 const s = useSession();
-const SIDE_S = 6.2;
-/** 剛好的那一段；再過去就開始焦 */
-const GOOD = [0.8, 1.16] as const;
-const BURN = 1.45;
-const FULL = 1.6;
-const list = reactive(
-    s.grillPick.map((i, k) => {
-        const g = s.game.save.net[i]!.g;
-        return { side: 0, heat: [0, 0] as [number, number], done: false, speed: (1 + (k % 3) * 0.13) / (SIDE_S * (0.75 + Math.min(1.2, g / 160))), x: 0, y: 0, note: '' };
-    }),
-);
+const grill = s.grill!;
+/** 手指動超過這麼多像素才算拖 */
+const DRAG_PX = 9;
+/** 手指會蓋住蝦，夾起來的時候往上讓 */
+const FINGER_PX = 46;
+/** 鍵盤按一下搬多遠（公尺） */
+const STEP_M = 0.04;
+/** 第一次烤，要他動手的時候火慢下來 */
+const SLOW = 0.3;
+const NOTES = { raw: '還生', good: '剛好', over: '烤過頭' } as const;
+
+const list = reactive(grill.list.map(() => ({ x: 0, y: 0, note: '', key: 0, off: false })));
 const over = ref(false);
 const asking = ref(false);
+let hand: { i: number; id: number; x: number; y: number; lift: number; moved: boolean } | null = null;
 
-/** 一面烤得多好 0–1 */
-const score = (h: number) => (h < GOOD[0] ? Math.max(0, (h - 0.25) / (GOOD[0] - 0.25)) : h <= GOOD[1] ? 1 : Math.max(0, 1 - (h - GOOD[1]) / (BURN - GOOD[1])));
-const ripe = (h: number) => h >= GOOD[0] && h <= GOOD[1];
+const say = (i: number, note: string) => Object.assign(list[i]!, { note, key: list[i]!.key + 1 });
 
-const cook = (dt: number) => {
+/** 還沒做過的動作，手在旁邊做給他看：搬到旺火、翻面、夾到盤子 */
+type Lesson = 'grillMove' | 'grillFlip' | 'grillPlate';
+const guide = reactive({ kind: null as Lesson | null, x: 0, y: 0, dx: 0, dy: 0 });
+const lesson = (): { kind: Lesson; i: number } | null => {
+    if (hand?.moved) return null;
+    const find = (ok: (x: (typeof grill.list)[number]) => boolean) => grill.list.findIndex((x) => !x.off && !x.held && ok(x));
+    const done = find((x) => x.heat.every((h) => sideLook(h) !== 'raw'));
+    if (done >= 0 && !s.knows('grillPlate')) return { kind: 'grillPlate', i: done };
+    const turn = find((x) => sideLook(x.heat[x.down]) === 'good' && sideLook(x.heat[x.down ? 0 : 1]) === 'raw');
+    if (turn >= 0 && !s.knows('grillFlip')) return { kind: 'grillFlip', i: turn };
+    const cold = find((x) => grill.hotAt(x.x, x.z) < 0.3);
+    return cold >= 0 && !s.knows('grillMove') ? { kind: 'grillMove', i: cold } : null;
+};
+const teach = () => {
+    const now = over.value || asking.value ? null : lesson();
+    guide.kind = now?.kind ?? null;
+    if (!now) return;
+    const from = list[now.i]!;
+    const to = now.kind === 'grillMove' ? s.world.grillAt(grill.fire.x, grill.fire.z) : now.kind === 'grillPlate' ? s.world.grillAt(0, DISH_Z) : from;
+    Object.assign(guide, { x: from.x, y: from.y, dx: to.x - from.x, dy: to.y - from.y });
+};
+
+const end = () => {
+    if (over.value) return;
+    over.value = true;
+    hand = null;
+    window.setTimeout(() => s.finishGrill(), 900);
+};
+const frame = (dt: number) => {
+    s.world.grillSpots().forEach((at, i) => Object.assign(list[i]!, at, { off: grill.list[i]!.off !== null }));
+    teach();
     if (over.value || asking.value) return;
-    const spots = s.world.grillSpots();
-    list.forEach((x, i) => {
-        const at = spots[i];
-        if (at) Object.assign(x, at);
-        if (x.done) return;
-        const was = x.heat[x.side as 0 | 1];
-        const now = Math.min(FULL, was + dt * x.speed);
-        x.heat[x.side as 0 | 1] = now;
-        // 焦掉的那一面蓋不掉
-        const worst = Math.max(x.heat[0], x.heat[1]);
-        s.world.heatGrill(i, worst > GOOD[1] ? worst : (x.heat[0] + x.heat[1]) / 2);
-        if (was < GOOD[0] && now >= GOOD[0]) {
-            s.audio.play('tap');
-            buzz(25);
-        }
-        if (was < BURN && now >= BURN) {
+    grill.tick(dt * 1000 * (guide.kind && guide.kind !== 'grillMove' ? SLOW : 1));
+    s.audio.sizzle(Math.min(1, grill.list.reduce((sum, x) => sum + (x.off || x.held ? 0 : 0.15 + 0.35 * grill.hotAt(x.x, x.z)), 0) * grill.power));
+    for (const e of grill.events.splice(0)) {
+        if (e.type === 'spark') buzz(20);
+        if (e.type === 'flame') s.audio.play('flare');
+        if (e.type === 'burnt') {
+            say(e.i, '焦了');
             s.audio.play('burnt');
+            buzz(60);
         }
-    });
+    }
+    if (grill.over) end();
 };
-s.onFrame.add(cook);
-onUnmounted(() => s.onFrame.delete(cook));
+s.onFrame.add(frame);
+onUnmounted(() => s.onFrame.delete(frame));
 
-const poke = (i: number) => {
-    const x = list[i]!;
-    if (x.done || over.value) return;
-    const q = score(x.heat[x.side as 0 | 1]);
-    x.note = q >= 1 ? '剛好' : x.heat[x.side as 0 | 1] < GOOD[0] ? '還生' : q > 0 ? '有點焦' : '焦了';
+const flip = (i: number) => {
+    const look = over.value ? null : grill.flip(i);
+    if (!look) return;
+    if (look === 'good') s.learn('grillFlip');
+    say(i, NOTES[look]);
+    s.audio.play('flip');
+    s.world.flipGrill(i);
     buzz(30);
-    if (x.side === 0) {
-        x.side = 1;
-        s.audio.play('flip');
-        s.world.flipGrill(i);
-        return;
-    }
-    x.done = true;
-    s.audio.play('done');
-    s.world.takeGrill(i);
-    s.audio.sizzle(list.filter((y) => !y.done).length / list.length);
-    if (list.every((y) => y.done)) {
-        over.value = true;
-        const burnt = list.filter((y) => Math.max(...y.heat) >= BURN).length;
-        const raw = list.filter((y) => Math.min(...y.heat) < GOOD[0]).length;
-        const why = burnt && burnt >= raw ? 'burnt' : raw ? 'raw' : 'few';
-        window.setTimeout(() => s.finishGrill(list.map((y) => (Math.max(...y.heat) >= BURN ? 0 : (score(y.heat[0]) + score(y.heat[1])) / 2)), why), 700);
-    }
 };
-/** 還沒有一隻走到綠色、也沒翻過：蝦還是生的，放回網子 */
-const raw = () => list.every((x) => !x.side && x.heat[0] < GOOD[0]);
+const put = (i: number, x: number, z: number) => {
+    grill.drop(i, x, z);
+    const it = grill.list[i]!;
+    if (it.off === 'plate') {
+        const looks = it.heat.map(sideLook);
+        const look = looks.includes('raw') ? 'raw' : looks.includes('over') ? 'over' : 'good';
+        if (look !== 'raw') s.learn('grillPlate');
+        say(i, look === 'good' ? '漂亮' : NOTES[look]);
+        s.audio.play(look === 'good' ? 'done' : 'tap');
+        buzz(30);
+    } else if (grill.hotAt(it.x, it.z) > 0.5) s.learn('grillMove');
+};
+
+const down = (i: number, e: PointerEvent) => {
+    if (hand || over.value || list[i]!.off) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    hand = { i, id: e.pointerId, x: e.clientX, y: e.clientY, lift: e.pointerType === 'mouse' ? 0 : FINGER_PX, moved: false };
+};
+const at = (e: PointerEvent) => s.world.grillPoint(e.clientX, e.clientY - hand!.lift);
+const move = (e: PointerEvent) => {
+    if (hand?.id !== e.pointerId) return;
+    if (!hand.moved) {
+        if (Math.hypot(e.clientX - hand.x, e.clientY - hand.y) < DRAG_PX) return;
+        // 按著還沒動的時候焦掉了，就沒得夾
+        if (!grill.lift(hand.i)) {
+            hand = null;
+            return;
+        }
+        hand.moved = true;
+    }
+    const p = at(e);
+    s.world.carryGrill(hand.i, p.x, p.z);
+};
+const up = (e: PointerEvent) => {
+    if (hand?.id !== e.pointerId) return;
+    if (hand.moved) {
+        const p = at(e);
+        put(hand.i, p.x, p.z);
+    } else if (e.type === 'pointerup') flip(hand.i);
+    hand = null;
+};
+const KEYS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const key = (i: number, e: KeyboardEvent) => {
+    const way = KEYS[e.key];
+    if (!way || hand || over.value) return;
+    e.preventDefault();
+    const { x, z } = grill.list[i]!;
+    const to = z + way[1] * STEP_M;
+    // 已經在最靠自己的那一排，再往下就是盤子
+    if (grill.lift(i)) put(i, x + way[0] * STEP_M, to > GRILL_NET.z + STEP_M / 2 ? PLATE_Z + STEP_M : to);
+};
+/** 手指點的已經在放開的時候算過了，這裡只收鍵盤 */
+const press = (i: number, e: MouseEvent) => {
+    if (e.detail === 0) flip(i);
+};
+
 const leave = () => {
     if (over.value) return;
-    if (raw()) s.quitGrill(false);
+    if (grill.fresh) s.quitGrill(false);
     else asking.value = !asking.value;
 };
 s.leaving = leave;
 onUnmounted(() => (s.leaving = null));
-const R = 40;
-const LEN = Math.PI * 2 * R;
-const turn = (h: number) => (h / FULL) * 360;
 </script>
 
 <template>
     <div class="grill">
         <button v-if="!over" class="btn small green back" @click="leave"><Icon name="door" />店裡</button>
-        <p class="how"><Words text="走到綠色就點：先翻面，再夾起來" /></p>
-        <button v-for="(x, i) in list" :key="i" class="spot" :class="{ ripe: ripe(x.heat[x.side as 0 | 1]), done: x.done }" :style="{ transform: `translate(${x.x}px, ${x.y}px) translate(-50%, -50%)` }" @click="poke(i)">
-            <svg viewBox="0 0 100 100">
-                <circle cx="50" cy="50" :r="R" class="rim" /><circle cx="50" cy="50" :r="R" class="bed" />
-                <circle cx="50" cy="50" :r="R" class="good" :stroke-dasharray="`${((GOOD[1] - GOOD[0]) / FULL) * LEN} ${LEN}`" :transform="`rotate(${turn(GOOD[0]) - 90} 50 50)`" />
-                <circle cx="50" cy="50" :r="R" class="burn" :stroke-dasharray="`${((FULL - GOOD[1]) / FULL) * LEN} ${LEN}`" :transform="`rotate(${turn(GOOD[1]) - 90} 50 50)`" />
-                <g :transform="`rotate(${turn(x.heat[x.side as 0 | 1])} 50 50)`"><path d="M50 21L42 5h16z" class="hand" /></g>
-            </svg>
-            <span>{{ x.done ? '' : x.side ? '夾' : '翻' }}</span>
-            <i v-if="x.note" :key="`${x.side}${x.done}`" :class="{ ok: x.note === '剛好' }">{{ x.note }}</i>
-        </button>
+        <template v-for="(x, i) in list" :key="i">
+            <button v-show="!x.off" class="spot" :aria-label="`第 ${i + 1} 隻蝦，翻面`" :style="{ transform: `translate(${x.x}px, ${x.y}px) translate(-50%, -50%)` }" @pointerdown="down(i, $event)" @pointermove="move" @pointerup="up" @pointercancel="up" @click="press(i, $event)" @keydown="key(i, $event)" />
+            <i v-if="x.note" :key="`n${x.key}`" class="note" role="status" :class="{ ok: x.note === '剛好' || x.note === '漂亮' }" :style="{ left: `${x.x}px`, top: `${x.y}px` }">{{ x.note }}</i>
+        </template>
+        <div v-if="guide.kind" :key="guide.kind" class="hand" :class="{ tap: guide.kind === 'grillFlip' }" aria-hidden="true" :style="{ left: `${guide.x}px`, top: `${guide.y}px`, '--dx': `${guide.dx}px`, '--dy': `${guide.dy}px` }"><Icon name="hand" /></div>
         <Transition name="pop"><div v-if="asking" class="veil" @click.self="asking = false">
             <div class="board pop" role="dialog" aria-modal="true">
                 <h2 class="title">不烤了？</h2>
@@ -117,25 +169,18 @@ const turn = (h: number) => (h / FULL) * 360;
 </template>
 
 <style scoped>
-.grill { position: absolute; inset: 0; overflow: hidden; }
-.veil { z-index: 2; }
-.back { position: absolute; top: var(--edge-t); left: var(--edge-l); z-index: 1; }
-.how { position: absolute; top: calc(var(--edge-t) + 14px); left: 50%; width: max-content; max-width: calc(100% - 24px); padding: 12px 24px 14px; background: var(--grain), var(--yellow); clip-path: var(--cut); color: var(--navy); font-size: 21px; line-height: 1.3; translate: -50% 0; }
-/* 直拿：左上角有鈕，往下讓 */
-@media (max-width: 600px) { .how { top: calc(var(--edge-t) + 58px); } }
-.spot { position: absolute; top: 0; left: 0; width: 124px; height: 124px; }
-.spot svg { width: 100%; height: 100%; overflow: visible; }
-circle { fill: none; }
-.rim { stroke: #fff; stroke-width: 13; }
-.bed { stroke: #3a2a22; stroke-width: 9; opacity: 0.85; }
-.good { stroke: #6fe05e; stroke-width: 9; }
-.burn { stroke: #6b1410; stroke-width: 9; }
-.hand { fill: #fff; stroke: #3b2219; stroke-width: 2.500; stroke-linejoin: round; }
-.spot span { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; background: var(--grain), #f8efd6; box-shadow: 0 2px 4px rgb(0 0 0 / 0.45); font-size: 24px; line-height: 1; }
-.ripe span { background: #1f9a55; color: #fff; animation: beat 0.36s ease-in-out infinite alternate; }
-@keyframes beat { to { scale: 1.2; } }
-.done svg, .done span { opacity: 0; transition: opacity 0.2s; }
-.spot i { position: absolute; top: 26%; left: 50%; color: #ffe0d8; font-family: 'Shrimp Sign', sans-serif; font-size: 30px; font-style: normal; text-shadow: 2px 0 #7d110b, -2px 0 #7d110b, 0 2px #7d110b, 0 -2px #7d110b, 0 4px #7d110b; white-space: nowrap; translate: -50% 0; animation: up 1.1s forwards; pointer-events: none; }
-.spot i.ok { color: #fff; text-shadow: 2px 0 #126845, -2px 0 #126845, 0 2px #126845, 0 -2px #126845, 0 4px #126845; }
-@keyframes up { 20% { scale: 1.15; } 60% { opacity: 1; } to { opacity: 0; translate: -50% -46px; } }
+.grill { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.veil { z-index: 3; }
+.back { position: absolute; top: var(--edge-t); left: var(--edge-l); z-index: 2; }
+.spot { position: absolute; top: 0; left: 0; width: 92px; height: 72px; border-radius: 50%; background: none; cursor: grab; touch-action: none; }
+.spot:active { cursor: grabbing; }
+.note { position: absolute; z-index: 1; color: #ffe0d8; font-family: 'Shrimp Sign', sans-serif; font-size: 30px; font-style: normal; text-shadow: 2px 0 #7d110b, -2px 0 #7d110b, 0 2px #7d110b, 0 -2px #7d110b, 0 4px #7d110b; white-space: nowrap; translate: -50% -130%; animation: up 1.1s forwards; pointer-events: none; }
+.note.ok { color: #fff; text-shadow: 2px 0 #126845, -2px 0 #126845, 0 2px #126845, 0 -2px #126845, 0 4px #126845; }
+@keyframes up { 20% { scale: 1.15; } 60% { opacity: 1; } to { opacity: 0; translate: -50% -230%; } }
+.hand { position: absolute; z-index: 1; pointer-events: none; animation: carry 1.9s ease-in-out infinite; }
+.hand .icon { position: absolute; top: 2px; left: -28px; width: 72px; height: 72px; filter: drop-shadow(0 4px 5px rgb(0 0 0 / 0.4)); }
+@keyframes carry { 0%, 18% { translate: 0 0; opacity: 1; } 72%, 86% { translate: var(--dx) var(--dy); opacity: 1; } 100% { translate: var(--dx) var(--dy); opacity: 0; } }
+.hand.tap { animation: none; }
+.tap .icon { animation: tap 0.7s ease-in-out infinite alternate; }
+@keyframes tap { from { translate: 8px 16px; } to { translate: 0 0; scale: 0.9; } }
 </style>

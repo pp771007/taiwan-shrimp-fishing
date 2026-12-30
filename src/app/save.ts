@@ -1,6 +1,6 @@
 /** 存檔放在這台裝置的瀏覽器裡；換手機就把它變成一段文字帶走 */
 import {
-    BAITS, COLORFUL, COLORS, DRINKS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
+    BAITS, COLORFUL, COLORS, DRINKS, FED_MS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
@@ -102,7 +102,8 @@ export function cleanSave(raw: unknown): Save | null {
         ownedRods, ownedHooks, ownedRigs, baits,
         drinks: counts<DrinkId>(DRINKS, s.drinks),
         sip: sipDrink ? { drink: sipDrink, leftMs: num(sip.leftMs, 0, 0, 1e6) } : null,
-        fullness: Math.floor(num(s.fullness, 0, 0, 3)),
+        // 舊存檔記的是幾顆星，飽到那張單結束
+        fedMs: num(s.fedMs, FED_MS[Math.floor(num(s.fullness, 0, 0, 3))]!, 0, FED_MS[3]),
         dex,
         trip: { g: num(trip.g, 0), count: num(trip.count, 0) },
         window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0), ribbons: Math.floor(num(window.ribbons, 0, 0, 3)), top: caught(window.top)[0] ?? null, before: num(window.before, num(best.g, 0)) },
