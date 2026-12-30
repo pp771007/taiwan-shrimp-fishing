@@ -83,7 +83,12 @@ const shotsOf = (t: Tab) => t.parts.flatMap(({ key, list, crop }) => shown(key, 
     const wear = { ...bare(settled.value, t), [key]: x.id } as Look;
     return { at: `${key}:${x.id}`, wear, crop, key: JSON.stringify(wear) };
 }));
-const here = computed(() => shotsOf(tab.value));
+/** 正在看的這一頁，選著的那張先洗 */
+const here = computed(() => {
+    const on = new Set(tab.value.parts.map(({ key }) => `${key}:${settled.value[key]}`));
+    const all = shotsOf(tab.value);
+    return [...all.filter((j) => on.has(j.at)), ...all.filter((j) => !on.has(j.at))];
+});
 /** 左右兩頁先洗好，滑過去就有照片。每種頭髮、衣服都要重做一個人，手停下來這麼久（秒）才洗，不然滑到一半會頓 */
 const beside = computed(() => [1, -1].flatMap((d) => TABS[TABS.indexOf(tab.value) + d] ?? []).flatMap(shotsOf));
 const IDLE_S = 0.4;
@@ -114,12 +119,15 @@ const wash = () => {
     }, () => sent.delete(at));
     if (shot) sent.set(at, key);
 };
+/** 這一格要擺別頁，先不洗 */
+let yielding = false;
 const tick = (dt: number) => {
     frame();
     if ((hold -= dt) > 0) return;
     idle += dt;
     photos.tick(dt);
-    wash();
+    if (!yielding) wash();
+    yielding = false;
 };
 onFrame.add(tick);
 watch(() => JSON.stringify(bare(look)), () => world.booth.wear(bare(look), sliding.value), { immediate: true });
@@ -207,7 +215,7 @@ const keep = () => {
                 <div class="tabs" role="tablist">
                     <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="t.id === tab.id" :class="{ on: t.id === tab.id }" @click="tab = t">{{ t.name }}</button>
                 </div>
-                <Pages v-slot="{ page: { name: title, colors, parts, sizes } }" v-model="at" :pages="TABS">
+                <Pages v-slot="{ page: { name: title, colors, parts, sizes } }" v-model="at" :pages="TABS" @laying="yielding = true">
                 <div class="body">
                     <div v-for="p in parts" :key="p.key" class="stickers" role="radiogroup" :aria-label="p.name ?? title">
                         <span v-if="p.name" class="tape">{{ p.name }}</span>

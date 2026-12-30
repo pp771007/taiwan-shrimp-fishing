@@ -652,18 +652,21 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
     return frame(crop, turn, (scene, cam) => snapshot(renderer, scene, cam, size));
 }
 
-/** 挑造型的那一整排照片。做衣服、捏人、拍照各算一步，一格只做一步，慢的手機才不會頓 */
+/** 一格裡做超過這麼久（毫秒），剩下的留到下一格，慢的手機才不會頓 */
+export const STEP_MS = 4;
+/** 挑造型的那一整排照片。做衣服、捏人、拍照各算一步 */
 export class Album {
     private readonly roll: Roll;
     constructor(renderer: THREE.WebGLRenderer, private readonly size: number) {
         this.roll = new Roll(renderer, size);
     }
-    /** 做下一步，拍好了回 `true`。同一張要拿同一個 `look` 一直叫到拍好 */
+    /** 做下一步，還有空就再做一步，拍好了回 `true`。同一張要拿同一個 `look` 一直叫到拍好 */
     step(look: Look, crop: Crop, done: (url: string) => void, fail: () => void): boolean {
         const px = pxOf(this.size, crop);
-        if (!seated(look, px)) {
+        const until = performance.now() + STEP_MS;
+        while (!seated(look, px)) {
             if (!sew(look)) seat(look, px);
-            return false;
+            if (performance.now() > until) return false;
         }
         if (!this.roll.ready) return false;
         frame(crop, 0, (scene, cam) => this.roll.take(scene, cam, { done, fail }));

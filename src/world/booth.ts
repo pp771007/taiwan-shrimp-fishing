@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
 import { chase, matte, paint } from './kit.ts';
-import { Person } from './people.ts';
+import { Person, STEP_MS } from './people.ts';
 import { sew } from './wardrobe.ts';
 
 /** 站著的人頭頂多高 */
@@ -38,8 +38,13 @@ export class Booth {
     /** 沒被面板蓋到的那一塊；人要站在它正中間 */
     readonly stage = { x: 0, y: 0, w: 1, h: 1 };
     private person: Person | null = null;
-    /** 等著換上的。衣服先做好，下一格才穿，慢的手機才不會頓 */
+    /** 身上這一套，和等著換上的。衣服先做好，下一格才穿，慢的手機才不會頓 */
+    private worn = '';
     private next: { look: Look; smooth: boolean } | null = null;
+    /** 這一格剛換好 */
+    private fresh = false;
+    /** 沒有人在挑造型。人留著，下次進來不用重捏 */
+    private away = true;
     private turn = 0;
     private spin = 0;
     private rest = 0;
@@ -60,23 +65,37 @@ export class Booth {
 
     /** `smooth`：拉桿正在拉，不要每一下都彈 */
     wear(look: Look, smooth = false): void {
-        if (this.person) {
-            this.next = { look, smooth };
-            return;
-        }
+        const { person, away } = this;
+        this.away = false;
+        if (!person) this.make(look);
+        else if (this.worn !== JSON.stringify(look)) {
+            this.next = { look, smooth: smooth || away };
+            // 剛走進來，不要先看到上次試穿的樣子
+            if (away) person.root.visible = false;
+        } else this.next = null;
+    }
+    /** 開店前先捏好一個站著等，第一次走進來才不會頓 */
+    make(look: Look): void {
         this.person = new Person(look, 'stand');
         this.person.gaze = 0.2;
+        this.worn = JSON.stringify(look);
         this.scene.add(this.person.root);
     }
-    /** 還沒換好 */
+    /** 正在換，或這一格剛換好 */
     get changing(): boolean {
-        return this.next !== null;
+        return this.next !== null || this.fresh;
     }
     private change(person: Person): void {
-        if (!this.next || sew(this.next.look)) return;
+        this.fresh = false;
+        if (!this.next) return;
+        const until = performance.now() + STEP_MS;
+        while (sew(this.next.look)) if (performance.now() > until) return;
         const { look, smooth } = this.next;
         this.next = null;
+        this.fresh = true;
         person.wear(look);
+        person.root.visible = true;
+        this.worn = JSON.stringify(look);
         if (!smooth) this.bounce = 1;
     }
 
@@ -87,8 +106,8 @@ export class Booth {
     }
 
     clear(): void {
-        this.person?.dispose();
-        this.person = this.next = null;
+        this.next = null;
+        this.away = true;
         this.turn = 0;
     }
 

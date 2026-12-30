@@ -8,6 +8,8 @@ import { useSession } from '../app/session.ts';
  */
 const props = defineProps<{ pages: readonly Page[] }>();
 const at = defineModel<Page['id']>({ required: true });
+/** 下一格要擺一整頁新的，很花時間，別的事先讓一讓 */
+const emit = defineEmits<{ laying: [] }>();
 defineSlots<{ default(props: { page: Page }): unknown }>();
 const { audio, onFrame } = useSession();
 const strip = useTemplateRef<HTMLElement>('strip');
@@ -44,12 +46,15 @@ onMounted(() => go('instant'));
 /** 打開的時候先只擺看得到的那一頁，等紙滑上來（秒）再一格擺一頁。一次全擺，慢的手機會頓一下 */
 let wait = 0.35;
 const laid = reactive(new Set<string>([at.value]));
+let told = false;
 const lay = (dt: number) => {
     if ((wait -= dt) > 0) return;
     const now = props.pages.findIndex((p) => p.id === at.value);
     const [next] = props.pages.map((p, i) => ({ id: p.id, far: Math.abs(i - now) })).filter((p) => !laid.has(p.id)).sort((a, b) => a.far - b.far);
-    if (next) laid.add(next.id);
-    else onFrame.delete(lay);
+    if (!next) onFrame.delete(lay);
+    else if (told) laid.add(next.id);
+    else emit('laying');
+    told = !told;
 };
 onFrame.add(lay);
 onUnmounted(() => onFrame.delete(lay));
