@@ -125,3 +125,105 @@ export const satchel = (b: Batch, color: string, strapColor: string) => {
         b.add(BODY.ribbon([...down, [s * 0.68, 0.15], [s * 1.1, 0.11], [s * 1.8, 0.1], [s * 2.5, 0.11]], 0.022, 0.0065), strapColor);
     }
 };
+
+/** 貼在布上的扁圓點 */
+const dab = (b: Batch, x: number, y: number, w: number, h: number, color: string, turn = 0, out = 0.0005) =>
+    b.add(new THREE.SphereGeometry(1, 14, 8).scale(w, h, 0.0034).rotateZ(turn).applyMatrix4(BODY.on(BODY.side(x, y), y, out)), color);
+/** 胸前一隻彎著身體的蝦子 */
+export const shrimpPrint = (b: Batch, color: string, dark: string, [px, py, k]: readonly [x: number, y: number, size: number] = [0.006, 0.2, 1]) => {
+    /** 圖上的座標（公尺，中間是 0）→ 身上 */
+    const put = (x: number, y: number, w: number, h: number, c: string, turn = 0, out = 0) => dab(b, px + x * k, py + y * k, w * k, h * k, c, turn, out);
+    const R = 0.052;
+    const at = (t: number, far = 1) => [Math.cos(t) * R * far, Math.sin(t) * R * far] as const;
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+        const t = 2.35 - i * 0.56;
+        const [x, y] = at(t);
+        const size = lerp(0.029, 0.0145, i / (n - 1));
+        put(x, y, size * 0.78, size, i % 2 ? dark : color, t - Math.PI / 2, 0.0004 + i * 0.0002);
+    }
+    const [tx, ty] = at(2.35 - n * 0.56);
+    for (const a of [-0.5, 0, 0.5]) put(tx - 0.007, ty + a * 0.017, 0.017, 0.008, color, a * -0.9, 0.001);
+    const [hx, hy] = at(2.8);
+    put(hx, hy - 0.002, 0.021, 0.027, color, 0.5, 0.0012);
+    put(hx - 0.006, hy + 0.003, 0.0042, 0.0042, '#17110f', 0, 0.0045);
+    const line = (pts: readonly (readonly [number, number])[], r: number) => b.add(BODY.cord(pts.map(([x, y]) => [BODY.side(px + x * k, py + y * k), py + y * k] as const), r * k, { seg: 20 }), color);
+    line([[hx - 0.004, hy + 0.012], [hx - 0.018, hy + 0.045], [hx + 0.018, hy + 0.068]], 0.0019);
+    line([[hx - 0.008, hy + 0.01], [hx - 0.03, hy + 0.03], [hx - 0.026, hy + 0.058]], 0.0019);
+    for (let i = 1; i < 5; i++) {
+        const t = 2.45 - i * 0.56;
+        const [a, c] = [at(t, 0.66), at(t - 0.12, 0.36)];
+        line([a, c], 0.0024);
+    }
+};
+export const dots = (b: Batch, color: string) => {
+    for (let row = 0; row < 7; row++) for (let i = 0; i < 12; i++) {
+        const y = 0.055 + row * 0.047;
+        b.add(new THREE.SphereGeometry(0.0125, 12, 6).scale(1, 1, 0.22).applyMatrix4(BODY.on(((i + (row % 2) / 2) / 12) * Math.PI * 2, y)), color);
+    }
+};
+/** 迷彩：大小不一的斑，兩三塊疊成一團 */
+export const camo = (b: Batch, tones: readonly string[]) => {
+    for (let i = 0; i < 46; i++) {
+        const [a, y] = [(i * 2.399) % (Math.PI * 2), 0.045 + (i / 45) * 0.3];
+        for (const [dx, dy, k] of [[0, 0, 1], [0.13, 0.009, 0.7], [-0.11, -0.011, 0.62]] as const)
+            b.add(new THREE.SphereGeometry(1, 12, 6).scale(0.026 * k, 0.0145 * k, 0.0021 + (i % tones.length) * 0.0007).rotateZ(Math.sin(i * 5) * 0.4).applyMatrix4(BODY.on(a + dx, Math.min(0.355, y + dy))), tones[i % tones.length]!);
+    }
+};
+/** 前襟：一條布加幾顆扣子 */
+export const placket = (b: Batch, color: string, button: string, from: number, to: number, n: number) => {
+    b.add(BODY.sewn((u, v) => { const y = lerp(from, to, v); return [BODY.side((u - 0.5) * 0.026, y), y]; }, 0.0036, { cols: 3, rows: 12 }), color, {}, 'matte', (_x, y) => lit(0, y) + 0.04);
+    for (let i = 0; i < n; i++) b.add(new THREE.SphereGeometry(0.0056, 10, 6).scale(1, 1, 0.45).applyMatrix4(BODY.on(0, lerp(from + 0.02, to - 0.022, n > 1 ? i / (n - 1) : 0.5), 0.0036)), button, {}, 'plastic');
+};
+/** 格子：橫的粗細各一組，直的繞一圈 */
+export const checks = (b: Batch, dark: string, thin: string) => {
+    for (const y of [0.06, 0.135, 0.21, 0.285]) { belt(b, y, 0.026, dark, 'matte', 0.0016); belt(b, y + 0.0475, 0.0055, thin, 'matte', 0.0018); }
+    for (let i = 0; i < 12; i++) {
+        const a = ((i + 0.5) / 12) * Math.PI * 2;
+        const up = (at: number, w: number, thick: number, color: string) => b.add(BODY.sewn((u, v) => [at + (u - 0.5) * w, lerp(0.024, 0.366, v)], thick, { cols: 2, rows: 14 }), color);
+        up(a, 0.16, 0.0021, dark);
+        up(a + 0.26, 0.036, 0.0023, thin);
+    }
+};
+/** 帽 T：帽子攤在背後、胸前兩條繩子、肚子一個大口袋、下襬一圈羅紋 */
+export const hood = (b: Batch, color: string, cord: string) => {
+    b.add(BODY.cord(collarLine(0.02), 0.021, { loop: true, out: 0.008 }), color, {}, 'matte', () => 1.02);
+    b.add(ball(0.1, 26).scale(1.05, 0.95, 0.52), color, { y: 0.325, z: -0.098, rx: -0.22 }, 'matte', (_x, y) => 0.9 + y * 0.5);
+    b.add(BODY.sewn((u, v) => { const y = lerp(0.055, 0.15, v); return [BODY.side((u - 0.5) * lerp(0.21, 0.135, v ** 1.4), y), y]; }, 0.0075, { cols: 12, rows: 8 }), color, {}, 'matte', () => 0.93);
+    belt(b, 0.021, 0.026, color, 'matte', 0.004);
+    for (const s of [-1, 1]) {
+        b.add(BODY.cord([[s * 0.2, 0.352], [s * 0.25, 0.3], [s * 0.235, 0.255 + s * 0.008]], 0.0042, { out: 0.006 }), cord);
+        b.add(ball(0.0062, 8).applyMatrix4(BODY.on(s * 0.235, 0.253 + s * 0.008, 0.005)), cord, {}, 'metal');
+    }
+};
+/** 釣魚背心：前面敞開，左右各兩個有蓋子的口袋 */
+export const fishingVest = (b: Batch, color: string, dark: string) => {
+    b.add(BODY.sewn((u, v) => { const y = lerp(0.03, 0.352, v); const gap = lerp(0.2, 0.44, v ** 2); return [lerp(gap, Math.PI * 2 - gap, u), y]; }, 0.0078, { cols: 34, rows: 14 }), color);
+    for (const s of [-1, 1]) {
+        b.add(BODY.cord([[s * 0.21, 0.034], [s * 0.25, 0.17], [s * 0.45, 0.352], [s * 0.9, 0.374]], 0.0055, { out: 0.007 }), dark);
+        for (const [y, h, w] of [[0.102, 0.078, 0.078], [0.232, 0.056, 0.06]] as const) {
+            b.add(BODY.patch(s * 0.083, y, w, h, 0.0095, 0.007), color, {}, 'matte', () => 0.94);
+            b.add(BODY.patch(s * 0.083, y + h * 0.36, w + 0.005, h * 0.34, 0.0045, 0.0155), dark);
+            b.add(new THREE.SphereGeometry(0.0048, 8, 5).applyMatrix4(BODY.on(BODY.side(s * 0.083, y), y + h * 0.3, 0.02)), '#d7dcde', {}, 'metal');
+        }
+    }
+};
+/** 吊帶褲：高腰、胸前一片有口袋，兩條背帶 */
+export const overalls = (b: Batch, color: string, stitch: string) => {
+    const x = 0.06;
+    for (const s of [-1, 1]) strap(b, color, s * x, 0.026, 0.27, 0.17, 0.005, 0.003);
+    b.add(BODY.belt(0.006, 0.168, 0.006), color);
+    b.add(BODY.sewn((u, v) => { const y = lerp(0.15, 0.288, v); return [BODY.side(lerp(-0.082, 0.082, u) * lerp(1.12, 1, v), y), y]; }, 0.0085, { cols: 10, rows: 6 }), color);
+    b.add(BODY.patch(0, 0.215, 0.078, 0.062, 0.0045, 0.0075), color, {}, 'matte', () => 0.9);
+    b.add(BODY.patch(0, 0.241, 0.08, 0.007, 0.003, 0.0115), stitch);
+    belt(b, 0.158, 0.007, stitch, 'matte', 0.0085);
+    for (const s of [-1, 1]) b.add(new THREE.SphereGeometry(0.0105, 12, 7).scale(1, 1, 0.5).applyMatrix4(BODY.on(BODY.side(s * x, 0.268), 0.268, 0.012)), '#ffcf4a', {}, 'metal');
+};
+/** 棒球外套：領口下襬的羅紋兩條線、按扣、胸前的小蝦子在 `shrimpPrint` */
+export const varsity = (b: Batch, color: string, line: string) => {
+    highCollar(b, color);
+    b.add(BODY.cord(collarLine(0.004), 0.0062, { loop: true, out: 0.0155 }), line);
+    belt(b, 0.021, 0.034, color, 'matte', 0.0045);
+    for (const y of [0.026, 0.041]) belt(b, y, 0.008, line, 'matte', 0.006);
+    placket(b, color, '#ffffff', 0.05, 0.372, 5);
+};
