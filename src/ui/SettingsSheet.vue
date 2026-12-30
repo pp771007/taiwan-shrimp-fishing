@@ -4,7 +4,7 @@ import { BUILD_TIME } from 'virtual:build-info';
 import { apart, askInstall, inApp, installed, way } from '../app/install.ts';
 import { fromCode, toCode } from '../app/save.ts';
 import { useSession } from '../app/session.ts';
-import { canVibrate, settings } from '../app/settings.ts';
+import { buzz, canVibrate, settings } from '../app/settings.ts';
 import { newSave } from '../engine/game.ts';
 import { checkForUpdate, edition, swapEdition } from '../pwa.ts';
 import Icon from './Icon.vue';
@@ -12,6 +12,13 @@ import Paper from './Paper.vue';
 import Words from './Words.vue';
 
 const s = useSession();
+/** 剛打開震動：震一下給他試。網頁問不到手機有沒有真的震，所以沒感覺要去哪裡開，也在這時候講 */
+const tried = ref(false);
+const TRY_MS = 300;
+const tryBuzz = () => {
+    tried.value = settings.vibrate;
+    buzz(TRY_MS);
+};
 const page = ref<'main' | 'out' | 'in' | 'wipe' | 'install'>('main');
 const copied = ref(false);
 const code = ref('');
@@ -56,7 +63,8 @@ const canDress = computed(() => (s.screen.value === 'title' || s.screen.value ==
             <button v-if="canDress" class="line me" @click="s.toLook()"><img :src="s.face('me')" alt="" /><span class="label who">{{ s.game.save.me.name }}</span><span class="tape">換造型</span></button>
             <label class="line"><Icon name="music" /><span class="label">音樂</span><input v-model.number="settings.music" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.music }" /></label>
             <label class="line"><Icon name="sound" /><span class="label">音效</span><input v-model.number="settings.sound" type="range" min="0" max="1" step="0.05" :style="{ '--v': settings.sound }" @change="s.audio.play('nibble')" /></label>
-            <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow"><span class="label">震動</span></span><input v-model="settings.vibrate" type="checkbox" role="switch" /></label>
+            <label v-if="canVibrate" class="line"><Icon name="phone" /><span class="grow"><span class="label">震動</span></span><input v-model="settings.vibrate" type="checkbox" role="switch" @change="tryBuzz" /></label>
+            <p v-if="tried && settings.vibrate" class="dim feel" role="status"><Words text="沒震？到手機的設定打開觸控震動，關掉靜音和省電。" /></p>
             <label class="line"><Icon name="leaf" /><span class="grow"><span class="label">省電畫面</span></span><input v-model="settings.saver" type="checkbox" role="switch" /></label>
             <button v-if="!inApp()" class="line go" :disabled="installed" @click="install">
                 <Icon name="install" /><span class="grow"><span class="label">裝成 App</span></span><span class="tape">{{ installed ? '裝好了' : '安裝' }}</span>
@@ -121,6 +129,7 @@ input[role='switch']::after { left: 75%; width: 14px; height: 14px; border: 3px 
 input[role='switch']:checked { background: linear-gradient(90deg, #ff4a26 50%, #a11408 50%); }
 input[role='switch']:checked::before { background: #fff; box-shadow: 0 0 8px #fff; }
 input[role='switch']:checked::after { border-color: #d9705f; }
+.feel { padding: 6px 0 8px; font-size: 16px; }
 .line:is(.me, .go) { width: 100%; text-align: left; }
 .go .tape { font-size: 18px; }
 .go .hot { background: var(--grain), #ffd23f; }

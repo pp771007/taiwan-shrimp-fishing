@@ -37,8 +37,10 @@ watch(settings, (s) => {
     }
 });
 
-export const canVibrate = 'vibrate' in navigator;
+/** 電腦的瀏覽器也有這個功能，叫了不會怎樣，只是沒有馬達 */
+export const canVibrate = 'vibrate' in navigator && matchMedia('(pointer: coarse)').matches;
 
+/** 一下至少二十幾毫秒：再短，很多手機的馬達還沒轉起來就停了 */
 export function buzz(pattern: number | number[]): void {
     if (settings.vibrate && canVibrate) navigator.vibrate(pattern);
 }

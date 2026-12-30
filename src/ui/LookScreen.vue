@@ -14,6 +14,7 @@ import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Price from './Price.vue';
+import Words from './Words.vue';
 import { money, myTitle } from './text.ts';
 
 const s = useSession();
@@ -33,8 +34,8 @@ interface Tab {
     shot: Shot;
     /** 同一頁有兩種以上的東西才需要小標 */
     parts: { key: Part; name?: string; crop: Crop; list: readonly Wear[] }[];
-    /** `last`：排在選項下面。小手機上顏色會佔滿整頁，衣服要先看得到 */
-    colors?: { key: Color; name: string; list: readonly string[]; last?: true };
+    /** 排在選項下面：小手機上顏色會佔滿整頁，髮型、衣服要先看得到 */
+    colors?: { key: Color; name: string; list: readonly string[] };
     sizes?: { key: Size; name: string }[];
 }
 const TABS: readonly Tab[] = [
@@ -55,7 +56,7 @@ const TABS: readonly Tab[] = [
     },
     { id: 'hair', name: '頭髮', shot: 'hair', parts: [{ key: 'hair', crop: 'hair', list: HAIRS }], colors: { key: 'hairColor', name: '髮色', list: HAIR_COLORS } },
     { id: 'extra', name: '配件', shot: 'face', parts: [{ key: 'hat', name: '帽子', crop: 'face', list: HATS }, { key: 'glasses', name: '眼鏡', crop: 'cheek', list: GLASSES }] },
-    { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS, last: true } },
+    { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS } },
 ];
 const tab = shallowRef<Tab>(TABS[first ? 3 : 0]!);
 const at = computed({ get: () => tab.value.id, set: (id) => (tab.value = TABS.find((t) => t.id === id)!) });
@@ -126,7 +127,13 @@ const slide = (key: Size, e: Event) => {
     sliding.value = true;
     set(key, Number((e.target as HTMLInputElement).value));
 };
-const shuffle = () => Object.assign(look, randomLook(mine));
+/** 擲骰子之前的樣子，一次退回一個 */
+const past = ref<Look[]>([]);
+const shuffle = () => {
+    past.value.push({ ...look });
+    Object.assign(look, randomLook(mine));
+};
+const unshuffle = () => Object.assign(look, past.value.pop());
 
 // ------ 身上還不是自己的那幾件
 const trying = computed(() => (Object.keys(CLOSET) as WearKind[]).flatMap((kind) => {
@@ -156,16 +163,34 @@ const done = () => {
     window.setTimeout(() => s.finishLook({ name: cleanName(name.value) || NICKNAMES[0], look: { ...look } }), FLASH_MS);
 };
 const tidy = () => (name.value = cleanName(name.value));
+
+// ------ 還沒按「就這樣」就要走：先問，不然剛捏的臉不見了
+const asking = ref(false);
+const start = JSON.stringify([name.value, before]);
+const leave = () => {
+    if (flash.value) return;
+    if (asking.value) asking.value = false;
+    else if (JSON.stringify([name.value, look]) === start) s.leaveLook();
+    else asking.value = true;
+};
+s.leaving = leave;
+onUnmounted(() => (s.leaving = null));
+const keep = () => {
+    asking.value = false;
+    // 身上還有沒買的，不能就這樣走
+    if (!trying.value.length) done();
+};
 </script>
 
 <template>
     <div class="look">
-        <button class="btn small green back" @click="s.leaveLook()"><Icon name="door" />{{ first ? '門口' : s.byMirror ? '店裡' : '櫃台' }}</button>
+        <button class="btn small green back" @click="leave"><Icon name="door" />{{ first ? '門口' : s.byMirror ? '店裡' : '櫃台' }}</button>
         <Coins v-if="!first" class="purse" />
 
         <div class="side">
             <div ref="plate" class="tag">
                 <label class="solid"><span class="tape">名字</span><input v-model="name" type="text" :maxlength="NAME_MAX * 2" autocomplete="off" enterkeyhint="done" @change="tidy" @keydown.enter="($event.target as HTMLElement).blur()" /><b v-if="myTitle(g.save)" class="fame">{{ myTitle(g.save) }}</b></label>
+                <button v-if="past.length" class="cell undo" @click="unshuffle"><Icon name="back" /><span class="tape">上一個</span></button>
                 <button class="cell" @click="shuffle"><Icon name="dice" /><span class="tape">隨機</span></button>
             </div>
             <div ref="panel" class="paper album" @scroll.capture.passive="idle = 0">
@@ -174,12 +199,6 @@ const tidy = () => (name.value = cleanName(name.value));
                 </div>
                 <Pages v-slot="{ page: { name: title, colors, parts, sizes } }" v-model="at" :pages="TABS">
                 <div class="body">
-                    <div v-if="colors" class="colors" :class="{ last: colors.last }" role="radiogroup" :aria-label="colors.name">
-                        <button
-                            v-for="(c, i) in colors.list" :key="c" role="radio" :aria-checked="look[colors.key] === i" :aria-label="`${colors.name} ${i + 1}`"
-                            :class="{ on: look[colors.key] === i }" :style="{ '--c': c }" @click="set(colors.key, i)"
-                        />
-                    </div>
                     <div v-for="p in parts" :key="p.key" class="stickers" role="radiogroup" :aria-label="p.name ?? title">
                         <span v-if="p.name" class="tape">{{ p.name }}</span>
                         <button
@@ -192,6 +211,12 @@ const tidy = () => (name.value = cleanName(name.value));
                                 <Price v-else :n="-x.price!" />
                             </template>
                         </button>
+                    </div>
+                    <div v-if="colors" class="colors" role="radiogroup" :aria-label="colors.name">
+                        <button
+                            v-for="(c, i) in colors.list" :key="c" role="radio" :aria-checked="look[colors.key] === i" :aria-label="`${colors.name} ${i + 1}`"
+                            :class="{ on: look[colors.key] === i }" :style="{ '--c': c }" @click="set(colors.key, i)"
+                        />
                     </div>
                     <div v-if="sizes" class="sizes">
                         <label v-for="z in sizes" :key="z.key" class="size">
@@ -212,6 +237,13 @@ const tidy = () => (name.value = cleanName(name.value));
                 </footer>
             </div>
         </div>
+        <Transition name="pop"><div v-if="asking" class="veil" @click.self="asking = false">
+            <div class="board pop" role="dialog" aria-modal="true">
+                <h2 class="title"><Words :text="['造型', '還沒換好']" /></h2>
+                <button class="btn red big wide" @click="keep">{{ trying.length ? '繼續換' : '就這樣' }}</button>
+                <button class="btn wide" @click="s.leaveLook()">不換了</button>
+            </div>
+        </div></Transition>
         <i v-if="flash" class="flash" />
     </div>
 </template>
@@ -225,6 +257,8 @@ const tidy = () => (name.value = cleanName(name.value));
 .tag { display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 0 var(--edge-r) 9px var(--edge-l); }
 .tag label { position: relative; flex: 0 1 236px; min-width: 0; }
 .tag .tape { font-size: 15px; }
+.undo { margin-left: auto; }
+.veil { z-index: 2; }
 .tag label .tape { position: absolute; top: -13px; left: 10px; z-index: 1; }
 .tag label .fame { position: absolute; top: -25px; right: 10px; z-index: 1; }
 .tag input { width: 100%; min-height: 54px; padding: 8px 14px 4px; border: 3px solid var(--ink); border-radius: 8px; background: #fffdf4; box-shadow: 0 4px 8px rgb(0 0 0 / 0.35), inset 0 0 0 3px #fffdf4, inset 0 0 0 4.4px var(--red); font-size: 26px; line-height: 1.2; text-align: center; user-select: text; -webkit-user-select: text; }
@@ -246,7 +280,6 @@ const tidy = () => (name.value = cleanName(name.value));
 .stickers .icon { position: absolute; right: -6px; bottom: -6px; width: 27px; height: 27px; }
 .stickers .price .icon { position: static; width: 1.1em; height: 1.1em; }
 .colors { display: flex; flex-wrap: wrap; gap: 6px; }
-.colors.last { order: 1; }
 .colors button { width: 46px; height: 46px; border: 4px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 2px 4px rgb(120 20 60 / 0.4); }
 .colors .on { border-color: var(--red); box-shadow: 0 0 0 2px #ffd23f, 0 3px 6px rgb(120 20 60 / 0.45); }
 .sizes { display: flex; flex-wrap: wrap; gap: 6px 18px; }
@@ -264,8 +297,8 @@ footer .red { flex: 1; }
 @media (max-height: 700px) { .album > .pages { height: 196px; } }
 @media (min-aspect-ratio: 1/1) {
     .side { inset: 0 0 0 auto; width: min(430px, 52%); max-height: none; }
-    .tag { position: absolute; right: 100%; bottom: 6px; }
-    .tag label { flex: none; width: 210px; }
+    .tag { position: absolute; right: 100%; bottom: 6px; width: max-content; max-width: calc(100vw - min(430px, 52vw)); }
+    .tag label { flex: 0 1 210px; }
     .album { flex: 1; }
     .album > .pages { flex: 1; height: auto; }
 }

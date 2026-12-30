@@ -632,7 +632,7 @@ export class Session {
                 break;
             case 'splash':
                 audio.play('splash');
-                buzz(12);
+                buzz(25);
                 break;
             case 'reel': audio.play('reel'); break;
             case 'jig':
@@ -675,7 +675,7 @@ export class Session {
                 break;
             case 'flick':
                 audio.play('flick');
-                buzz([18, 22, 18, 22, 18]);
+                buzz([30, 30, 30, 30, 30]);
                 break;
             case 'grip':
                 audio.play('grip');
@@ -838,7 +838,7 @@ export class Session {
     private beat(kind: BeatKind): void {
         if (kind !== 'nibble' && kind !== 'carry') return;
         this.audio.play('nibble');
-        buzz(8);
+        buzz(25);
     }
 
     private land(catches: readonly Catch[]): void {
@@ -1016,6 +1016,8 @@ export class Session {
         else if (this.game.save.net.length) this.sheet.value = 'cook';
     }
 
+    /** 離開之前要先問一聲的畫面（換造型、烤蝦）自己掛在這裡，返回鍵才走同一條路 */
+    leaving: (() => void) | null = null;
     /** 走到店裡的鏡子前面來的，換好還站在鏡子前面 */
     byMirror = false;
     toLook(): void {
@@ -1273,6 +1275,14 @@ export class Session {
         this.persist();
         this.go('seats');
         this.push({ kind: 'cooked', stars, why });
+    }
+    /** 烤到一半不烤了。`lost`：已經看得出烤得怎樣，蝦就不能放回網子，不然烤壞了重來就好 */
+    quitGrill(lost: boolean): void {
+        if (lost) this.game.eat(this.grillPick, this.grillPick.map(() => 0));
+        this.audio.sizzle(0);
+        this.world.clearGrill();
+        this.persist();
+        this.go('seats');
     }
     toChore(): void {
         this.go('chore');

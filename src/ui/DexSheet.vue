@@ -6,7 +6,7 @@ import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import Words from './Words.vue';
-import { jin } from './text.ts';
+import { jin, placeOf } from './text.ts';
 
 const s = useSession();
 const { g } = s;
@@ -24,6 +24,8 @@ const done = computed(() => {
     const have = SPECIES.reduce((n, x) => n + (g.value.save.dex[x.id] ? 1 + size(x) + (g.value.save.dex[x.id]!.colors?.length ?? 0) : 0), 0);
     return Math.floor((have / all) * 100);
 });
+/** 還不會出現的：要做到什麼才釣得到 */
+const wayTo = (x: Species) => (x.id === 'king' ? (g.value.save.champion ? '' : '蝦王賽冠軍') : x.fromRank > g.value.save.rank ? `第 ${placeOf(x.fromRank)} 名` : '');
 const look = (x: Species) => {
     open.value = x.id;
     for (const { id } of caught.value) delete inked[id];
@@ -57,12 +59,12 @@ const dip = (id: SpeciesId, c: ColorId) => {
         </Pages>
         </template>
         <div v-else class="grid">
-            <button v-for="x in SPECIES" :key="x.id" class="one" :disabled="!g.save.dex[x.id]" :aria-label="g.save.dex[x.id] ? x.name : '還沒釣到'" @click="look(x)">
+            <button v-for="x in SPECIES" :key="x.id" class="one" :disabled="!g.save.dex[x.id]" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
                 <img :src="s.photo(x.id)" alt="" />
                 <i v-if="size(x)" class="seal flat">{{ SIZES[size(x) - 1]!.name }}</i>
                 <span v-if="g.save.dex[x.id]">{{ x.name }}</span>
                 <span v-if="g.save.dex[x.id] && colorsOf(x).length" class="dots"><i v-for="c in colorsOf(x)" :key="c.id" :class="[c.id, { not: !has(x, c.id) }]" /></span>
-                <span v-if="!g.save.dex[x.id]" class="dim"><Icon v-if="x.id === 'king' ? !g.save.champion : x.fromRank > g.save.rank" name="lock" /><template v-else>？</template></span>
+                <span v-if="!g.save.dex[x.id]" class="dim"><template v-if="wayTo(x)"><Icon name="lock" />{{ wayTo(x) }}</template><template v-else>？</template></span>
             </button>
         </div>
     </Paper>
@@ -81,7 +83,7 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .one:disabled { cursor: default; background: #ddd9c8; }
 .one:disabled img { background: none; filter: brightness(0) opacity(0.24); }
 .one .icon { width: 22px; height: 22px; }
-.one .dim { min-height: 22px; }
+.one .dim { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; min-height: 22px; font-size: 16px; }
 .big { gap: 2px; width: calc(100% - 12px); margin: 14px 6px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
 .big::before { top: -12px; width: 74px; height: 25px; }
 .one .seal { right: 0; bottom: auto; top: 58px; font-size: 16px; }

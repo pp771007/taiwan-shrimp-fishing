@@ -121,7 +121,7 @@ const rub = (atX: number, atY: number, wet: boolean) => {
     if (now - since > 95) {
         since = now;
         s.audio.play('scrub');
-        buzz(6);
+        buzz(20);
     }
     left.value = grime.filter(Boolean).length / grime.length;
     if (left.value < ENOUGH) finish();
@@ -182,6 +182,7 @@ onMounted(lay);
             <div ref="brush" class="brush"><Icon name="brush" /></div>
             <i v-if="done" class="shine" />
         </div>
+        <button v-if="!done" class="btn small green back" @click="s.toCounter()"><Icon name="door" />櫃台</button>
         <div class="meter"><Icon name="brush" /><span><i :style="{ width: `${Math.min(1, (1 - left) / (1 - ENOUGH)) * 100}%` }" /></span></div>
     </div>
 </template>
@@ -197,6 +198,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .shine { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.85) 50%, transparent 60%) 0 0 / 300% 100%; animation: shine 0.9s 0.2s both; }
 @keyframes shine { from { background-position: 110% 0; } to { background-position: -10% 0; } }
 .meter { position: absolute; top: calc(var(--edge-t) + 4px); left: 50%; display: flex; align-items: center; gap: 8px; width: min(76%, 320px); padding: 8px 20px 8px 12px; background: var(--grain), #f8efd6; clip-path: var(--torn); translate: -50% 0; pointer-events: none; }
+.back { position: absolute; top: var(--edge-t); left: var(--edge-l); }
+@media (max-width: 600px) { .meter { top: calc(var(--edge-t) + 58px); } }
 .meter span { flex: 1; height: 17px; background: var(--ruler) 0 100% / 10% 17px repeat-x; }
 .meter i { display: block; height: 11px; background: #1f9a55; clip-path: polygon(0 20%, 100% 0, calc(100% - 2px) 100%, 0 88%); }
 </style>
