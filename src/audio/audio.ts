@@ -6,7 +6,7 @@ import { Truck } from './truck.ts';
 
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit' | 'weigh' | 'beep' | 'till'
-    | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'jig' | 'nibble' | 'two' | 'scatter' | 'gather' | 'spook'
+    | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'nibble' | 'two' | 'scatter' | 'gather'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'unveil' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
@@ -78,7 +78,6 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         for (let i = 0; i < 6; i++) d.clip({ name: 'plop', at: 0.3 + Math.random() * 0.7, rate: vary(1, 0.25), gain: 0.16, room: 0.25 });
     },
     plop: (d) => d.clip({ name: 'plop', rate: vary(1, 0.2), gain: 0.16, room: 0.25 }),
-    jig: (d) => d.tone({ f: 880, to: 420, dur: 0.07, gain: 0.14, room: 0.2 }),
     nibble: (d) => {
         for (const at of [0, 0.09, 0.2]) d.tone({ f: 1050 + Math.random() * 160, to: 760, at, dur: 0.05, gain: 0.2, type: 'triangle', room: 0.12 });
     },
@@ -91,10 +90,6 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
         for (let i = 0; i < 5; i++) d.hiss({ f: 700 + i * 260, to: 1900 + i * 200, q: 1.4, at: i * 0.035, dur: 0.16, gain: 0.2 });
     },
     gather: (d) => arp(d, 'G4 C5', 0.08, 0.09, 0.22),
-    spook: (d) => {
-        d.hiss({ f: 900, to: 2600, q: 1, dur: 0.22, gain: 0.42 });
-        d.tone({ f: 420, to: 760, dur: 0.1, gain: 0.1, type: 'triangle' });
-    },
     hook: (d) => {
         d.tone({ f: 260, to: 1250, dur: 0.12, gain: 0.2, type: 'sawtooth' });
         water(d, 1.15, 0.4);

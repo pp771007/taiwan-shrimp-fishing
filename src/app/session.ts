@@ -91,7 +91,7 @@ export interface Finale {
     sealed: boolean;
 }
 /** 示範的手在浮標旁邊做什麼 */
-export type Guide = 'drag' | 'tap' | 'hold' | 'release';
+export type Guide = 'drag' | 'hold' | 'release';
 
 const PULSE_S = 0.2;
 /** 半夜十二點到天亮前算半夜 */
@@ -158,8 +158,6 @@ const SLOW_RED = 0.4;
 /** 第二隻出水的時候慢下來，讓人看清楚，也來得及穩住 */
 const SLOW_TWO = 0.25;
 const TWO_MS = 900;
-/** 第一次等蝦，先讓他自己看一下浮標，沒動手才示範抖餌 */
-const TAP_AFTER_MS = 1500;
 /** 鉤得多牢。勾好的不用講；好不好拉看線多快變紅 */
 const GRADE_SAY: Readonly<Partial<Record<Grade, { text: string; tone: Shout['tone'] }>>> = {
     shallow: { text: '勾到嘴邊', tone: 'plain' },
@@ -635,11 +633,6 @@ export class Session {
                 buzz(25);
                 break;
             case 'reel': audio.play('reel'); break;
-            case 'jig':
-                audio.play('jig');
-                if (e.good) audio.play('gather');
-                this.learn('jig');
-                break;
             case 'scatter':
                 audio.play('scatter');
                 // 沒釣到的時候另外會講錯在哪；這裡只講換位置
@@ -647,10 +640,6 @@ export class Session {
                 break;
             case 'mercy': this.yell('這隻比較老實', 'plain'); break;
             case 'grown': this.yell('蝦變精了', 'plain', '會假裝吃餌'); break;
-            case 'spook':
-                audio.play('spook');
-                this.yell('嚇到牠了', 'plain', '點太快，隔一下再點');
-                break;
             case 'beat': this.beat(e.kind); break;
             case 'two':
                 audio.play('two');
@@ -966,7 +955,6 @@ export class Session {
         const { fishing: f } = this.game;
         switch (f.phase) {
             case 'ready': return this.knows('cast') || this.world.aiming ? null : 'drag';
-            case 'soak': return this.knows('jig') || f.phaseT < TAP_AFTER_MS ? null : 'tap';
             case 'bite': return f.beat!.kind === 'take' && f.beatT > SETTLE_MS && !this.knows('strike') ? 'hold' : null;
             case 'fight':
                 // 他做對了就不用示範

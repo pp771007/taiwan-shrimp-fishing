@@ -750,11 +750,6 @@ export class World {
                 this.water.ripple(x, z, 0.42);
                 this.drops.burst(x, 0, z, 12, 1.1);
                 break;
-            case 'jig':
-                this.water.ripple(x, z, 0.16);
-                this.whip = 0.22;
-                if (e.good) this.guests.peek();
-                break;
             case 'beat':
                 if (e.kind === 'take' || e.kind === 'dive' || e.kind === 'fake') this.water.ripple(x, z, 0.24);
                 break;

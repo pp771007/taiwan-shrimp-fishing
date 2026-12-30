@@ -9,7 +9,6 @@ const box = useTemplateRef<HTMLElement>('box');
 /** 一輪幾秒、哪一段是按著的 */
 const BEATS: Record<Guide, { s: number; down: readonly [number, number] }> = {
     drag: { s: 3, down: [0.45, 2.15] },
-    tap: { s: 1.4, down: [0.5, 0.72] },
     hold: { s: 1.7, down: [0.35, 1.5] },
     release: { s: 1.1, down: [0, 0.4] },
 };

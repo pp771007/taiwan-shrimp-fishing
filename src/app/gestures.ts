@@ -1,12 +1,14 @@
 /**
  * 一根拇指，只有兩個動作：
- * 拖 → 竿子要去哪，放開就下竿；按 → 揚竿、拉，放開就鬆。等蝦的時候點一下是抖餌，上岸了點一下是收。
+ * 拖 → 竿子要去哪，放開就下竿；按 → 揚竿、拉，放開就鬆。等蝦的時候點一下是收竿，上岸了點一下是收。
  */
 import { stepBack } from './back.ts';
 import type { Session } from './session.ts';
 
 /** 按不到這麼久算「點一下」。Android 的長按從 400 毫秒起算 */
 const TAP_MS = 400;
+/** 剛落水、蝦剛放開餌，這麼久以內按下去的不算收竿：多半是下竿連點的第二下，或是想揚竿慢了一步 */
+const REEL_AFTER_MS = 800;
 /** 等蝦的時候拖這麼遠，才算要換位置：點一下的時候手指本來就會滑個幾像素 */
 const MOVE_PX = 28;
 const KEY_AIM_PX = 420;
@@ -21,6 +23,8 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     /** 這一次按下去已經揚過竿了：放開之前不可以又變成瞄準 */
     let struck = false;
     let pressed = false;
+    /** 這一下是在等蝦等了一陣子之後才按的，放開可以收竿 */
+    let reeling = false;
     /** 紙才剛收掉就按下來的：多半是連點的第二下。拖出去才算要下竿 */
     let hasty = false;
     const keys = new Set<string>();
@@ -39,6 +43,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         downAt = performance.now();
         from = { x, y };
         const f = fishing();
+        reeling = f.phase === 'soak' && f.phaseT >= REEL_AFTER_MS;
         if (f.phase === 'ready') world.aiming = true;
         else if (f.phase === 'bite') {
             struck = true;
@@ -59,7 +64,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
             // 拉上岸那一下還按著的手指放開不算，要另外再點
             if (downAt > (session.card.value?.at ?? 0)) session.stow();
         }
-        else if (f.phase === 'soak' && !struck && held < TAP_MS) f.jig();
+        else if (f.phase === 'soak' && reeling && held < TAP_MS) f.reel();
         f.setHold(false);
     };
     /** 放開了，但畫面已經不是在釣：只把狀態清掉，不算一個動作 */

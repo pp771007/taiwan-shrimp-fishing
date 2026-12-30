@@ -183,11 +183,9 @@ export class Swarm {
     }
 }
 
-/** 聚過來的排前面，最後一格是被抖竿引來看一眼的。咬餌的那隻不畫：看得到牠在吃，就不用看浮標了 */
-const CURIOUS = GATHER_MAX;
-const GUESTS = CURIOUS + 1;
+/** 只畫聚過來的。咬餌的那隻不畫：看得到牠在吃，就不用看浮標了 */
+const GUESTS = GATHER_MAX;
 const DART_S = 0.55;
-const CURIOUS_S = 2.6;
 /** 畫面上看得清楚的那一塊（左右、上下各 -1 … 1）：右下角是手，上面的字佔多少由 `Scout.top` 講 */
 const CLEAR = { left: -0.72, right: 0.7, bottom: -0.5, handX: 0.12, handY: -0.08 };
 /** 竿子從浮標右上方斜到右下角：在這個高度，它擋在哪裡、擋多寬 */
@@ -226,7 +224,6 @@ export class Guests {
     // 畫在水面上層的剪影：水再晃也數得出來
     private readonly ink = new THREE.MeshBasicMaterial({ color: SHADE.lit, transparent: true, opacity: 0.66, depthWrite: false });
     private readonly list: Guest[] = Array.from({ length: GUESTS }, () => ({ x: 0, z: 0, a: 0, show: 0, dart: 0, size: 1 }));
-    private curious = 0;
     private slots: Way[] = [];
     private slotsFor = '';
 
@@ -237,15 +234,9 @@ export class Guests {
         for (let i = 0; i < GUESTS; i++) this.mesh.setMatrixAt(i, HIDDEN);
     }
 
-    /** 抖得剛好：附近一隻游過來看一眼 */
-    peek(): void {
-        this.curious = CURIOUS_S;
-    }
-
     /** 人離開座位：這些蝦是衝著他的鉤子來的，跟著散 */
     clear(): void {
         this.mesh.visible = false;
-        this.curious = 0;
         for (const g of this.list) g.show = g.dart = 0;
     }
 
@@ -277,10 +268,8 @@ export class Guests {
     tick(dt: number, t: number, f: Fishing, scout: Scout, dark: boolean, water: Water): void {
         this.mesh.visible = true;
         this.ink.color.set(SHADE[dark ? 'dark' : 'lit']);
-        // 咬餌的時候照樣待到時間到：牠突然走掉，也等於在說有蝦來吃了
-        this.curious = f.phase === 'soak' || f.phase === 'bite' ? Math.max(0, this.curious - dt) : 0;
         const { x, z } = f.spot;
-        if (f.gathered || this.curious) this.arrange(f, scout);
+        if (f.gathered) this.arrange(f, scout);
         this.list.forEach((g, i) => {
             const want = this.place(i, t, f);
             if (want) {
@@ -323,9 +312,9 @@ export class Guests {
 
     /** 這一隻現在該在哪：離釣點多遠、哪個方向、頭轉多少（0 朝著餌） */
     private place(i: number, t: number, f: Fishing): (Way & { turn: number; size: number }) | null {
-        const slot = this.slots[Math.min(i, GATHER_MAX - 1)]!;
-        if (i < CURIOUS) return i < f.gathered ? { a: slot.a + Math.sin(t * 0.6 + i * 2.1) * 0.14, far: slot.far, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 } : null;
-        return this.curious > 0 ? { a: slot.a, far: 0.3, turn: 0, size: 0.8 } : null;
+        if (i >= f.gathered) return null;
+        const slot = this.slots[i]!;
+        return { a: slot.a + Math.sin(t * 0.6 + i * 2.1) * 0.14, far: slot.far, turn: -Math.PI / 2 + 0.35, size: 0.72 + (i % 3) * 0.09 };
     }
 }
 
