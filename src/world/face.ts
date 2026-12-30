@@ -11,6 +11,7 @@ export type Features = Pick<
     Look,
     'shape' | 'eyes' | 'brow' | 'mouth' | 'nose' | 'mark' | 'eyeColor' | 'faceW' | 'faceH' | 'eyeSize' | 'eyeGap' | 'eyeY' | 'eyeTilt' | 'browY' | 'noseSize' | 'mouthSize' | 'mouthY'
 >;
+export const FEATURES: readonly (keyof Features)[] = ['shape', 'eyes', 'brow', 'mouth', 'nose', 'mark', 'eyeColor', 'faceW', 'faceH', 'eyeSize', 'eyeGap', 'eyeY', 'eyeTilt', 'browY', 'noseSize', 'mouthSize', 'mouthY'];
 export const featuresOf = (some: Partial<Features> = {}): Features => ({ ...PLAIN, ...some });
 
 /** 拉桿 0–1 → 倍率或位移，0.5 是不變 */

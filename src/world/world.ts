@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BALANCE_SETTLE_MS, rigOf, rodOf } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import type { Game, GameEvent } from '../engine/game.ts';
-import { SKINS, type Look } from '../engine/look.ts';
+import { PLAIN, SKINS, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
@@ -386,6 +386,7 @@ export class World {
         const model = new Person('uncle', 'stand');
         model.root.visible = false;
         this.booth.scene.add(model.root);
+        this.booth.make(this.look ?? PLAIN);
         this.scene.traverse((o) => {
             if (o instanceof THREE.Light) o.layers.enable(FRESH);
         });

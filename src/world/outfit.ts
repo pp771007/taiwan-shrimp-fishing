@@ -27,8 +27,10 @@ export interface Outfit {
     earless?: boolean;
     /** 沒寫的就是最普通的那張臉 */
     face: Partial<Features>;
-    dress: (b: Bodies) => void;
+    /** `only`：換造型的時候只重做一半，另一半不用加 */
+    dress: (b: Bodies, only?: Half) => void;
 }
+export type Half = 'head' | 'body';
 export interface Bodies {
     head: Batch;
     body: Batch;

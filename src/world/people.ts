@@ -3,16 +3,16 @@ import * as THREE from 'three';
 import type { NpcId } from '../engine/game.ts';
 import type { Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
-import { Face, ears, featuresOf, nose, type Features } from './face.ts';
+import { FEATURES, Face, ears, featuresOf, nose, type Features } from './face.ts';
 import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
 import { foot } from './feet.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
-import { Batch, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
-import { glasses, type Bodies, type Outfit } from './outfit.ts';
+import { Batch, Roll, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
+import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
 import { Skull } from './skull.ts';
-import { beard, outfitOf } from './wardrobe.ts';
+import { beard, outfitOf, sew } from './wardrobe.ts';
 
 export type PersonId = NpcId | 'boss' | 'accountant';
 
@@ -139,10 +139,13 @@ const OUTFITS: Record<PersonId, Outfit> = {
     },
 };
 
-/** 只改這些的話，重畫臉就好，不用整個人重做 */
-const ON_FACE: ReadonlySet<string> = new Set<keyof Look>(['eyes', 'eyeColor', 'brow', 'mouth', 'mark', 'nose', 'faceW', 'faceH', 'eyeSize', 'eyeGap', 'eyeY', 'eyeTilt', 'browY', 'noseSize', 'mouthSize', 'mouthY']);
-export const sameBody = (a: Look, b: Look): boolean =>
-    (Object.keys(a) as (keyof Look)[]).every((k) => a[k] === b[k] || ON_FACE.has(k)) && (b.glasses === 'none' || (a.eyeGap === b.eyeGap && a.eyeY === b.eyeY));
+/** 哪幾項變了，哪一塊就要重做。剩下的都是五官，重畫臉就好 */
+const HALVES: Record<Half, readonly (keyof Look)[]> = { head: ['skin', 'shape', 'hair', 'hairColor', 'hat', 'beard', 'glasses'], body: ['skin', 'top', 'topColor'] };
+/** 臉那一片的形狀、膚色、眉毛顏色 */
+const MASK: readonly (keyof Look)[] = ['skin', 'shape', 'hairColor'];
+const same = (a: Look, b: Look, keys: readonly (keyof Look)[]) => keys.every((k) => a[k] === b[k]);
+/** 眼鏡跟著眼睛的位置走 */
+const sameHead = (a: Look, b: Look) => same(a, b, HALVES.head) && (b.glasses === 'none' || same(a, b, ['eyeGap', 'eyeY']));
 
 type P3 = readonly [number, number, number];
 const drop = (group: THREE.Object3D) => {
@@ -185,6 +188,8 @@ function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand:
     if (o.piping) b.add(tube(part(0.04, to - 0.03, r - 0.003), 0.0062, 20, 7), o.piping);
 }
 
+const sizeOf = (o: Outfit) => new THREE.Vector3(o.tall * o.wide, o.tall, o.tall * (0.5 + o.wide / 2));
+
 /** 坐著釣蝦、站著（手在胸前）、走路（手腳會擺） */
 export type Stance = 'sit' | 'stand' | 'walk';
 /** 走路：胯下多高、手腳擺多開（弧度）、走一公尺跨幾步的一半 */
@@ -223,12 +228,16 @@ const PULL_LEAN = 0.24;
 export class Person {
     readonly root = new THREE.Group();
     readonly id: PersonId | 'me';
-    private readonly head: THREE.Group;
-    private readonly torso: THREE.Group;
-    private readonly arms: THREE.Group;
-    private readonly face: Face;
-    private readonly skull: Skull;
-    private readonly skin: string;
+    private readonly head = new THREE.Group();
+    private readonly torso = new THREE.Group();
+    private readonly arms = new THREE.Group();
+    /** 頭（不含臉、鼻子）和身體（不含會動的手腳）的模型 */
+    private readonly models: Partial<Record<Half, THREE.Group>> = {};
+    private face: Face;
+    private skull: Skull;
+    private skin: string;
+    /** 玩家自己的長相 */
+    private worn: Look | null;
     /** 臉部縮放以外的頭部比例 */
     private readonly headScale: THREE.Vector3;
     private nose = new THREE.Group();
@@ -253,7 +262,6 @@ export class Person {
     private spare = 1;
     /** 坐著（站著）的時候身體多高 */
     private readonly waist: number;
-    private readonly stance: Stance;
     /** 會動的手腳，左右各一 */
     private readonly limbs: { legs: THREE.Group[]; arms: THREE.Group[] } = { legs: [], arms: [] };
     /** 手掌平常在肩膀的哪裡 */
@@ -288,21 +296,71 @@ export class Person {
     }
 
     /** 店裡的人給代號，玩家自己給長相。`photo`：只拍一張照的話，臉畫多細。`twin`：同一個人的另一個身體 */
-    constructor(who: PersonId | Look, stance: Stance = 'sit', photo?: number, twin?: Person | null) {
+    constructor(who: PersonId | Look, private readonly stance: Stance = 'sit', private photo?: number, twin?: Person | null) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
+        this.worn = typeof who === 'string' ? null : { ...who };
         const o = typeof who === 'string' ? OUTFITS[who] : outfitOf(who);
         this.phase = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
         const f = featuresOf(o.face);
-        const skull = (this.skull = new Skull(f.shape));
+        this.skull = new Skull(f.shape);
         this.skin = o.skin;
-        const parts: Bodies = { head: new Batch(), body: new Batch(), skull, f };
-        const { head, body } = parts;
-        const size = new THREE.Vector3(o.tall * o.wide, o.tall, o.tall * (0.5 + o.wide / 2));
+        this.head.position.y = 0.55;
+        this.torso.add(this.head, this.arms, this.grip);
+        this.build(o, f);
+        this.face = this.mask(o, f, twin?.face);
 
-        // 頭
-        head.add(skull.mesh(), o.skin, {}, 'skin', (_x, y) => 0.97 + y * 0.25);
-        if (!o.earless) ears(head, skull, o.skin);
-        // 身體
+        // 竿子與釣上來的那隻
+        this.catch = new THREE.Group();
+        if (stance === 'sit') {
+            const rod = new Batch();
+            rod.add(cyl(0.004, 0.0115, 1.42, 8), '#2d2d33', { y: 0.36, z: 0.92, rx: Math.PI / 2 - 0.36 }, 'plastic');
+            rod.add(cyl(0.0155, 0.0155, 0.2, 10), '#b98a5a', { y: 0.16, z: 0.27, rx: Math.PI / 2 - 0.36 });
+            const stick = rod.build(false);
+            stick.position.copy(GRASP).negate();
+            this.pole.position.copy(GRASP);
+            this.pole.add(stick);
+            this.arms.add(this.pole);
+            this.catch.add(new THREE.Mesh(LINE, LINE_MAT));
+            // 掛在人身上、不掛在竿子上：蝦子永遠直直垂下來，也不會被胖瘦拉歪
+            this.root.add(this.catch);
+            this.catch.visible = false;
+        }
+
+        this.waist = this.torso.position.y = stance === 'sit' ? STOOL_Y + 0.045 : FLOOR_Y + 0.52 * o.tall;
+        this.torso.scale.copy(sizeOf(o));
+        // 胖瘦只影響身體，頭不要跟著變形
+        this.headScale = new THREE.Vector3(1 / o.wide, 1, 1 / (0.5 + o.wide / 2)).multiplyScalar(id === 'kid' ? 1.16 : 1);
+        this.setFeatures(f);
+        this.root.add(this.torso);
+    }
+
+    private mask(o: Outfit, f: Features, twin?: Face): Face {
+        const { id, photo } = this;
+        const face = new Face(this.skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined, twin);
+        this.head.add(face.mesh);
+        return face;
+    }
+
+    /** 捏出頭和身體，換掉原來的。`only`：只做一半 */
+    private build(o: Outfit, f: Features, only?: Half): void {
+        const { skull } = this;
+        const parts: Bodies = { head: new Batch(), body: new Batch(), skull, f };
+        if (only !== 'body') {
+            parts.head.add(skull.mesh(), o.skin, {}, 'skin', (_x, y) => 0.97 + y * 0.25);
+            if (!o.earless) ears(parts.head, skull, o.skin);
+        }
+        if (only !== 'head') this.trunk(o, parts.body);
+        o.dress(parts, only);
+        for (const half of only ? [only] : (['head', 'body'] as const)) {
+            const old = this.models[half];
+            if (old) drop(old);
+            this[half === 'head' ? 'head' : 'torso'].add((this.models[half] = parts[half].build()));
+        }
+    }
+    /** 身體、手、腳 */
+    private trunk(o: Outfit, body: Batch): void {
+        const { id, stance, photo } = this;
+        const size = sizeOf(o);
         body.add(BODY.shell(), o.top, {}, 'matte', lit);
         body.add(cyl(0.052, 0.058, 0.09, 18), o.skin, { y: 0.4 }, 'skin', () => 0.86);
         body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
@@ -315,6 +373,7 @@ export class Person {
                 const pivot = leg.build();
                 pivot.position.set(s * HIP_X, HIP_Y, 0);
                 this.limbs.legs.push(pivot);
+                this.torso.add(pivot);
             } else if (stance === 'stand') {
                 body.add(pill(0.066, 0.36, 12), o.trousers, { x: s * 0.078, y: -0.25 });
                 foot(body, o, s, [0.095, 0.06, 0.19], { x: s * 0.08, y: -0.49, z: 0.03 });
@@ -335,51 +394,25 @@ export class Person {
             const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : id === 'boss' ? DESK_HAND(s) : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
             armOf(arms, o, s, shoulder, elbow, hand);
             if (stance === 'sit') continue;
-            const pivot = new THREE.Group();
-            pivot.position.set(...shoulder);
             const arm = arms.build();
             arm.position.set(-shoulder[0], -shoulder[1], -shoulder[2]);
+            const i = s < 0 ? 0 : 1;
+            const again = this.limbs.arms[i];
+            if (again) {
+                // 換衣服：關節留著，只換掛在上面的手
+                drop(again.children[0]!);
+                again.add(arm);
+                continue;
+            }
+            const pivot = new THREE.Group();
+            pivot.position.set(...shoulder);
             pivot.add(arm);
             this.limbs.arms.push(pivot);
             this.rests.push(new THREE.Vector3(...hand).sub(pivot.position));
+            // 站著的人兩手一起舉（`cheer`），走路的各擺各的
+            (stance === 'stand' ? this.arms : this.torso).add(pivot);
         }
-
-        o.dress(parts);
-        this.head = head.build();
-        this.torso = new THREE.Group();
-        this.torso.add(body.build());
-        this.arms = both.build();
-        this.head.position.y = 0.55;
-        this.torso.add(this.head, this.arms, this.grip, ...this.limbs.legs);
-        // 站著的人兩手一起舉（`cheer`），走路的各擺各的
-        for (const arm of this.limbs.arms) (stance === 'stand' ? this.arms : this.torso).add(arm);
-        this.face = new Face(skull, f, o.skin, o.brow, photo ?? (id === 'me' || id === 'boss' ? 512 : 256), photo !== undefined, twin?.face);
-        this.head.add(this.face.mesh);
-
-        // 竿子與釣上來的那隻
-        this.catch = new THREE.Group();
-        if (stance === 'sit') {
-            const rod = new Batch();
-            rod.add(cyl(0.004, 0.0115, 1.42, 8), '#2d2d33', { y: 0.36, z: 0.92, rx: Math.PI / 2 - 0.36 }, 'plastic');
-            rod.add(cyl(0.0155, 0.0155, 0.2, 10), '#b98a5a', { y: 0.16, z: 0.27, rx: Math.PI / 2 - 0.36 });
-            const stick = rod.build(false);
-            stick.position.copy(GRASP).negate();
-            this.pole.position.copy(GRASP);
-            this.pole.add(stick);
-            this.arms.add(this.pole);
-            this.catch.add(new THREE.Mesh(LINE, LINE_MAT));
-            // 掛在人身上、不掛在竿子上：蝦子永遠直直垂下來，也不會被胖瘦拉歪
-            this.root.add(this.catch);
-            this.catch.visible = false;
-        }
-
-        this.stance = stance;
-        this.waist = this.torso.position.y = stance === 'sit' ? STOOL_Y + 0.045 : FLOOR_Y + 0.52 * o.tall;
-        this.torso.scale.copy(size);
-        // 胖瘦只影響身體，頭不要跟著變形
-        this.headScale = new THREE.Vector3(1 / o.wide, 1, 1 / (0.5 + o.wide / 2)).multiplyScalar(id === 'kid' ? 1.16 : 1);
-        this.setFeatures(f);
-        this.root.add(this.torso);
+        if (stance === 'sit') this.arms.add(...both.build().children);
     }
 
     private setFeatures(f: Features): void {
@@ -387,10 +420,24 @@ export class Person {
         this.head.add((this.nose = nose(this.skull, f, this.skin)));
         this.head.scale.set(0.88 + f.faceW * 0.24, 0.88 + f.faceH * 0.24, 1).multiply(this.headScale);
     }
-    /** 換五官。身體、頭髮那些要一樣（`sameBody`） */
-    remake(look: Look): void {
+    /** 站著的玩家換造型：變了的那一塊才重做。`photo`：拍照的臉要改畫多細 */
+    wear(look: Look, photo = this.photo): void {
+        const old = this.worn!;
+        const o = outfitOf(look);
         const f = featuresOf(look);
-        this.face.paint(f);
+        const sharp = photo === this.photo;
+        this.photo = photo;
+        this.worn = { ...look };
+        this.skin = o.skin;
+        if (old.shape !== look.shape) this.skull = new Skull(f.shape);
+        if (!sameHead(old, look)) this.build(o, f, 'head');
+        if (!same(old, look, HALVES.body)) this.build(o, f, 'body');
+        if (!sharp || !same(old, look, MASK)) {
+            const { face } = this;
+            this.face = this.mask(o, f);
+            face.dispose();
+            drop(face.mesh);
+        } else if (!same(old, look, FEATURES)) this.face.paint(f);
         this.setFeatures(f);
     }
 
@@ -562,12 +609,26 @@ const CROPS = {
 } as const;
 export type Crop = keyof typeof CROPS;
 
-/** 照相館：上一個人先留著，下一張只有五官不同的話重畫臉就能再拍 */
+/** 照相館：上一個人先留著，下一張也是玩家自己的話，換一下造型就能再拍 */
 let studio: THREE.Scene | null = null;
 let sitter: { person: Person; look: Look | null; px: number } | null = null;
 
-/** 大頭照：榜單、對話泡泡、挑造型用 */
-export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, size = 160, crop: Crop = 'face', turn = 0): Promise<string> {
+const pxOf = (size: number, crop: Crop) => Math.min(512, Math.round((size * 28) / CROPS[crop].fov));
+const seated = (who: PersonId | Look, px: number) => typeof who !== 'string' && sitter?.look === who && sitter.px === px;
+/** 請他坐好 */
+function seat(who: PersonId | Look, px: number): void {
+    const look = typeof who === 'string' ? null : who;
+    if (look && sitter?.look) {
+        sitter.person.wear(look, px);
+        Object.assign(sitter, { look, px });
+        return;
+    }
+    sitter?.person.dispose();
+    sitter = { person: new Person(who, 'stand', px), look, px };
+    sitter.person.tick(0.016, 0.2, false);
+}
+/** 對著坐好的人架好鏡頭，交給 `shoot` 拍 */
+function frame<T>(crop: Crop, turn: number, shoot: (scene: THREE.Scene, cam: THREE.Camera) => T): T {
     if (!studio) {
         studio = new THREE.Scene();
         const key = new THREE.DirectionalLight('#fff4e0', 1.9);
@@ -575,17 +636,6 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
         studio.add(new THREE.HemisphereLight('#ffffff', '#d9c7ae', 2.4), key);
     }
     const { fov, down, turn: way } = CROPS[crop];
-    const px = Math.min(512, Math.round((size * 28) / fov));
-    const before = sitter;
-    const look = typeof who === 'string' ? null : who;
-    if (look && before?.look && before.px === px && sameBody(before.look, look)) {
-        before.person.remake(look);
-        before.look = look;
-    } else {
-        before?.person.root.removeFromParent();
-        sitter = { person: new Person(who, 'stand', px), look, px };
-        sitter.person.tick(0.016, 0.2, false);
-    }
     const { person } = sitter!;
     studio.add(person.root);
     person.root.rotation.y = way + turn;
@@ -593,10 +643,41 @@ export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, si
     const cam = new THREE.PerspectiveCamera(fov, 1, 0.1, 10);
     cam.position.set(0.35, at.y - 0.27, 1.72);
     cam.lookAt(0, at.y - down, 0);
-    const url = snapshot(renderer, studio, cam, size);
-    // 上一個人等這張拍完才送走：先走的話顯示卡會把畫法一起丟掉，下一張又要重新準備
-    if (before !== sitter) before?.person.dispose();
-    return url;
+    return shoot(studio, cam);
+}
+
+/** 大頭照：榜單、對話泡泡用 */
+export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, size = 160, crop: Crop = 'face', turn = 0): Promise<string> {
+    seat(who, pxOf(size, crop));
+    return frame(crop, turn, (scene, cam) => snapshot(renderer, scene, cam, size));
+}
+
+/** 一格裡做超過這麼久（毫秒），剩下的留到下一格，慢的手機才不會頓 */
+export const STEP_MS = 4;
+/** 挑造型的那一整排照片。做衣服、捏人、拍照各算一步 */
+export class Album {
+    private readonly roll: Roll;
+    constructor(renderer: THREE.WebGLRenderer, private readonly size: number) {
+        this.roll = new Roll(renderer, size);
+    }
+    /** 做下一步，還有空就再做一步，拍好了回 `true`。同一張要拿同一個 `look` 一直叫到拍好 */
+    step(look: Look, crop: Crop, done: (url: string) => void, fail: () => void): boolean {
+        const px = pxOf(this.size, crop);
+        const until = performance.now() + STEP_MS;
+        while (!seated(look, px)) {
+            if (!sew(look)) seat(look, px);
+            if (performance.now() > until) return false;
+        }
+        if (!this.roll.ready) return false;
+        frame(crop, 0, (scene, cam) => this.roll.take(scene, cam, { done, fail }));
+        return true;
+    }
+    tick(dt: number): void {
+        this.roll.tick(dt);
+    }
+    dispose(): void {
+        this.roll.dispose();
+    }
 }
 /** 門口那隻躺著的土狗：脖子上有項圈，睡著了偶爾抖一下耳朵、搖一下尾巴 */
 export class Dog {

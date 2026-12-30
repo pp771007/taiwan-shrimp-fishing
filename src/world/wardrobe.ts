@@ -5,8 +5,8 @@ import { apron, belt, camo, checks, dots, fishingVest, flowers, highCollar, hood
 import { hair, hidesEars, lock } from './hair.ts';
 import { bambooHat, bucketHat, cap, crown, headcloth, helmet, noHat, prawnHat, schoolHat, toque, winBand, type Hat } from './hats.ts';
 import { Batch, lerp, smooth01 } from './kit.ts';
-import { glasses, type Bodies, type Outfit } from './outfit.ts';
-import type { Skull } from './skull.ts';
+import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
+import { Skull } from './skull.ts';
 
 const HAT: Record<HatId, Hat> = {
     none: noHat, cap: cap('#d43f34', '#a3261f', false, '#fff6dc'), back: cap('#2f6fd0', '#f4efe2', true), bucket: bucketHat, bamboo: bambooHat, towel: headcloth,
@@ -117,22 +117,47 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
     }
 }
 
+/** 最後做的那一份留著。自己、照片裡的自己穿的常常一樣，花的、迷彩的一件要貼上百片，不要重做 */
+function kept<T>(keyOf: (look: Look) => string, make: (look: Look) => T) {
+    let last: { key: string; made: T } | null = null;
+    const has = (look: Look) => last?.key === keyOf(look);
+    return {
+        has,
+        of: (look: Look): T => (has(look) ? last! : (last = { key: keyOf(look), made: make(look) })).made,
+    };
+}
+const CLOTHES = kept((l) => [l.top, l.topColor, l.skin].join(), (look) => {
+    const cloth = new Batch();
+    return { cloth, wear: clothes(cloth, look, SHIRTS[look.topColor]!) };
+});
+/** 頭髮、帽子、鬍子、眼鏡。眼鏡跟著眼睛的位置走 */
+const HEADWEAR = kept((l) => [l.shape, l.hair, l.hairColor, l.hat, l.beard, l.glasses, l.eyeGap, l.eyeY].join(), (look) => {
+    const [b, skull, c, hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[look.hat]];
+    hair(b, skull, look.hair, c, hat.press);
+    hat.put(b, skull);
+    beard(b, skull, look.beard, c);
+    if (look.glasses !== 'none') glasses(b, skull, look, SPECS[look.glasses]);
+    return b;
+});
+/** 身上、頭上的東西先做好，一次做一樣。都做好了回 `false` */
+export function sew(look: Look): boolean {
+    const due = [CLOTHES, HEADWEAR].find((x) => !x.has(look));
+    due?.of(look);
+    return due !== undefined;
+}
+
 const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true }, flame: { color: '#ff5a1c', lens: '#2b120c', square: true, flames: '#ffd23f' } } as const;
 
 export function outfitOf(look: Look): Outfit {
     const c = HAIR_COLORS[look.hairColor]!;
-    const wear = clothes(new Batch(), look, SHIRTS[look.topColor]!);
+    const { cloth, wear } = CLOTHES.of(look);
     return {
         skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: null, brow: c, earless: hidesEars(look.hair),
         ...wear,
         face: look,
-        dress({ head, body, skull, f }: Bodies) {
-            const hat = HAT[look.hat];
-            hair(head, skull, look.hair, c, hat.press);
-            hat.put(head, skull);
-            beard(head, skull, look.beard, c);
-            if (look.glasses !== 'none') glasses(head, skull, f, SPECS[look.glasses]);
-            clothes(body, look, SHIRTS[look.topColor]!);
+        dress({ head, body }: Bodies, only?: Half) {
+            if (only !== 'head') body.take(cloth);
+            if (only !== 'body') head.take(HEADWEAR.of(look));
         },
     };
 }
