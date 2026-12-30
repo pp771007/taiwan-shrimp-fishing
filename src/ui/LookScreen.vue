@@ -33,7 +33,8 @@ interface Tab {
     shot: Shot;
     /** 同一頁有兩種以上的東西才需要小標 */
     parts: { key: Part; name?: string; crop: Crop; list: readonly Wear[] }[];
-    colors?: { key: Color; name: string; list: readonly string[] };
+    /** `last`：排在選項下面。小手機上顏色會佔滿整頁，衣服要先看得到 */
+    colors?: { key: Color; name: string; list: readonly string[]; last?: true };
     sizes?: { key: Size; name: string }[];
 }
 const TABS: readonly Tab[] = [
@@ -54,7 +55,7 @@ const TABS: readonly Tab[] = [
     },
     { id: 'hair', name: '頭髮', shot: 'hair', parts: [{ key: 'hair', crop: 'hair', list: HAIRS }], colors: { key: 'hairColor', name: '髮色', list: HAIR_COLORS } },
     { id: 'extra', name: '配件', shot: 'face', parts: [{ key: 'hat', name: '帽子', crop: 'face', list: HATS }, { key: 'glasses', name: '眼鏡', crop: 'cheek', list: GLASSES }] },
-    { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS } },
+    { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS, last: true } },
 ];
 const tab = shallowRef<Tab>(TABS[first ? 3 : 0]!);
 const at = computed({ get: () => tab.value.id, set: (id) => (tab.value = TABS.find((t) => t.id === id)!) });
@@ -173,7 +174,7 @@ const tidy = () => (name.value = cleanName(name.value));
                 </div>
                 <Pages v-slot="{ page: { name: title, colors, parts, sizes } }" v-model="at" :pages="TABS">
                 <div class="body">
-                    <div v-if="colors" class="colors" role="radiogroup" :aria-label="colors.name">
+                    <div v-if="colors" class="colors" :class="{ last: colors.last }" role="radiogroup" :aria-label="colors.name">
                         <button
                             v-for="(c, i) in colors.list" :key="c" role="radio" :aria-checked="look[colors.key] === i" :aria-label="`${colors.name} ${i + 1}`"
                             :class="{ on: look[colors.key] === i }" :style="{ '--c': c }" @click="set(colors.key, i)"
@@ -245,6 +246,7 @@ const tidy = () => (name.value = cleanName(name.value));
 .stickers .icon { position: absolute; right: -6px; bottom: -6px; width: 27px; height: 27px; }
 .stickers .price .icon { position: static; width: 1.1em; height: 1.1em; }
 .colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.colors.last { order: 1; }
 .colors button { width: 46px; height: 46px; border: 4px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 2px 4px rgb(120 20 60 / 0.4); }
 .colors .on { border-color: var(--red); box-shadow: 0 0 0 2px #ffd23f, 0 3px 6px rgb(120 20 60 / 0.45); }
 .sizes { display: flex; flex-wrap: wrap; gap: 6px 18px; }
