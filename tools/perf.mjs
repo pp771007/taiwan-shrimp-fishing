@@ -72,7 +72,7 @@ for (const { name, slow, look } of SCREENS) {
     await opened();
     for (const [step, act] of STEPS) {
         const watching = page.evaluate(async (ms) => {
-            const sharpness = () => window.session.world.renderer.getPixelRatio();
+            const sharpness = () => window.session.world.ratio;
             let gaps = [];
             let worst = 0;
             let tuning = 0;

@@ -261,7 +261,10 @@ export class World {
     /** 降之前是什麼樣子，降完沒比較快就換回來 */
     private before: { ratio: number; pace: number } | null = null;
     private settled = false;
-    private ratio = 1;
+    /** 現在畫得多細：一個 CSS 像素畫幾點 */
+    ratio = 1;
+    /** 畫布真的開多大。比 `ratio` 大的時候只畫左下角那一塊，再放大到滿版 */
+    private room = 1;
     private width = 1;
     private height = 1;
 
@@ -420,7 +423,7 @@ export class World {
         for (const o of culled) o.frustumCulled = false;
         this.renderer.setViewport(0, 0, 1, 1);
         this.renderer.render(scene, camera);
-        this.renderer.setViewport(0, 0, this.width, this.height);
+        this.fill();
         for (const o of hidden) o.visible = false;
         for (const o of culled) o.frustumCulled = true;
         if (!only) return;
@@ -579,10 +582,26 @@ export class World {
     resize(): void {
         this.width = window.innerWidth;
         this.height = window.innerHeight;
-        this.renderer.setPixelRatio(this.ratio);
+        this.room = this.ratio;
+        this.renderer.setPixelRatio(this.room);
         this.renderer.setSize(this.width, this.height, false);
+        this.fill();
         this.blank = true;
         this.camera.aspect = this.width / this.height;
+    }
+
+    /**
+     * 照 `ratio` 決定畫布上畫哪一塊，再放大到滿版。畫布換大小要等顯示卡把排隊的都畫完，會頓一下；換一塊畫不用等。
+     * 這樣比較占記憶體，所以等暫停的時候才真的換小。
+     */
+    private fill(): void {
+        const { domElement: canvas } = this.renderer;
+        const part = Math.min(1, this.ratio / this.room);
+        const [w, h] = [Math.floor(canvas.width * part), Math.floor(canvas.height * part)];
+        // 多一點點零頭，換算回像素才不會剛好少一格
+        this.renderer.setViewport(0, 0, (w + 0.01) / this.room, (h + 0.01) / this.room);
+        // 少算一格，放大以後邊邊才不會混到沒畫的地方
+        canvas.style.transform = part < 1 ? `scale(${canvas.width / (w - 1)}, ${canvas.height / (h - 1)})` : '';
     }
 
     /** 拇指在畫面上滑多少，下竿點就在水面上移多少 */
@@ -924,6 +943,8 @@ export class World {
             this.rest += dt;
             if (!this.blank && this.rest < REST_S) return;
             dt = 0;
+            // 停著沒在畫，這時候把畫布換小不會頓
+            if (this.room > this.ratio) this.resize();
         }
         this.rest = 0;
         this.blank = false;
@@ -935,7 +956,7 @@ export class World {
             this.booth.render(this.renderer, dt, t, this.width, this.height);
             return;
         }
-        // 改解析度會把畫布清掉，要在畫之前改，不然那一格是黑的
+        // 要在畫之前改：放大的倍數跟畫的那一塊要同一格換，換大小還會把畫布清掉
         if (dt) this.adapt(dt);
         this.lighting(dt);
         this.water.tick(dt);
@@ -1542,7 +1563,8 @@ export class World {
             this.ratio = this.before.ratio;
             this.settled = true;
         } else return;
-        this.resize();
+        if (this.ratio > this.room) this.resize();
+        else this.fill();
         lap.secs = -RETUNE_S;
     }
 
