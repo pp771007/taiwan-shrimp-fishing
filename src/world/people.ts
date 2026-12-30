@@ -173,10 +173,15 @@ function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand:
         b.add(ball(0.049, 18), o.skin, joint, 'skin');
         return;
     }
-    b.add(ball(0.054, 18), o.top, joint, 'matte', () => 0.98);
-    b.add(tube(part(0, to), r, 16, 14), o.top);
-    const cuff = new THREE.TorusGeometry(r - 0.0045, 0.0062, 8, 20).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), line.getTangent(to)));
-    b.add(cuff.translate(...line.getPoint(to).toArray()), o.top, {}, 'matte', () => 0.94);
+    /** 繞著袖子的一圈 */
+    const hoop = (t: number, wide: number, thick: number) => new THREE.TorusGeometry(wide, thick, 8, 20)
+        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), line.getTangent(t))).translate(...line.getPoint(t).toArray());
+    const cloth = o.sleeveColor ?? o.top;
+    b.add(ball(0.054, 18), cloth, joint, 'matte', () => 0.98);
+    b.add(tube(part(0, to), r, 16, 14), cloth);
+    // 剛好在袖口的那一圈會跟捲邊疊在一起，不畫
+    for (const t of o.rings?.at ?? []) if (t < to - 0.02) b.add(hoop(t, r - 0.0022, 0.0042), o.rings!.color);
+    b.add(hoop(to, r - 0.0045, 0.0062), o.cuff ?? cloth, {}, 'matte', () => 0.94);
     if (o.piping) b.add(tube(part(0.04, to - 0.03, r - 0.003), 0.0062, 20, 7), o.piping);
 }
 
