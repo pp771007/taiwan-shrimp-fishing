@@ -72,6 +72,7 @@ export const ICONS: Record<string, string> = {
     rod: ROD_ICONS.soft,
     bait: p('M6 19h36l-3 20c0 2-2 4-4 4H13c-2 0-4-2-4-4z', '#fff8e7') + p('M4 13h40v7H4z', '#ff6a4d') + l('M14 27h20M15 34h18', '#e0c9a4', 2.200) + p('M17 9c2-4 12-4 14 0v4H17z', '#ffd23f', 2.200),
     hook: HOOK_ICONS.sharp,
+    shirt: p('M16 6c3 5 13 5 16 0l11 6-5 11-5-2v22H15V21l-5 2-5-11z', '#2f7fd0') + l('M16 6c3 5 13 5 16 0', '#fff8e7', 2.4) + s('M17 25h14v4H17z', '#ffd23f'),
     dex: p('M7 8h30c3 0 5 2 5 5v29H12c-3 0-5-2-5-5z', '#e0372c') + p('M12 36h30v6H12c-4 0-4-6 0-6z', '#fff8e7', 2.200) + `<g transform="translate(13 9) scale(.5)">${shrimp('#ffd9a8', '#ffb15c')}</g>`,
     // 香腸攤打的三顆骰子
     dice: p('M16 4h17v17H16z', '#fff8e7') + p('M5 24h18v18H5z', '#fff8e7') + p('M25 24h18v18H25z', '#fff8e7') + dot(24.500, 12.500, 4, '#e0372c') + [[10, 29], [18, 37], [18, 29], [10, 37], [30, 29], [38, 29], [34, 33], [30, 37], [38, 37]].map(([x, y]) => dot(x!, y!, 2.200, INK)).join(''),

@@ -80,6 +80,7 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                 <button class="cell" @click="s.sheet.value = 'dex'"><Icon name="dex" /><span class="tape">圖鑑</span></button>
                 <button class="cell" :aria-label="`高手榜，你第 ${placeOf(g.save.rank)} 名`" @click="s.sheet.value = 'board'"><Icon name="podium" /><span class="tape">第 {{ placeOf(g.save.rank) }} 名</span></button>
                 <button class="cell" @click="s.sheet.value = 'records'"><Icon name="medal" /><span class="tape">紀錄</span></button>
+                <button class="cell" @click="s.toLook()"><Icon name="shirt" /><span class="tape">造型</span></button>
                 <button v-if="g.canCompete" class="cell hot" @click="s.sheet.value = 'match'"><Icon name="trophy" /><span class="tape">蝦王賽</span></button>
             </nav>
         </div></div>
@@ -205,10 +206,10 @@ nav .cell { flex: 1 0 auto; min-width: 0; }
     .desk .paper { padding: 24px 14px 8px; }
     .desk footer { display: flex; gap: 6px; padding-top: 6px; }
     .desk .btn.red.wide.big { flex: 1; min-height: 50px; font-size: 21px; }
-    .meter .btn { min-height: 58px; font-size: 22px; }
+    .meter .btn { min-height: 50px; font-size: 22px; }
     .left .led { min-height: 46px; font-size: 25px; }
     .ticket .price { font-size: 17px; }
-    nav .icon { width: 38px; height: 38px; }
-    nav .cell { min-height: 52px; }
+    nav .icon { width: 30px; height: 30px; }
+    nav .cell { min-height: 46px; }
 }
 </style>

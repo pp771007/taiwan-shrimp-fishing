@@ -24,6 +24,10 @@ import { FLOAT_TOP } from './floats.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
 
+/** 並排三隻隔多遠（公尺）、每隻要留多寬（像素，GrillScreen 的 `.spot` 一半，加右下角那顆「翻」） */
+const GRILL_GAP = 0.18;
+const GRILL_RING_PX = 72;
+
 export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
 const TITLE_EYE = { x: 0.35, z: 4.75 };
 /** 橫著拿的手機高度到這裡為止，成績單放右邊（CatchCard.vue 的 @media） */
@@ -883,8 +887,8 @@ export class World {
             const shrimp = new Shrimp(c.species, c.g, c.color);
             shrimp.root.scale.multiplyScalar(Math.min(1, (cols === 3 ? 0.16 : 0.18) / shrimp.root.scale.x));
             const row = Math.floor(i / cols);
-            // 頭朝右、螯伸得長，整排往左挪一點才會在正中間
-            const x = GRILL.x - 0.03 + (cols === 1 ? 0 : (i % cols) - (cols - 1) / 2) * (cols === 3 ? 0.18 : 0.24);
+            // 頭朝右、螯伸得長，往左挪一點才會在正中間。排三隻的時候挪了，左邊那隻的圈會出去
+            const x = GRILL.x - (cols === 3 ? 0 : 0.03) + (cols === 1 ? 0 : (i % cols) - (cols - 1) / 2) * (cols === 3 ? GRILL_GAP : 0.24);
             const z = GRILL.z + (list.length > 3 ? (row - 0.5) * 0.24 : 0);
             shrimp.pose(0.62);
             shrimp.root.rotation.set(0, Math.PI / 2 + (rnd() - 0.5) * 0.3, Math.PI / 2, 'YXZ');
@@ -1067,7 +1071,10 @@ export class World {
         else if (this.view === 'grill') {
             pos.set(GRILL.x, GRILL.top + 0.98, GRILL.z + 0.52);
             look.set(GRILL.x, GRILL.top, GRILL.z + (tall ? 0 : 0.02));
-            this.want.fov = tall ? 58 : 44;
+            // 又窄又長的手機：退到三隻的圈都在畫面裡
+            const perM = (this.width / 2 - GRILL_RING_PX) / GRILL_GAP;
+            const far = pos.distanceTo(look);
+            this.want.fov = tall ? Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(this.height / (2 * far * perM)))) : 44;
         } else this.seatCamera(tall);
     }
 

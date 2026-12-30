@@ -2,6 +2,7 @@
 import { onUnmounted, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
 import { buzz } from '../app/settings.ts';
+import Icon from './Icon.vue';
 import Words from './Words.vue';
 
 /**
@@ -21,13 +22,14 @@ const list = reactive(
     }),
 );
 const over = ref(false);
+const asking = ref(false);
 
 /** 一面烤得多好 0–1 */
 const score = (h: number) => (h < GOOD[0] ? Math.max(0, (h - 0.25) / (GOOD[0] - 0.25)) : h <= GOOD[1] ? 1 : Math.max(0, 1 - (h - GOOD[1]) / (BURN - GOOD[1])));
 const ripe = (h: number) => h >= GOOD[0] && h <= GOOD[1];
 
 const cook = (dt: number) => {
-    if (over.value) return;
+    if (over.value || asking.value) return;
     const spots = s.world.grillSpots();
     list.forEach((x, i) => {
         const at = spots[i];
@@ -41,7 +43,7 @@ const cook = (dt: number) => {
         s.world.heatGrill(i, worst > GOOD[1] ? worst : (x.heat[0] + x.heat[1]) / 2);
         if (was < GOOD[0] && now >= GOOD[0]) {
             s.audio.play('tap');
-            buzz(12);
+            buzz(25);
         }
         if (was < BURN && now >= BURN) {
             s.audio.play('burnt');
@@ -56,7 +58,7 @@ const poke = (i: number) => {
     if (x.done || over.value) return;
     const q = score(x.heat[x.side as 0 | 1]);
     x.note = q >= 1 ? '剛好' : x.heat[x.side as 0 | 1] < GOOD[0] ? '還生' : q > 0 ? '有點焦' : '焦了';
-    buzz(20);
+    buzz(30);
     if (x.side === 0) {
         x.side = 1;
         s.audio.play('flip');
@@ -75,6 +77,15 @@ const poke = (i: number) => {
         window.setTimeout(() => s.finishGrill(list.map((y) => (Math.max(...y.heat) >= BURN ? 0 : (score(y.heat[0]) + score(y.heat[1])) / 2)), why), 700);
     }
 };
+/** 還沒有一隻走到綠色、也沒翻過：蝦還是生的，放回網子 */
+const raw = () => list.every((x) => !x.side && x.heat[0] < GOOD[0]);
+const leave = () => {
+    if (over.value) return;
+    if (raw()) s.quitGrill(false);
+    else asking.value = !asking.value;
+};
+s.leaving = leave;
+onUnmounted(() => (s.leaving = null));
 const R = 40;
 const LEN = Math.PI * 2 * R;
 const turn = (h: number) => (h / FULL) * 360;
@@ -82,6 +93,7 @@ const turn = (h: number) => (h / FULL) * 360;
 
 <template>
     <div class="grill">
+        <button v-if="!over" class="btn small green back" @click="leave"><Icon name="door" />店裡</button>
         <p class="how"><Words text="走到綠色就點：先翻面，再夾起來" /></p>
         <button v-for="(x, i) in list" :key="i" class="spot" :class="{ ripe: ripe(x.heat[x.side as 0 | 1]), done: x.done }" :style="{ transform: `translate(${x.x}px, ${x.y}px) translate(-50%, -50%)` }" @click="poke(i)">
             <svg viewBox="0 0 100 100">
@@ -93,12 +105,24 @@ const turn = (h: number) => (h / FULL) * 360;
             <span>{{ x.done ? '' : x.side ? '夾' : '翻' }}</span>
             <i v-if="x.note" :key="`${x.side}${x.done}`" :class="{ ok: x.note === '剛好' }">{{ x.note }}</i>
         </button>
+        <Transition name="pop"><div v-if="asking" class="veil" @click.self="asking = false">
+            <div class="board pop" role="dialog" aria-modal="true">
+                <h2 class="title">不烤了？</h2>
+                <p><Words text="烤架上的蝦不能放回網子。" /></p>
+                <button class="btn red big wide" @click="asking = false">繼續烤</button>
+                <button class="btn wide" @click="s.quitGrill(true)">不烤了</button>
+            </div>
+        </div></Transition>
     </div>
 </template>
 
 <style scoped>
 .grill { position: absolute; inset: 0; overflow: hidden; }
+.veil { z-index: 2; }
+.back { position: absolute; top: var(--edge-t); left: var(--edge-l); z-index: 1; }
 .how { position: absolute; top: calc(var(--edge-t) + 14px); left: 50%; width: max-content; max-width: calc(100% - 24px); padding: 12px 24px 14px; background: var(--grain), var(--yellow); clip-path: var(--cut); color: var(--navy); font-size: 21px; line-height: 1.3; translate: -50% 0; }
+/* 直拿：左上角有鈕，往下讓 */
+@media (max-width: 600px) { .how { top: calc(var(--edge-t) + 58px); } }
 .spot { position: absolute; top: 0; left: 0; width: 124px; height: 124px; }
 .spot svg { width: 100%; height: 100%; overflow: visible; }
 circle { fill: none; }
