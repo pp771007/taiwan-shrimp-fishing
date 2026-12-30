@@ -88,7 +88,9 @@ export class Mirror {
      */
     draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, close: readonly THREE.Object3D[], signs: THREE.Object3D): void {
         camera.updateMatrixWorld();
-        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+        // 解析度調低的時候只畫畫布的一塊
+        const whole = renderer.getCurrentViewport(new THREE.Vector4());
+        const size = new THREE.Vector2(whole.z, whole.w);
         const part = this.glass.material.opacity < 0.99 ? this.onScreen(camera, size) : null;
         this.live = this.pane.visible = part !== null;
         if (!part) {
