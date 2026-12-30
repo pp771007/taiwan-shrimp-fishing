@@ -1,6 +1,7 @@
 /** 玩家自己的造型 → 一套衣服。店裡其他人的在 people.ts */
-import { HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, type BeardId, type HatId, type Look } from '../engine/look.ts';
-import { apron, belt, flowers, highCollar, jersey, neckband, shirtCollar, tankNeck, waders, zip } from './clothes.ts';
+import * as THREE from 'three';
+import { HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, WARM_SHIRTS, type BeardId, type HatId, type Look } from '../engine/look.ts';
+import { apron, belt, camo, checks, dots, fishingVest, flowers, highCollar, hood, jersey, neckband, overalls, placket, shirtCollar, shrimpPrint, tankNeck, varsity, waders, zip } from './clothes.ts';
 import { hair, hidesEars, lock } from './hair.ts';
 import { bambooHat, bucketHat, cap, crown, headcloth, helmet, noHat, prawnHat, schoolHat, toque, winBand, type Hat } from './hats.ts';
 import { Batch, lerp, smooth01 } from './kit.ts';
@@ -35,12 +36,13 @@ export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
     }
 }
 
-function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'shoes' | 'piping'>> {
+function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'shoes' | 'piping' | 'sleeveColor' | 'rings' | 'cuff'>> {
     const pale = PALE_SHIRTS.includes(look.topColor);
     const trim = pale ? '#20407e' : '#fffaf0';
     const jeans = '#3f5478';
     /** 圍裙、青蛙裝裡面那件：跟外面的顏色分得開 */
     const under = look.topColor === 0 ? '#3b8bdb' : '#fbf8ee';
+    const stripes = look.topColor === 0 ? '#ffffff' : '#d8362c';
     switch (look.top) {
         case 'stripe':
             for (const y of [0.07, 0.14, 0.21, 0.28]) belt(b, y, 0.032, trim);
@@ -68,6 +70,47 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
             waders(b, c);
             neckband(b, under);
             return { top: under, sleeve: 'short', trousers: c, shoes: '#2a2b32' };
+        case 'print':
+            if (WARM_SHIRTS.includes(look.topColor)) shrimpPrint(b, '#fff3d6', '#ffd9a0');
+            else shrimpPrint(b, '#ff6a3c', '#ffa07a');
+            neckband(b, c);
+            return { top: c, sleeve: 'short', trousers: jeans };
+        case 'dots':
+            dots(b, trim);
+            neckband(b, trim);
+            return { top: c, sleeve: 'short', trousers: jeans };
+        case 'polo':
+            shirtCollar(b, trim, 0.034);
+            placket(b, c, trim, 0.262, 0.366, 2);
+            belt(b, 0.13, 0.016, trim);
+            return { top: c, sleeve: 'short', trousers: '#ddd2b4', rings: { color: trim, at: [0.36] } };
+        case 'camo': {
+            const mix = (to: string, k: number) => `#${new THREE.Color(c).lerp(new THREE.Color(to), k).getHexString()}`;
+            camo(b, [mix('#1d2418', 0.45), mix('#f3ecd0', 0.35), mix('#3d2c1c', 0.7)]);
+            neckband(b, mix('#1d2418', 0.45));
+            return { top: c, sleeve: 'short', trousers: '#3a3f35' };
+        }
+        case 'plaid':
+            checks(b, pale ? '#7a4a3a' : '#20222a', pale ? '#ffffff' : '#ffe9b8');
+            shirtCollar(b, c);
+            placket(b, c, '#ffffff', 0.03, 0.362, 5);
+            return { top: c, sleeve: 'long', trousers: jeans, rings: { color: pale ? '#7a4a3a' : '#20222a', at: [0.2, 0.34, 0.48, 0.62, 0.76] } };
+        case 'hoodie':
+            hood(b, c, trim);
+            return { top: c, sleeve: 'long', trousers: '#3c3f48' };
+        case 'pockets':
+            fishingVest(b, c, pale ? '#7d705a' : '#23262c');
+            neckband(b, under);
+            return { top: under, sleeve: 'short', trousers: '#8a8f63' };
+        case 'overalls':
+            for (const y of [0.2, 0.25, 0.3]) belt(b, y, 0.02, stripes);
+            overalls(b, c, trim);
+            neckband(b, under);
+            return { top: under, sleeve: 'short', trousers: c, rings: { color: stripes, at: [0.2, 0.32] } };
+        case 'varsity':
+            varsity(b, c, trim);
+            shrimpPrint(b, trim, trim, [0.07, 0.262, 0.42]);
+            return { top: c, sleeve: 'long', trousers: jeans, sleeveColor: pale ? '#5a4636' : '#f4ead2', cuff: c, rings: { color: c, at: [0.88] } };
         default:
             neckband(b, trim);
             return { top: c, sleeve: 'short', trousers: jeans };

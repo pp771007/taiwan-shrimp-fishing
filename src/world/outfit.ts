@@ -11,6 +11,11 @@ export interface Outfit {
     wide: number;
     top: string;
     sleeve: 'none' | 'short' | 'long';
+    /** 袖子、袖口跟身體不同色才寫 */
+    sleeveColor?: string;
+    cuff?: string;
+    /** 袖子上繞的線。`at`：在手臂的哪裡，跟 `SLEEVES` 一樣算 */
+    rings?: { color: string; at: readonly number[] };
     /** 袖子外側那一條的顏色 */
     piping?: string;
     trousers: string;

@@ -6,6 +6,8 @@ export const EYE_COLORS = ['#4a2817', '#8a5426', '#b88a34', '#4f8a4a', '#3a78b8'
 export const SHIRTS = ['#f6f5ee', '#2a2b32', '#d8362c', '#ffb92e', '#1f8f6a', '#2f6fd0', '#ff93b4', '#8a62c4', '#a9dcea', '#c9d75f', '#ef7a35', '#7d5a3c', '#5c6672', '#1c3a70'] as const;
 /** 淺色的衣服，滾邊和花要配深的 */
 export const PALE_SHIRTS: readonly number[] = [0, 3, 6, 8, 9];
+/** 紅、橘、粉、咖啡這些：橘色的蝦子印上去看不到，要換淺的 */
+export const WARM_SHIRTS: readonly number[] = [2, 3, 6, 10, 11];
 
 export const SHAPES = [{ id: 'round', name: '圓臉' }, { id: 'oval', name: '鵝蛋臉' }, { id: 'heart', name: '瓜子臉' }, { id: 'square', name: '國字臉' }, { id: 'chubby', name: '肉肉臉' }] as const;
 export const MARKS = [
@@ -46,8 +48,10 @@ export const HATS = wears([
     { id: 'toque', name: '廚師帽', prize: 'feast' },
 ]);
 export const TOPS = wears([
-    { id: 'tee', name: '素色上衣' }, { id: 'stripe', name: '條紋上衣' }, { id: 'vest', name: '汗衫' }, { id: 'flower', name: '花襯衫', price: 400 }, { id: 'jacket', name: '運動外套', price: 800 },
-    { id: 'apron', name: '圍裙', prize: 'chef' }, { id: 'waders', name: '青蛙裝', price: 1500 }, { id: 'team', name: '隊服', prize: 'pro' },
+    { id: 'tee', name: '素色上衣' }, { id: 'stripe', name: '條紋上衣' }, { id: 'vest', name: '汗衫' }, { id: 'print', name: '蝦子 T 恤' }, { id: 'dots', name: '點點上衣' }, { id: 'polo', name: 'POLO 衫' },
+    { id: 'camo', name: '迷彩上衣', price: 300 }, { id: 'flower', name: '花襯衫', price: 400 }, { id: 'plaid', name: '格子襯衫', price: 500 }, { id: 'hoodie', name: '帽 T', price: 700 },
+    { id: 'jacket', name: '運動外套', price: 800 }, { id: 'pockets', name: '釣魚背心', price: 900 }, { id: 'overalls', name: '吊帶褲', price: 900 }, { id: 'varsity', name: '棒球外套', price: 1200 },
+    { id: 'waders', name: '青蛙裝', price: 1500 }, { id: 'apron', name: '圍裙', prize: 'chef' }, { id: 'team', name: '隊服', prize: 'pro' },
 ]);
 /** 會放進衣櫃的三類 */
 export const CLOSET = { glasses: GLASSES, hat: HATS, top: TOPS } as const;
