@@ -165,6 +165,12 @@ export class Batch {
         return this;
     }
 
+    /** 把別人做好的零件整批拿來用。零件不會再改，所以不用複製 */
+    take(other: Batch): this {
+        for (const [kind, list] of other.parts) this.parts.set(kind, [...(this.parts.get(kind) ?? []), ...list]);
+        return this;
+    }
+
     build(shadow = true): THREE.Group {
         const group = new THREE.Group();
         for (const [kind, list] of this.parts) {
@@ -280,12 +286,9 @@ export function haloTexture(): THREE.Texture {
 /** 照片還沒洗好的時候先放的空白 */
 export const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
-/**
- * 用遊戲同一個畫布把一個小場景拍成去背的圖。
- * 叫的當下就拍好了，場景可以馬上收；讀回來跟壓檔慢慢等，不擋畫面
- */
-export async function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number): Promise<string> {
-    const target = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+const film = (size: number) => new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+/** 去背畫在 `target` 上 */
+function expose(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, target: THREE.WebGLRenderTarget): void {
     const old = { color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(target);
@@ -293,9 +296,121 @@ export async function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
     renderer.setClearColor(old.color, old.alpha);
+}
+
+/**
+ * 用遊戲同一個畫布把一個小場景拍成去背的圖。
+ * 叫的當下就拍好了，場景可以馬上收；讀回來跟壓檔慢慢等，不擋畫面。一次要拍很多張的用 `Roll`
+ */
+export async function snapshot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number): Promise<string> {
+    const target = film(size);
+    expose(renderer, scene, cam, target);
     const pixels = new Uint8Array(size * size * 4);
     await renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size, pixels).finally(() => target.dispose());
+    return printed(pixels, size);
+}
 
+/** 一捲幾張 */
+const ROLL = 8;
+/** 兩張之間至少隔多久（秒），六十格的螢幕是三格一張。一格塞一個新的人給內建顯示卡，塞十幾個它會停將近一秒；三格一個就不會 */
+const SHOT_GAP_S = 0.045;
+/** 兩次讀回來至少隔多久、叫顯示卡抄出來之後等多久才去拿（秒） */
+const READ_GAP_S = 0.12;
+const READ_WAIT_S = 0.1;
+interface Frame {
+    done: (url: string) => void;
+    /** 顯示卡半路被收走，要重拍 */
+    fail: () => void;
+}
+/**
+ * 連拍：一張一張接在同一捲上，湊幾張才一次讀回來。
+ * three 自己的讀法每次都跟顯示卡要一塊新的記憶體，連著讀的話內建顯示卡會整個堵住，畫面停將近一秒；這裡從頭到尾用同一塊
+ */
+export class Roll {
+    private readonly gl: WebGL2RenderingContext;
+    private readonly shot: THREE.WebGLRenderTarget;
+    private readonly strip: THREE.WebGLRenderTarget;
+    private readonly corner = new THREE.Vector2();
+    private buffer: WebGLBuffer | null = null;
+    private waiting: Frame[] = [];
+    /** 正在抄出來的那一批 */
+    private copying: { batch: Frame[]; sync: WebGLSync } | null = null;
+    private since = READ_GAP_S;
+    private sinceShot = SHOT_GAP_S;
+
+    constructor(private readonly renderer: THREE.WebGLRenderer, private readonly size: number) {
+        this.gl = renderer.getContext() as WebGL2RenderingContext;
+        this.shot = film(size);
+        this.strip = new THREE.WebGLRenderTarget(size, size * ROLL, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace });
+        renderer.domElement.addEventListener('webglcontextlost', this.lost);
+    }
+    private readonly lost = (): void => {
+        const all = [...(this.copying?.batch ?? []), ...this.waiting];
+        this.waiting = [];
+        this.copying = this.buffer = null;
+        for (const { fail } of all) fail();
+    };
+    /** 現在能不能拍：底片沒滿、隔夠久了、顯示卡沒有被收走 */
+    get ready(): boolean {
+        return this.waiting.length < ROLL && this.sinceShot >= SHOT_GAP_S && !this.gl.isContextLost();
+    }
+    take(scene: THREE.Scene, cam: THREE.Camera, frame: Frame): void {
+        const { renderer, shot, strip, corner, waiting, size } = this;
+        expose(renderer, scene, cam, shot);
+        renderer.initRenderTarget(strip);
+        renderer.copyTextureToTexture(shot.texture, strip.texture, null, corner.set(0, waiting.length * size));
+        waiting.push(frame);
+        this.sinceShot = 0;
+    }
+    /** 每一格叫一次：隔夠久了就把拍好的讀回來 */
+    tick(dt: number): void {
+        this.since += dt;
+        this.sinceShot += dt;
+        if (this.gl.isContextLost()) return;
+        if (this.copying) this.collect(this.copying);
+        else if (this.waiting.length && this.since >= READ_GAP_S) this.copy();
+    }
+    private copy(): void {
+        const { gl, renderer, size, waiting: batch } = this;
+        this.since = 0;
+        this.waiting = [];
+        renderer.setRenderTarget(this.strip);
+        if (this.buffer) gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.buffer);
+        else {
+            gl.bindBuffer(gl.PIXEL_PACK_BUFFER, (this.buffer = gl.createBuffer()));
+            gl.bufferData(gl.PIXEL_PACK_BUFFER, size * size * 4 * ROLL, gl.STREAM_READ);
+        }
+        gl.readPixels(0, 0, size, size * batch.length, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        renderer.setRenderTarget(null);
+        this.copying = { batch, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)! };
+        gl.flush();
+    }
+    private collect({ batch, sync }: { batch: Frame[]; sync: WebGLSync }): void {
+        const { gl, size } = this;
+        if (this.since < READ_WAIT_S || gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+        gl.deleteSync(sync);
+        this.copying = null;
+        const each = size * size * 4;
+        const pixels = new Uint8Array(each * batch.length);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.buffer);
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        void this.print(batch, pixels, each);
+    }
+    private async print(batch: readonly Frame[], pixels: Uint8Array, each: number): Promise<void> {
+        for (const [i, { done }] of batch.entries()) done(await printed(pixels.subarray(i * each, (i + 1) * each), this.size));
+    }
+    dispose(): void {
+        this.renderer.domElement.removeEventListener('webglcontextlost', this.lost);
+        this.gl.deleteBuffer(this.buffer);
+        this.shot.dispose();
+        this.strip.dispose();
+    }
+}
+
+/** 讀回來的點 → 圖檔 */
+async function printed(pixels: Uint8Array, size: number): Promise<string> {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const g = penOf(canvas);

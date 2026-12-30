@@ -9,7 +9,7 @@ import {
 } from '../engine/look.ts';
 import type { Shot } from '../world/booth.ts';
 import { BLANK } from '../world/kit.ts';
-import { portrait, type Crop } from '../world/people.ts';
+import { Album, type Crop } from '../world/people.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
 import Pages from './Pages.vue';
@@ -79,8 +79,10 @@ watch([look, sliding], () => {
 });
 /** 挑頭髮的時候先把帽子拿下來、挑眼睛的時候先拿下眼鏡，不然看不出差別 */
 const bare = (l: Look, { id } = tab.value): Look => ({ ...l, ...(id === 'hair' && { hat: 'none' }), ...(id === 'eyes' && { hat: 'none', glasses: 'none' }) });
-const shotsOf = (t: Tab) => t.parts.flatMap(({ key, list, crop }) =>
-    shown(key, list).map((x) => ({ at: `${key}:${x.id}`, wear: { ...bare(settled.value, t), [key]: x.id } as Look, crop })));
+const shotsOf = (t: Tab) => t.parts.flatMap(({ key, list, crop }) => shown(key, list).map((x) => {
+    const wear = { ...bare(settled.value, t), [key]: x.id } as Look;
+    return { at: `${key}:${x.id}`, wear, crop, key: JSON.stringify(wear) };
+}));
 const here = computed(() => shotsOf(tab.value));
 /** 左右兩頁先洗好，滑過去就有照片。每種頭髮、衣服都要重做一個人，手停下來這麼久（秒）才洗，不然滑到一半會頓 */
 const beside = computed(() => [1, -1].flatMap((d) => TABS[TABS.indexOf(tab.value) + d] ?? []).flatMap(shotsOf));
@@ -98,25 +100,33 @@ const frame = () => {
 onMounted(frame);
 /** 剛走進來那幾格要把整頁和自己擺出來，照片等一下（秒）再開始洗 */
 let hold = 0.12;
+const PHOTO_PX = 144;
+const photos = new Album(world.renderer, PHOTO_PX);
+/** 洗下一張的其中一步。自己身上那件先換好再洗 */
+const wash = () => {
+    if (world.booth.changing) return;
+    const due = (j: { at: string; key: string }) => sent.get(j.at) !== j.key;
+    const j = here.value.find(due) ?? (idle > IDLE_S ? beside.value.find(due) : undefined);
+    if (!j) return;
+    const { at, key } = j;
+    const shot = photos.step(j.wear, j.crop, (url) => {
+        if (sent.get(at) === key) pics[at] = url;
+    }, () => sent.delete(at));
+    if (shot) sent.set(at, key);
+};
 const tick = (dt: number) => {
     frame();
     if ((hold -= dt) > 0) return;
     idle += dt;
-    for (const j of idle > IDLE_S ? [...here.value, ...beside.value] : here.value) {
-        const key = JSON.stringify(j.wear);
-        if (sent.get(j.at) === key) continue;
-        sent.set(j.at, key);
-        void portrait(world.renderer, j.wear, 144, j.crop).then((url) => {
-            if (sent.get(j.at) === key) pics[j.at] = url;
-        });
-        return;
-    }
+    photos.tick(dt);
+    wash();
 };
 onFrame.add(tick);
 watch(() => JSON.stringify(bare(look)), () => world.booth.wear(bare(look), sliding.value), { immediate: true });
 watch(tab, (t) => (world.booth.shot = t.shot), { immediate: true });
 onUnmounted(() => {
     onFrame.delete(tick);
+    photos.dispose();
     world.booth.clear();
 });
 

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
 import { chase, matte, paint } from './kit.ts';
-import { Person, sameBody } from './people.ts';
+import { Person } from './people.ts';
+import { sew } from './wardrobe.ts';
 
 /** 站著的人頭頂多高 */
 const HEAD_TOP = 0.83;
@@ -37,7 +38,8 @@ export class Booth {
     /** 沒被面板蓋到的那一塊；人要站在它正中間 */
     readonly stage = { x: 0, y: 0, w: 1, h: 1 };
     private person: Person | null = null;
-    private worn: Look | null = null;
+    /** 等著換上的。衣服先做好，下一格才穿，慢的手機才不會頓 */
+    private next: { look: Look; smooth: boolean } | null = null;
     private turn = 0;
     private spin = 0;
     private rest = 0;
@@ -58,18 +60,24 @@ export class Booth {
 
     /** `smooth`：拉桿正在拉，不要每一下都彈 */
     wear(look: Look, smooth = false): void {
-        const fresh = !this.person;
-        const same = this.person && this.worn && sameBody(this.worn, look);
-        this.worn = look;
-        if (!smooth && !fresh) this.bounce = 1;
-        if (same) {
-            this.person!.remake(look);
+        if (this.person) {
+            this.next = { look, smooth };
             return;
         }
-        this.person?.dispose();
         this.person = new Person(look, 'stand');
         this.person.gaze = 0.2;
         this.scene.add(this.person.root);
+    }
+    /** 還沒換好 */
+    get changing(): boolean {
+        return this.next !== null;
+    }
+    private change(person: Person): void {
+        if (!this.next || sew(this.next.look)) return;
+        const { look, smooth } = this.next;
+        this.next = null;
+        person.wear(look);
+        if (!smooth) this.bounce = 1;
     }
 
     drag(dx: number): void {
@@ -80,13 +88,14 @@ export class Booth {
 
     clear(): void {
         this.person?.dispose();
-        this.person = null;
+        this.person = this.next = null;
         this.turn = 0;
     }
 
     render(renderer: THREE.WebGLRenderer, dt: number, t: number, width: number, height: number): void {
         const { person, camera, stage, now } = this;
         if (!person) return;
+        this.change(person);
         // 轉完放著，過一下自己轉回正面
         this.spin *= Math.exp(-dt * 4);
         this.turn += this.spin * dt;
