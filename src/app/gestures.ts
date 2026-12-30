@@ -1,6 +1,6 @@
 /**
  * 一根拇指，只有兩個動作：
- * 拖 → 竿子要去哪，放開就下竿；按 → 揚竿、拉，放開就鬆。等蝦的時候點一下是抖餌，上岸了點一下是收。
+ * 拖 → 竿子要去哪，放開就下竿；按 → 揚竿、拉，放開就鬆。等蝦的時候點一下是收竿，上岸了點一下是收。
  */
 import { stepBack } from './back.ts';
 import type { Session } from './session.ts';
@@ -59,7 +59,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
             // 拉上岸那一下還按著的手指放開不算，要另外再點
             if (downAt > (session.card.value?.at ?? 0)) session.stow();
         }
-        else if (f.phase === 'soak' && !struck && held < TAP_MS) f.jig();
+        else if (f.phase === 'soak' && !struck && held < TAP_MS) f.reel();
         f.setHold(false);
     };
     /** 放開了，但畫面已經不是在釣：只把狀態清掉，不算一個動作 */

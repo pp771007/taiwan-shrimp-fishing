@@ -64,7 +64,7 @@ for (const { name, slow, look } of SCREENS) {
     // 有名字、有買時間的老客人，下次再來
     await page.evaluate(() => {
         const { game } = window.session;
-        Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'jig', 'strike', 'fight'] });
+        Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'strike', 'fight'] });
         game.save.me.name = '阿蝦';
         window.session.persist();
     });

@@ -123,7 +123,7 @@ async function play() {
         const { save, fishing: f } = s.game;
         save.me.name = '阿蝦';
         s.syncMe();
-        Object.assign(save, { ticketMs: 9e5, coins: 2200, taught: ['cast', 'jig', 'strike', 'fight'] });
+        Object.assign(save, { ticketMs: 9e5, coins: 2200, taught: ['cast', 'strike', 'fight'] });
         save.stats.caught = 30;
         s.game.duelAt = s.game.blackoutAt = 1e12;
         const { chance, weighted } = f.rng;

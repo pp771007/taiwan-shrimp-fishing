@@ -31,13 +31,10 @@ export interface Beat {
 }
 
 export type FishEvent =
-    /** 抖太快，嚇到了 */
-    | { type: 'spook' }
     | { type: 'cast' | 'splash' | 'reel' | 'tangle' | 'noodle' | 'stolen' | 'dissolved' | 'cut' | 'claw' }
     /** 走掉了。`ate`：已經吃進去，是沒來得及拉 */
     | { type: 'left'; ate: boolean }
     /** `good`：抖得剛好，附近的蝦注意到了 */
-    | { type: 'jig'; good: boolean }
     /** 拉出水面，才看到底下還掛著一隻；`color` 是那一隻的 */
     | { type: 'two'; color: ColorId | null }
     /** 使招；`free` 是夾住的被撐開了 */
@@ -140,9 +137,6 @@ const WAIT_SPREAD = [0.5, 1.5] as const;
 const CROWD_SPEED = 0.7;
 /** 喝了沙士 */
 const SODA_SPEED = 0.5;
-const JIG_GOOD_GAP_MS = 2600;
-const JIG_GAIN = 0.14;
-const JIG_SPOOK_MS = 1600;
 /** 路過絆到線的，拉起來勾到身體的機率 */
 const BRUSH_HOOKS = 0.65;
 /** 沉到底、停住要這麼久；比這更早拉只會掛在嘴邊 */
@@ -156,7 +150,7 @@ const RESTLESS_PART = 0.4;
 const DIVE_MS = [1500, 2300] as const;
 /** 浮標沉到停住那麼深，竿尾彎這麼多 */
 const LOAD_PER_SINK = 0.22;
-/** 剛開始咬的那一下就按：手指本來是要抖竿，不算揚竿 */
+/** 剛開始咬的那一下就按：手指本來是要收竿，不算揚竿 */
 const JUST_BIT_MS = 350;
 /** 使招之前先給看多久；連彈的時候兩下之間隔多久 */
 const WARN_MS = 320;
@@ -236,7 +230,6 @@ export class Fishing {
     private waitLeft = 0;
     private soakMs = 0;
     private lastSpot: { x: number; z: number } | null = null;
-    private sinceJig = 0;
     private slide = 0;
     /** 池子裡正在倒蝦，還要幾毫秒才會有蝦來咬 */
     private hushMs = 0;
@@ -296,21 +289,6 @@ export class Fishing {
         return true;
     }
 
-    /** 抖竿逗蝦：隔一陣子抖一下有用，一直抖會把蝦嚇跑 */
-    jig(): void {
-        if (this.phase !== 'soak') return;
-        const good = this.sinceJig >= JIG_GOOD_GAP_MS;
-        this.events.push({ type: 'jig', good });
-        if (good) this.waitLeft *= 1 - JIG_GAIN;
-        else {
-            this.waitLeft += JIG_SPOOK_MS;
-            // 聚著的跑掉兩隻
-            this.gathered = Math.max(0, this.gathered - 2);
-            this.events.push({ type: 'spook' });
-        }
-        this.sinceJig = 0;
-    }
-
     /** 還沒有蝦來，把線收回來換個地方 */
     reel(): void {
         if (this.phase !== 'soak') return;
@@ -366,7 +344,6 @@ export class Fishing {
 
     tick(ms: number): void {
         this.phaseT += ms;
-        this.sinceJig += ms;
         this.hushMs = Math.max(0, this.hushMs - ms);
         switch (this.phase) {
             case 'flying':
@@ -443,8 +420,6 @@ export class Fishing {
         }
         if (this.mercy) this.events.push({ type: 'mercy' });
         this.soakMs = 0;
-        // 下水後的第一下一定有用；教學就是叫人點這一下
-        this.sinceJig = JIG_GOOD_GAP_MS;
         this.wait();
     }
 
