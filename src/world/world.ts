@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BALANCE_SETTLE_MS, rigOf, rodOf } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import type { Game, GameEvent } from '../engine/game.ts';
-import { PLAIN, SKINS, type Look } from '../engine/look.ts';
+import { PLAIN, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
@@ -16,6 +16,7 @@ import { GOOD, sideLook, type Grill } from '../engine/grill.ts';
 import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
 import { Dog, Person } from './people.ts';
+import { grasp } from './wardrobe.ts';
 import { glance, halfWidth, pourSpot } from './glance.ts';
 import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
@@ -447,7 +448,7 @@ export class World {
         if (JSON.stringify(look) === JSON.stringify(this.look)) return;
         this.look = look && { ...look };
         this.due = look ? ['walk', 'sit'] : [];
-        if (look) this.tackle.hand.tint(SKINS[look.skin]!);
+        if (look) this.tackle.hand.wear(grasp(look));
         else {
             this.me?.dispose();
             this.me = null;

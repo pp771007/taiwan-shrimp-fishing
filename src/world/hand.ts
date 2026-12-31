@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import type { FlairId } from '../engine/deeds.ts';
+import type { GlovesId } from '../engine/look.ts';
 import { Batch, ball, box, canvasTexture, cyl, finish, penOf, ring, tube } from './kit.ts';
 import { FONT } from './signs.ts';
 
@@ -158,6 +159,7 @@ function skinMesh(): THREE.Mesh {
     geo.computeVertexNormals();
     const count = points.length / 3;
     const colors = new Float32Array(count * 3);
+    const creased = new Float32Array(count);
     const base = new THREE.Color(SKIN);
     const crease = new THREE.Color('#c97a55');
     const mix = new THREE.Color();
@@ -169,9 +171,11 @@ function skinMesh(): THREE.Mesh {
         normal.fromBufferAttribute(geo.attributes.normal!, i);
         // 往外走一小段還是離皮膚很近，就是凹進去的地方：顏色深一點，指縫才分得出來
         const open = distance(x + normal.x * 0.009, y + normal.y * 0.009, z + normal.z * 0.009) / 0.009;
-        mix.copy(base).lerp(crease, Math.min(0.85, Math.max(0, 1 - open) * 1.25)).toArray(colors, i * 3);
+        creased[i] = Math.min(0.85, Math.max(0, 1 - open) * 1.25);
+        mix.copy(base).lerp(crease, creased[i]!).toArray(colors, i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.userData.crease = creased;
     return new THREE.Mesh(geo, finish('skin'));
 }
 
@@ -320,6 +324,8 @@ export class Hand {
     private watchId: WatchId = 'plain';
     private watch = watchModel('plain', this.face);
     private readonly arm = forearm();
+    private cloth = new THREE.Group();
+    private dressed = '';
     private readonly roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ROLL);
     private readonly frame = new THREE.Matrix4();
     private readonly right = new THREE.Vector3();
@@ -361,8 +367,48 @@ export class Hand {
         this.draw();
     }
 
+    /** 戴手套、穿長袖：看得到的就是自己身上那一套。`sleeve`：袖口到前臂哪裡（公尺，手腕是 0） */
+    wear({ skin, glove, sleeve }: { skin: string; glove: { id: GlovesId; color: string }; sleeve: { from: number; color: string } | null }): void {
+        const key = JSON.stringify([skin, glove, sleeve]);
+        if (key === this.dressed) return;
+        this.dressed = key;
+        this.tint(skin);
+        const worn = glove.id !== 'none';
+        const tips = glove.id === 'fingerless';
+        const [mesh] = this.palm.children as [THREE.Mesh, THREE.Group];
+        const { position, color } = mesh.geometry.attributes as { position: THREE.BufferAttribute; color: THREE.BufferAttribute };
+        const crease = mesh.geometry.userData.crease as Float32Array;
+        const [flesh, fold, c] = [new THREE.Color(SKIN), new THREE.Color('#c97a55'), new THREE.Color()];
+        // 整隻手共用一個乘上膚色差距的材質，手套的顏色先除回來
+        const cloth = new THREE.Color(glove.color || '#ffffff');
+        const { r, g, b } = this.skin.color;
+        cloth.setRGB(cloth.r / r, cloth.g / g, cloth.b / b);
+        const [dark, rib] = [cloth.clone().multiplyScalar(0.55), cloth.clone().multiplyScalar(0.8)];
+        for (let i = 0; i < position.count; i++) {
+            const [y, z] = [position.getY(i), position.getZ(i)];
+            // 露指的：食指、拇指伸出去的那一截，和底下三根手指的指腹
+            const bare = !worn || (tips && (z < -0.03 || y < -0.012));
+            if (bare) c.copy(flesh).lerp(fold, crease[i]!);
+            else c.copy(glove.id === 'knit' && Math.floor(z * 260) % 2 ? rib : cloth).lerp(dark, crease[i]!);
+            color.setXYZ(i, c.r, c.g, c.b);
+        }
+        color.needsUpdate = true;
+        this.palm.children[1]!.visible = !worn || tips;
+        this.arm.remove(this.cloth);
+        this.cloth.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+        const cut = new Batch();
+        const round = (from: number, to: number, out: number, color: string) => {
+            const at = (z: number) => WRIST_R + ((0.041 - WRIST_R) * z) / 0.24 + out;
+            cut.add(cyl(at(to), at(from), to - from, 32, true), color, { z: (from + to) / 2, rx: Math.PI / 2, s: [1.06, 1, 0.94] });
+            cut.add(ring(at(from) - 0.0012, 0.0024, 32), color, { z: from, s: [1.06, 0.94, 1] });
+        };
+        // 手套的腕口在錶的前面，袖子在錶的後面
+        if (worn) round(glove.id === 'rubber' ? -0.004 : -0.004, 0.002, 0.0028, glove.color);
+        if (sleeve) round(Math.max(0.026, sleeve.from), 0.24, 0.0065, sleeve.color);
+        this.arm.add((this.cloth = cut.build(false)));
+    }
     /** 模型的顏色是照 SKIN 上的，換膚色就整個乘上差距 */
-    tint(color: string): void {
+    private tint(color: string): void {
         const want = new THREE.Color(color), made = new THREE.Color(SKIN);
         this.skin.color.setRGB(want.r / made.r, want.g / made.g, want.b / made.b);
     }

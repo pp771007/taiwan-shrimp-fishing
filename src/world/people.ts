@@ -1,15 +1,17 @@
 /** 店裡的人：同一副 Q 版骨架，靠髮型、衣服、配件認人 */
 import * as THREE from 'three';
 import type { NpcId } from '../engine/game.ts';
-import type { Look } from '../engine/look.ts';
+import { coverOf, type Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
 import { FEATURES, Face, ears, featuresOf, nose, type Features } from './face.ts';
 import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
-import { lap, sleeve, skirtOf } from './costumes.ts';
+import { sleeve } from './costumes.ts';
 import { foot } from './feet.ts';
+import { glove } from './gloves.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
 import { Batch, Roll, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
+import { hips, legSit, legWalk, legsStand, skirtsOn } from './legs.ts';
 import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
 import { Skull } from './skull.ts';
@@ -32,7 +34,7 @@ const OUTFITS: Record<PersonId, Outfit> = {
         face: { shape: 'square', eyes: 'slim', brow: 'thick', nose: 'wide', mouth: 'smirk', mark: 'wrinkle', mouthY: 0.35, eyeSize: 0.6 },
         dress({ head, body, skull }) {
             // 頭頂光的、兩側白髮、白鬍子
-            hair(head, skull, 'fringe', '#dcdad2', winBand.press);
+            hair(head, skull, 'fringe', '#dcdad2', winBand().press);
             beard(head, skull, 'mustache', '#dcdad2');
             headband(head, '#e8503a', 1.056);
             // 汗衫的領口與肩上的毛巾
@@ -106,7 +108,7 @@ const OUTFITS: Record<PersonId, Outfit> = {
         skin: '#dca377', tall: 0.99, wide: 1.2, top: '#f7f7f2', sleeve: 'short', trousers: '#2b2d35', shoes: '#26262a', brow: '#1a1310',
         face: { shape: 'chubby', eyes: 'smile', brow: 'thick', nose: 'button', mouth: 'grin', faceW: 0.6 },
         dress(b) {
-            under(headcloth, b, 'buzz', '#1a1310');
+            under(headcloth(), b, 'buzz', '#1a1310');
             beard(b.head, b.skull, 'goatee', '#1a1310');
             neckband(b.body, '#e4e4dc');
             apron(b.body, '#2a3b57');
@@ -141,12 +143,12 @@ const OUTFITS: Record<PersonId, Outfit> = {
 };
 
 /** 哪幾項變了，哪一塊就要重做。剩下的都是五官，重畫臉就好 */
-const HALVES: Record<Half, readonly (keyof Look)[]> = { head: ['skin', 'shape', 'hair', 'hairColor', 'hat', 'beard', 'glasses'], body: ['skin', 'top', 'topColor'] };
+const HALVES: Record<Half, readonly (keyof Look)[]> = { head: ['skin', 'shape', 'hair', 'hairColor', 'hat', 'hatColor', 'beard', 'glasses', 'glassesColor'], body: ['skin', 'top', 'topColor', 'bottom', 'bottomColor', 'socks', 'socksColor', 'shoes', 'shoesColor', 'gloves', 'glovesColor'] };
 /** 臉那一片的形狀、膚色、眉毛顏色 */
 const MASK: readonly (keyof Look)[] = ['skin', 'shape', 'hairColor'];
 const same = (a: Look, b: Look, keys: readonly (keyof Look)[]) => keys.every((k) => a[k] === b[k]);
 /** 眼鏡跟著眼睛的位置走 */
-const sameHead = (a: Look, b: Look) => same(a, b, HALVES.head) && (b.glasses === 'none' || same(a, b, ['eyeGap', 'eyeY']));
+const sameHead = (a: Look, b: Look) => same(a, b, HALVES.head) && (coverOf(a, 'hat') === null) === (coverOf(b, 'hat') === null) && (b.glasses === 'none' || same(a, b, ['eyeGap', 'eyeY']));
 
 type P3 = readonly [number, number, number];
 const drop = (group: THREE.Object3D) => {
@@ -171,14 +173,14 @@ function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand:
         return line.getPoint(t).addScaledVector(new THREE.Vector3(side, 0.3, 0).projectOnPlane(way).normalize(), out).toArray();
     });
     if (o.cut ? to < 0.9 : o.sleeve !== 'long') b.add(tube(part(to ? to - 0.12 : 0, 1), 0.0345, 20, 12), o.skin, {}, 'skin');
-    b.add(ball(0.04, 16), o.skin, { x: hand[0], y: hand[1], z: hand[2] }, 'skin');
+    glove(b, o.mine?.gloves.id ?? 'none', o.mine?.gloves.color ?? '', o.skin, line, side);
     const joint = { x: shoulder[0] * 0.94, y: shoulder[1] - 0.012, z: shoulder[2] };
     if (!to) {
         b.add(ball(0.049, 18), o.skin, joint, 'skin');
         return;
     }
     if (o.cut) {
-        b.add(ball(o.cut.joint ?? 0.054, 18), o.cut.dye?.(0, 0) ?? o.sleeveColor ?? o.top, joint, o.cut.kind);
+        b.add(ball(o.cut.joint ?? 0.054, 18), o.cut.cap ?? o.cut.dye?.(0, 0) ?? o.sleeveColor ?? o.top, joint, o.cut.kind);
         sleeve(b, line, side, o.cut, o.sleeveColor ?? o.top);
         return;
     }
@@ -368,31 +370,40 @@ export class Person {
     /** 身體、手、腳 */
     private trunk(o: Outfit, body: Batch): void {
         const { id, stance, photo } = this;
-        this.gait = o.skirt?.narrow ? 0.34 : o.skirt ? 0.7 : 1;
+        this.gait = o.skirts?.some((x) => x.narrow) ? 0.34 : 1;
         const size = sizeOf(o);
         body.add(BODY.shell(), o.top, {}, 'matte', lit);
         body.add(cyl(0.052, 0.058, 0.09, 18), o.skin, { y: 0.4 }, 'skin', () => 0.86);
-        body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
-        if (o.skirt) (stance === 'sit' ? lap : skirtOf)(body, o.skirt);
-        // 照片只拍到腰，腿跟腳不用做
-        for (const s of photo === undefined ? [-1, 1] : []) {
+        if (o.mine) hips(body, o, stance === 'sit');
+        else body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
+        if (stance !== 'sit') o.mine?.trim?.(body);
+        if (o.skirts) skirtsOn(body, o.skirts, stance === 'sit');
+        // 店裡的人的照片只拍到腰，腿跟腳不用做
+        for (const s of photo === undefined || o.mine ? [-1, 1] : []) {
+            // 椅子前腳到池壁只有十七公分多，再高大的人鞋子也只能這麼長，不然會插進牆裡
+            const long = Math.min(0.175, 0.172 / size.z);
+            const toe = Math.min(0.29, 0.289 / size.z);
             if (stance === 'walk') {
                 const leg = new Batch();
-                leg.add(pill(o.skirt?.narrow ? 0.05 : 0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
-                foot(leg, o, s, [0.095, 0.06, 0.19], { y: -0.49 - HIP_Y, z: 0.03 });
+                if (o.mine) legWalk(leg, o, s, HIP_Y);
+                else {
+                    leg.add(pill(0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
+                    foot(leg, o, s, [0.095, 0.06, 0.19], { y: -0.49 - HIP_Y, z: 0.03 });
+                }
                 const pivot = leg.build();
                 pivot.position.set(s * HIP_X, HIP_Y, 0);
                 this.limbs.legs.push(pivot);
                 this.torso.add(pivot);
+            } else if (o.mine) {
+                if (stance === 'stand') legsStand(body, o, s);
+                else legSit(body, o, s, long, toe);
             } else if (stance === 'stand') {
                 body.add(pill(0.066, 0.36, 12), o.trousers, { x: s * 0.078, y: -0.25 });
                 foot(body, o, s, [0.095, 0.06, 0.19], { x: s * 0.08, y: -0.49, z: 0.03 });
             } else {
                 body.add(pill(0.064, 0.2, 12), o.trousers, { x: s * 0.088, y: 0.03, z: 0.14, rx: Math.PI / 2 - 0.05, ry: s * 0.12 });
                 body.add(pill(0.048, 0.24, 12), id === 'uncle' ? o.skin : o.trousers, { x: s * 0.104, y: -0.17, z: 0.255 });
-                // 椅子前腳到池壁只有十七公分多，再高大的人鞋子也只能這麼長，不然會插進牆裡
-                const long = Math.min(0.175, 0.172 / size.z);
-                foot(body, o, s, [0.086, 0.052, long], { x: s * 0.106, y: -0.365, z: Math.min(0.29, 0.289 / size.z) }, long);
+                foot(body, o, s, [0.086, 0.052, long], { x: s * 0.106, y: -0.365, z: toe }, long);
             }
         }
         // 手：袖子到哪裡、皮膚到哪裡

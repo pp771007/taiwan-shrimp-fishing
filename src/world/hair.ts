@@ -338,8 +338,44 @@ function cornrow(b: Batch, skull: Skull, color: string, press: Press): void {
     }
 }
 
+/** 雷鬼辮：一根一根搓得圓圓的，前面往後撥，垂到肩膀，幾根套著珠子 */
+function dreads(b: Batch, skull: Skull, color: string, press: Press): void {
+    shell(b, skull, { ...TIED, hem: [0.86, 1.05, 1.3, 2.1, 2.4], puff: 0.05, edge: 0.03, clumps: 22, groove: 0.03 }, color, press);
+    const rnd = scatter(23);
+    for (const [ring, [n, from]] of ([[15, 0.32], [21, 0.72]] as const).entries()) for (let i = 0; i < n; i++) {
+        const a = lerp(ring ? 0.98 : 0.35, Math.PI * 2 - (ring ? 0.98 : 0.35), i / (n - 1)) + (rnd() - 0.5) * 0.08;
+        const back = -Math.cos(a);
+        const side = Math.sin(a);
+        const [long, sway] = [lerp(0.2, 0.27, rnd()) - Math.max(0, -back) * 0.03, (rnd() - 0.5) * 0.035];
+        const out = 1.1 + ring * 0.05 + rnd() * 0.05;
+        const edge = 1.5 + Math.max(0, back) * 0.35;
+        const pull = (p: P3): P3 => { const k = Math.min(1, (press(p[1], p[2]) * R - 0.006) / Math.hypot(...p)); return [p[0] * k, p[1] * k, p[2] * k]; };
+        // 前面的先往旁邊撥開，才不會蓋住臉
+        const bend = a + Math.sign(side) * Math.max(0, -back) * 0.62;
+        const [p0, p1, p2] = [pull(on(a, from, 1.04)), pull(on((a + bend) / 2, (from + edge) / 2, out)), pull(on(bend, edge, out + 0.02))];
+        const end: P3 = [p2[0] * 1.06 + sway, p2[1] - long, p2[2] * 1.04 + sway * 0.5 - (back > 0 ? 0 : 0.01)];
+        const line = new THREE.CatmullRomCurve3([p0, p1, p2, [(p2[0] + end[0]) / 2 + sway * 0.4, p2[1] - long * 0.5, (p2[2] + end[2]) / 2], end].map((p) => new THREE.Vector3(...p)));
+        const r = 0.0125 + rnd() * 0.002;
+        const rope = new THREE.TubeGeometry(line, 26, r, 7);
+        // 搓出來的一節一節
+        const at = rope.attributes.position!;
+        const c = new THREE.Vector3();
+        for (let k = 0; k <= 26; k++) {
+            line.getPointAt(k / 26, c);
+            const fat = (0.9 + 0.16 * Math.sin(k * 1.9 + i)) * (k > 24 ? 0.55 : 1);
+            for (let j = 0; j <= 7; j++) { const q = k * 8 + j; at.setXYZ(q, c.x + (at.getX(q) - c.x) * fat, c.y + (at.getY(q) - c.y) * fat, c.z + (at.getZ(q) - c.z) * fat); }
+        }
+        rope.computeVertexNormals();
+        b.add(rope, color, {}, 'hair', () => 0.86 + 0.2 * ((i * 7 + ring * 3) % 5) / 5);
+        if (i % 5 === 2) {
+            const q = line.getPointAt(0.86);
+            b.add(ball(0.0165, 10).scale(1, 1.15, 1), i % 2 ? '#ffcf4a' : '#e0483a', { x: q.x, y: q.y, z: q.z }, 'plastic');
+        }
+    }
+}
+
 /** 耳朵整個被頭髮蓋住的髮型：留長的都是，綁起來的也一樣 */
-const OVER_EARS: ReadonlySet<Style> = new Set<Style>(['bob', 'long', 'wolf', 'pony', 'twin', 'braid', 'bun', 'afro', 'hime', 'buns']);
+const OVER_EARS: ReadonlySet<Style> = new Set<Style>(['bob', 'long', 'wolf', 'pony', 'twin', 'braid', 'bun', 'afro', 'hime', 'buns', 'dreads']);
 export const hidesEars = (id: Style): boolean => OVER_EARS.has(id);
 
 export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Press = FREE): void {
@@ -389,6 +425,7 @@ export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Pr
         case 'afro': afro(b, skull, color, covered); break;
         case 'mohawk': mohawk(b, skull, color, covered); break;
         case 'hime': hime(b, skull, color, press); break;
+        case 'dreads': dreads(b, skull, color, press); break;
         case 'cornrow': cornrow(b, skull, color, press); break;
         case 'buns':
             shell(b, skull, { ...TIED, whorl: [0.35, 0], part: [0, 0.08, 0.1], puff: 0.06 }, color, press);

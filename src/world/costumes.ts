@@ -3,21 +3,22 @@ import * as THREE from 'three';
 import { PALE_SHIRTS, SKINS, type Look } from '../engine/look.ts';
 import { BODY, belt, highCollar, neckband, shrimpPrint, zip } from './clothes.ts';
 import { ball, box, cyl, lerp, ring, smooth01, type Batch } from './kit.ts';
-import type { Cut, Outfit, Skirt } from './outfit.ts';
+import type { Cut, Lower, Outfit, Skirt, Tint } from './outfit.ts';
 import { Round, type Spot } from './round.ts';
 
 /** 跟一般上衣一樣：越上面越亮，裙子接下去不會有一條界線 */
-const glow = (_x: number, y: number) => (y > 0 ? 0.84 + y * 0.52 : 0.84 + y * 0.06);
-type Dye = (u: number, v: number) => string;
-type Worn = Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'cut' | 'skirt' | 'shoes' | 'sleeveColor'>>;
+export const glow = (_x: number, y: number) => (y > 0 ? 0.84 + y * 0.52 : 0.84 + y * 0.06);
+export type Dye = (u: number, v: number) => Tint;
+/** 一件上衣要寫的。把下半身一起佔掉的，`pants`、`shoes`、`gloves` 由它決定 */
+export type Worn = Pick<Outfit, 'top' | 'sleeve'> & Partial<Pick<Outfit, 'cut' | 'skirts' | 'piping' | 'sleeveColor' | 'rings' | 'cuff'>> & Partial<Pick<Lower, 'pants' | 'shoes' | 'gloves'>>;
 
-const mix = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
-const TAU = Math.PI * 2;
+export const mix = (a: Tint, b: Tint, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
+export const TAU = Math.PI * 2;
 /** 差幾弧度，-π 到 π */
-const near = (a: number, to: number) => Math.atan2(Math.sin(a - to), Math.cos(a - to));
+export const near = (a: number, to: number) => Math.atan2(Math.sin(a - to), Math.cos(a - to));
 
 /** 一格一格的點接成一片布，顏色一點一點上。`loop`：左右接成一圈 */
-function cloth(at: (u: number, v: number) => THREE.Vector3, dye: Dye, cols: number, rows: number, loop = false, flip = false): THREE.BufferGeometry {
+export function cloth(at: (u: number, v: number) => THREE.Vector3, dye: Dye, cols: number, rows: number, loop = false, flip = false): THREE.BufferGeometry {
     const pos: number[] = [];
     const tones: number[] = [];
     const index: number[] = [];
@@ -39,18 +40,18 @@ function cloth(at: (u: number, v: number) => THREE.Vector3, dye: Dye, cols: numb
     return geo;
 }
 /** 套在身體外面的一整圈。`v` 0 在上面；`out`：離身體多遠 */
-const wrap = (top: number, bottom: number, out: (a: number, y: number) => number, dye: (a: number, y: number) => string, cols = 96, rows = 40) => {
+export const wrap = (top: number, bottom: number, out: (a: number, y: number) => number, dye: (a: number, y: number) => Tint, cols = 96, rows = 40) => {
     const y = (v: number) => lerp(top, bottom, v);
     return cloth((u, v) => BODY.at(u * TAU, y(v), out(u * TAU, y(v))), (u, v) => dye(u * TAU, y(v)), cols, rows, true);
 };
 
 /** 袖子：順著手臂一圈一圈，袖口往裡面捲，看得到裡布 */
-export function sleeve(b: Batch, line: THREE.Curve<THREE.Vector3>, side: number, { to, r, hang, dye, lining, kind }: Cut, color: string): void {
+export function sleeve(b: Batch, line: THREE.Curve<THREE.Vector3>, side: number, { to, r, hang, dye, lining, kind, fine: [cols, rows] = [28, 34] }: Cut, color: string): void {
     const at = (t: number, a: number, k: number) => {
         const way = line.getTangent(t);
         const out = new THREE.Vector3(side, 0.3, 0).projectOnPlane(way).normalize();
         const up = new THREE.Vector3().crossVectors(way, out).multiplyScalar(-side);
-        const p = line.getPoint(t).addScaledVector(out, Math.cos(a) * r(t) * k).addScaledVector(up, Math.sin(a) * r(t) * k);
+        const p = line.getPoint(t).addScaledVector(out, Math.cos(a) * r(t, a) * k).addScaledVector(up, Math.sin(a) * r(t, a) * k);
         const low = Math.max(0, -(out.y * Math.cos(a) + up.y * Math.sin(a)));
         p.y -= (hang?.(t) ?? 0) * low * k;
         return p;
@@ -59,32 +60,57 @@ export function sleeve(b: Batch, line: THREE.Curve<THREE.Vector3>, side: number,
     // 左右手是鏡像，布的正反面跟著反
     const [p, du, dv] = [at(0.4, 0, 1), at(0.4, 0.1, 1), at(0.45, 0, 1)];
     const flip = dv.sub(p).cross(du.sub(p)).dot(p.clone().sub(line.getPoint(0.4))) < 0;
-    b.add(cloth((u, v) => at(v * to, turn(u), 1), (u, v) => dye?.(v * to, turn(u)) ?? color, 28, 34, true, flip), color, {}, kind, glow);
+    b.add(cloth((u, v) => at(v * to, turn(u), 1), (u, v) => dye?.(v * to, turn(u)) ?? color, cols, rows, true, flip), color, {}, kind, glow);
     b.add(cloth((u, v) => at(to - Math.max(0, v - 0.25) * 0.2, turn(u), v < 0.25 ? 1 - v * 0.4 : lerp(0.9, 0.3, (v - 0.25) / 0.75)), () => lining, 28, 5, true, flip), lining, {}, 'matte');
 }
 
-/** 站著、走路的裙子 */
-export function skirtOf(b: Batch, { line, pleats: [n, deep] = [0, 0], dye }: Skirt): void {
-    const curve = new THREE.SplineCurve(line.map(([r, y]) => new THREE.Vector2(r, y)));
-    b.add(cloth((u, v) => {
-        const p = curve.getPoint(v);
-        const r = p.x * (1 + deep * Math.cos(u * TAU * n) * smooth01(v * 2));
-        return new THREE.Vector3(Math.sin(u * TAU) * r, p.y, Math.cos(u * TAU) * r * 0.84);
-    }, (u, v) => dye(u * TAU, v), n ? n * 8 : 96, 72, true), '#fff', {}, 'matte', glow);
+/** 裙子一圈一圈接起來；開衩的只接前後兩片，裡外兩面都看得到 */
+function drape(b: Batch, at: (a: number, v: number, k?: number) => THREE.Vector3, { dye, pleats: [n] = [0, 0], split, fine }: Skirt, long: number, shade?: typeof glow): void {
+    const rows = fine?.[1] ?? long;
+    if (split) {
+        for (const from of [0, Math.PI]) for (const back of [false, true]) {
+            const way = (u: number) => from + (u - 0.5) * 2 * split;
+            b.add(cloth((u, v) => at(way(u), v, back ? 0.992 : 1), (u, v) => dye(way(u), v), fine ? Math.round((fine[0] * split) / Math.PI) : 40, rows, false, back), '#fff', {}, 'matte', shade);
+        }
+        return;
+    }
+    b.add(cloth((u, v) => at(u * TAU, v), (u, v) => dye(u * TAU, v), fine?.[0] ?? (n ? n * 8 : 96), rows, true), '#fff', {}, 'matte', shade);
     // 下襬往裡面收，才有厚度
-    const [r, y] = line.at(-1)!;
-    b.add(cloth((u, v) => new THREE.Vector3(Math.sin(u * TAU) * r * (1 - v * 0.2), y + v * 0.04, Math.cos(u * TAU) * r * 0.84 * (1 - v * 0.2)), (u) => mix(dye(u * TAU, 1), '#000000', 0.35), 48, 1, true), '#fff');
+    b.add(cloth((u, v) => at(u * TAU, 1 - v * 0.08, 1 - v * 0.2), (u) => mix(dye(u * TAU, 1), '#000000', 0.35), 48, 1, true), '#fff');
 }
-/** 坐著的裙子：蓋過大腿，從膝蓋垂下來 */
-export function lap(b: Batch, { dye, pleats }: Skirt): void {
-    const path = new THREE.CatmullRomCurve3([[0, 0.085, -0.01], [0, 0.035, 0.1], [0, 0.01, 0.2], [0, -0.09, 0.236], [0, -0.27, 0.236]].map((p) => new THREE.Vector3(...(p as [number, number, number]))));
-    b.add(cloth((u, v) => {
-        const way = path.getTangent(v);
-        const up = new THREE.Vector3(1, 0, 0).cross(way).multiplyScalar(-1);
-        const a = u * TAU;
-        const wide = lerp(0.15, pleats ? 0.215 : 0.175, v);
-        return path.getPoint(v).add(new THREE.Vector3(Math.sin(a) * wide, 0, 0)).addScaledVector(up, Math.cos(a) * 0.066);
-    }, (u, v) => dye(u * TAU, v), 96, 48, true), '#fff');
+/** 站著、走路的裙子 */
+export function skirtOf(b: Batch, skirt: Skirt): void {
+    const { line, pleats: [n, deep] = [0, 0] } = skirt;
+    const curve = new THREE.SplineCurve(line.map(([r, y]) => new THREE.Vector2(r, y)));
+    drape(b, (a, v, k = 1) => {
+        const p = curve.getPoint(v);
+        const r = p.x * k * (1 + deep * Math.cos(a * n) * smooth01(v * 2));
+        return new THREE.Vector3(Math.sin(a) * r, p.y, Math.cos(a) * r * 0.84);
+    }, skirt, 72, glow);
+}
+/** 坐著的裙子順著這條走：從胸下往下、過了大腿、從膝蓋垂下來。`TOP`：這條的起點多高 */
+const SEAT_LINE = new THREE.CatmullRomCurve3(([[0, 0.24, 0], [0, 0.13, 0.002], [0, 0.055, 0.03], [0, 0.028, 0.1], [0, 0.018, 0.18], [0, -0.03, 0.245], [0, -0.12, 0.262], [0, -0.22, 0.262], [0, -0.335, 0.262]] as const).map((p) => new THREE.Vector3(...p)));
+const SEAT_LONG = SEAT_LINE.getLength();
+const TOP = 0.24;
+/** 坐著：同一件裙子，照離腰多遠擺到那條線上；大腿、小腿都包在裡面 */
+export function lap(b: Batch, skirt: Skirt): void {
+    const { line, pleats: [n, deep] = [0, 0] } = skirt;
+    const curve = new THREE.SplineCurve(line.map(([r, y]) => new THREE.Vector2(r, y)));
+    const right = new THREE.Vector3(1, 0, 0);
+    drape(b, (a, v, k = 1) => {
+        const p = curve.getPoint(v);
+        const s = Math.min(1, (TOP - p.y) / SEAT_LONG);
+        const [at, way] = [SEAT_LINE.getPointAt(s), SEAT_LINE.getTangentAt(s)];
+        /** 過了腰就離開身體，改成包住兩條腿 */
+        const on = smooth01((0.1 - p.y) / 0.13);
+        const fold = 1 + deep * Math.cos(a * n) * smooth01(v * 2);
+        const wide = lerp(p.x, Math.min(0.235, Math.max(0.178, p.x * 0.86)), on) * k * fold;
+        const thick = lerp(p.x * 0.84, 0.079, on) * k * fold;
+        const up = new THREE.Vector3().crossVectors(right, way).negate();
+        // 兩條腿併在一起是扁的，不是橢圓
+        const flat = (x: number) => lerp(x, Math.sign(x) * Math.abs(x) ** 0.6, on);
+        return at.addScaledVector(right, flat(Math.sin(a)) * wide).addScaledVector(up, flat(Math.cos(a)) * thick);
+    }, skirt, 84);
 }
 
 /** 交領：左邊的一定疊在右邊上面（反過來是往生的人穿的） */
@@ -121,9 +147,9 @@ export function yukata(b: Batch, look: Look, c: string): Worn {
     }
     b.add(box(0.038, 0.066, 0.05, 0.014, 3), mix(obi, '#ffffff', 0.18), { y: 0.158, z: -0.171 });
     return {
-        top: c, sleeve: 'long', trousers: SKINS[look.skin]!,
+        top: c, sleeve: 'long', pants: null,
         cut: { to: 0.86, joint: 0.05, r: (t) => lerp(0.059, 0.064, t), hang: (t) => 0.105 * smooth01((t - 0.18) / 0.4), dye: (t) => stripe(t * 5 + 0.1), lining: mix(c, '#000000', 0.45) },
-        skirt: { line: [[0.158, 0.11], [0.169, 0.02], [0.172, -0.14], [0.164, -0.3], [0.158, -0.425]], narrow: true, dye: (a) => (Math.abs(near(a, -0.42)) < 0.022 ? mix(c, '#000000', 0.4) : stripe((a / TAU) * 14)) },
+        skirts: [{ line: [[0.158, 0.11], [0.169, 0.02], [0.172, -0.14], [0.164, -0.3], [0.158, -0.425]], narrow: true, dye: (a) => (Math.abs(near(a, -0.42)) < 0.022 ? mix(c, '#000000', 0.4) : stripe((a / TAU) * 14)) }],
     };
 }
 
@@ -146,9 +172,9 @@ export function hanbok(b: Batch, look: Look, c: string): Worn {
     }
     const gold = pale(look) ? '#b8862c' : '#f3d27a';
     return {
-        top: coat, sleeve: 'long', trousers: '#f4efe2', shoes: sash,
+        top: coat, sleeve: 'long', pants: null,
         cut: { to: 0.9, joint: 0.05, r: (t) => 0.056 + 0.014 * Math.sin(Math.min(1, t * 1.15) * Math.PI) ** 0.8, hang: (t) => 0.035 * Math.sin(Math.min(1, t * 1.1) * Math.PI), dye: (t) => (t > 0.8 ? sash : t > 0.775 ? '#ffffff' : coat), lining: '#e9dcc8' },
-        skirt: {
+        skirts: [{
             line: [[0.153, 0.236], [0.166, 0.21], [0.205, 0.1], [0.248, -0.02], [0.292, -0.18], [0.32, -0.33], [0.328, -0.44]], pleats: [26, 0.035],
             // 下襬一圈金箔的花
             dye: (a, v) => {
@@ -160,7 +186,7 @@ export function hanbok(b: Batch, look: Look, c: string): Worn {
                 const d = Math.hypot(x, y);
                 return d < 0.09 ? '#ffffff' : d < 0.27 + 0.11 * Math.cos(Math.atan2(y, x) * 5) ? gold : c;
             },
-        },
+        }],
     };
 }
 
@@ -180,9 +206,9 @@ export function lanshan(b: Batch, look: Look, c: string): Worn {
         b.add(BODY.cord([[a - 0.17, y - 0.006], [a, y], [a + 0.17, y + 0.004]], 0.0036, { out: 0.0115, seg: 12 }), white);
     }
     return {
-        top: c, sleeve: 'long', trousers: '#1d2027', shoes: '#26262a',
+        top: c, sleeve: 'long', 
         cut: { to: 0.76, joint: 0.05, r: (t) => lerp(0.057, 0.076, smooth01(t * 1.25)), hang: (t) => 0.02 * t, dye: (t) => (t > 0.7 ? dark : t > 0.645 ? white : t > 0.615 ? c : t > 0.595 ? '#7fb4e8' : c), lining: white },
-        skirt: { line: [[0.169, 0.04], [0.179, -0.03], [0.188, -0.11], [0.192, -0.17]], dye: (a, v) => (v > 0.86 ? dark : v > 0.74 ? white : Math.abs(near(a, -1.55)) < 0.05 || Math.abs(near(a, 1.55)) < 0.05 ? dark : c) },
+        skirts: [{ line: [[0.169, 0.04], [0.179, -0.03], [0.188, -0.11], [0.192, -0.17]], dye: (a, v) => (v > 0.86 ? dark : v > 0.74 ? white : Math.abs(near(a, -1.55)) < 0.05 || Math.abs(near(a, 1.55)) < 0.05 ? dark : c) }],
     };
 }
 
@@ -213,7 +239,7 @@ export function poncho(b: Batch, _look: Look, c: string): Worn {
         const p = at(i / 66, 1, -0.002);
         b.add(cyl(0.0042, 0.0026, 0.04, 5), i % 2 ? w : c, { x: p.x, y: p.y - 0.017, z: p.z, rz: Math.sin(i * 7) * 0.12 });
     }
-    return { top: '#fbf8ee', sleeve: 'short', trousers: '#3b2f2a', shoes: '#7a4a2a' };
+    return { top: '#fbf8ee', sleeve: 'short' };
 }
 
 /** 立起來的羅紋領、袖口、下襬 */
@@ -258,7 +284,7 @@ export function sukajan(b: Batch, look: Look, c: string): Worn {
     bloom(0.088, 0.305, 0.95, '#ffffff');
     b.origin();
     return {
-        top: c, sleeve: 'long', sleeveColor: arm, trousers: '#2f3b57', shoes: '#f0f0f0',
+        top: c, sleeve: 'long', sleeveColor: arm,
         cut: { to: 0.93, r: (t) => (t > 0.86 ? 0.0405 : 0.046 + 0.004 * Math.sin(t * 34)), dye: (t, a) => (t > 0.86 ? (Math.floor((t - 0.86) * 60) % 2 ? arm : rib) : Math.abs(near(a, 0)) < 0.22 ? c : arm), lining: rib, joint: 0.057, kind: 'plastic' },
     };
 }
@@ -272,7 +298,7 @@ export function puffer(b: Batch, look: Look, c: string): Worn {
     b.add(BODY.sewn((u, v) => { const y = lerp(0.02, 0.35, v); return [BODY.side((u - 0.5) * 0.02, y), y]; }, 0.006, { cols: 3, rows: 14, lift: 0.029 }), line);
     for (const s of [-1, 1]) b.add(BODY.cord([[s * 0.5, 0.075], [s * 0.62, 0.105], [s * 0.72, 0.14]], 0.004, { out: 0.034 }), line);
     return {
-        top: c, sleeve: 'long', trousers: '#33373f', shoes: '#f0f0f0',
+        top: c, sleeve: 'long',
         cut: { to: 0.93, r: (t) => 0.043 + 0.021 * Math.abs(Math.sin((t / 0.93) * 6 * Math.PI)) ** 0.6, lining: line, joint: 0.069, kind: 'plastic' },
     };
 }
@@ -307,7 +333,7 @@ export function biker(b: Batch, look: Look, c: string): Worn {
     b.add(BODY.belt(0.022, 0.05, 0.0135, 48), dark, {}, 'plastic');
     b.add(new THREE.TorusGeometry(0.0185, 0.0036, 4, 4).rotateZ(Math.PI / 4).scale(1.25, 1.05, 1).applyMatrix4(BODY.on(0.34, 0.036, 0.018)), steel, {}, 'metal');
     return {
-        top: tee, sleeve: 'long', trousers: '#3b4a68', shoes: '#26262a', sleeveColor: c,
+        top: tee, sleeve: 'long', sleeveColor: c,
         cut: { to: 0.93, r: (t) => 0.0435 + 0.0018 * Math.sin(t * 40), lining: dark, joint: 0.057, kind: 'plastic' },
     };
 }

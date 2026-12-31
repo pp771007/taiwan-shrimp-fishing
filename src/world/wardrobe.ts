@@ -1,17 +1,22 @@
 /** 玩家自己的造型 → 一套衣服。店裡其他人的在 people.ts */
-import * as THREE from 'three';
-import { HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, WARM_SHIRTS, type BeardId, type HatId, type Look } from '../engine/look.ts';
-import { apron, belt, camo, checks, dots, fishingVest, flowers, highCollar, hood, jersey, neckband, overalls, placket, shirtCollar, shrimpPrint, tankNeck, varsity, waders, zip } from './clothes.ts';
-import { biker, hanbok, lanshan, poncho, puffer, sukajan, yukata } from './costumes.ts';
+import { AS_MADE, coverOf, DYES, HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, WARM_SHIRTS, type BeardId, type HatId, type Look } from '../engine/look.ts';
+import { apron, BODY, belt, dots, fishingVest, highCollar, hood, jersey, neckband, overalls, placket, shirtCollar, shrimpPrint, tankNeck, varsity, waders, zip } from './clothes.ts';
+import { biker, hanbok, lanshan, mix, poncho, puffer, sukajan, TAU, wrap, glow, yukata, type Worn } from './costumes.ts';
+import { aodai, prawnHood, prawnsuit, qipao, suit, tang } from './finery.ts';
 import { hair, hidesEars, lock } from './hair.ts';
-import { bambooHat, bucketHat, cap, crown, headcloth, helmet, noHat, prawnHat, schoolHat, toque, winBand, type Hat } from './hats.ts';
+import { bambooHat, beanie, beret, bucketHat, cap, crown, gat, headcloth, helmet, lionHat, noHat, pomeloHat, prawnHat, schoolHat, sombrero, toque, winBand, zongziHat, type Hat } from './hats.ts';
 import { Batch, lerp, smooth01 } from './kit.ts';
-import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
+import { blossom, bottomOf, socksOf, tartan } from './legs.ts';
+import { glasses, type Bodies, type Cut, type Half, type Lower, type Outfit } from './outfit.ts';
 import { Skull } from './skull.ts';
 
-const HAT: Record<HatId, Hat> = {
-    none: noHat, cap: cap('#d43f34', '#a3261f', false, '#fff6dc'), back: cap('#2f6fd0', '#f4efe2', true), bucket: bucketHat, bamboo: bambooHat, towel: headcloth,
-    school: schoolHat, band: winBand, helmet: helmet('#f4efe2', '#d43f34'), crown, prawn: prawnHat, toque,
+const shade = (c: string) => mix(c, '#000000', 0.3);
+/** 帽子照選的顏色做；沒選就是它原本的 */
+const HAT: Record<HatId, (c?: string) => Hat> = {
+    none: () => noHat, cap: (c = '#d43f34') => cap(c, c === '#d43f34' ? '#a3261f' : shade(c), false, '#fff6dc'), back: (c = '#2f6fd0') => cap(c, '#f4efe2', true), bucket: (c) => (c ? bucketHat(c, shade(c)) : bucketHat()),
+    bamboo: () => bambooHat, towel: (c) => (c ? headcloth(c, mix(c, '#000000', 0.12)) : headcloth()), school: () => schoolHat, band: (c) => (c ? winBand(c, c === '#d8362c' ? '#ffffff' : '#e02a1c') : winBand()),
+    helmet: (c = '#f4efe2') => helmet(c, c === '#d8362c' ? '#fffaf0' : '#d43f34'), beanie: (c = '#b3202a') => beanie(c, '#fbf3df'), beret: (c = '#b3202a') => beret(c),
+    crown: () => crown, prawn: () => prawnHat, toque: () => toque, gat: () => gat, sombrero: () => sombrero, lion: () => lionHat, zongzi: () => zongziHat, pomelo: () => pomeloHat,
 };
 
 export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
@@ -37,81 +42,104 @@ export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
     }
 }
 
-function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'cut' | 'skirt' | 'shoes' | 'piping' | 'sleeveColor' | 'rings' | 'cuff'>> {
+/** 花布的短袖：花樣從身體接到袖子上 */
+const printed = (dye: NonNullable<Cut['dye']>, lining: string, fine: Cut['fine'] = [64, 44], to = 0.42): Cut => ({ to, r: (t) => 0.0465 + 0.006 * t, dye, lining, joint: 0.0545, cap: lining, ...(fine && { fine }) });
+/** 迷彩：幾層波浪疊起來切成一塊一塊 */
+const blotch = (x: number, y: number) => Math.sin(x * 2.1 + Math.sin(y * 1.7) * 1.4) + Math.sin(y * 2.6 + Math.sin(x * 1.3 + 2) * 1.7) + 0.5 * Math.sin((x + y) * 4.3 + 1);
+/** 青蛙裝的褲管：寬寬的、膝蓋補一塊 */
+const waderLegs = (c: string): Cut => ({ to: 0.97, r: (t) => lerp(0.071, 0.074, t) + 0.002 * Math.sin(t * 40) * smooth01((t - 0.6) * 4), dye: (t, a) => (t > 0.44 && t < 0.62 && Math.abs(Math.atan2(Math.sin(a + Math.PI / 2), Math.cos(a + Math.PI / 2))) < 0.8 ? mix(c, '#000000', 0.16) : c), lining: '#2a2b32', kind: 'plastic', fine: [36, 40] });
+/** 吊帶褲的褲管：褲腳反摺 */
+const overallLegs = (c: string): Cut => ({ to: 0.98, r: (t) => (t > 0.9 ? 0.072 : lerp(0.07, 0.066, t)), dye: (t) => (t > 0.9 ? mix(c, '#ffffff', 0.3) : c), lining: mix(c, '#ffffff', 0.3) });
+
+function clothes(b: Batch, look: Look, c: string): Worn {
     const pale = PALE_SHIRTS.includes(look.topColor);
     const trim = pale ? '#20407e' : '#fffaf0';
-    const jeans = '#3f5478';
     /** 圍裙、青蛙裝裡面那件：跟外面的顏色分得開 */
     const under = look.topColor === 0 ? '#3b8bdb' : '#fbf8ee';
     const stripes = look.topColor === 0 ? '#ffffff' : '#d8362c';
     switch (look.top) {
         case 'stripe':
-            for (const y of [0.07, 0.14, 0.21, 0.28]) belt(b, y, 0.032, trim);
-            neckband(b, c);
-            return { top: c, sleeve: 'short', trousers: jeans };
+            // 海軍衫：細的、密的，袖子也有
+            for (let y = 0.045; y < 0.33; y += 0.032) belt(b, y, 0.014, trim);
+            neckband(b, trim);
+            return { top: c, sleeve: 'short', cut: printed((t) => ((t * 11.5) % 1 < 0.42 ? trim : c), c, [28, 60]) };
         case 'vest':
             tankNeck(b, SKINS[look.skin]!, trim);
-            return { top: c, sleeve: 'none', trousers: jeans };
-        case 'flower':
-            flowers(b, [pale ? '#e0483a' : '#ff8a5c', pale ? '#1f8f6a' : '#ffd23f', pale ? '#2f6fd0' : '#ffffff']);
+            return { top: c, sleeve: 'none' };
+        case 'flower': {
+            // 夏威夷衫：大朵的扶桑花跟葉子，花樣一直印到袖口
+            const [petals, leaf, heart] = [pale ? ['#e0483a', '#ff8a5c'] : ['#fffaf0', '#ffd9a8', '#ff9db4'], pale ? '#1f8f6a' : mix(c, '#0f3a2a', 0.6), '#ffc93c'] as const;
+            b.add(wrap(0.386, 0.012, () => 0.004, (a, y) => blossom((a / TAU) * 10, y * 11, c, petals, leaf, heart), 230, 86), c, {}, 'matte', glow);
+            placket(b, c, '#fff6dc', 0.02, 0.33, 4);
             shirtCollar(b, c);
-            return { top: c, sleeve: 'short', trousers: '#ddd2b4' };
+            return { top: c, sleeve: 'short', cut: printed((t, a) => blossom((a / TAU) * 3, t * 7 + 0.4, c, petals, leaf, heart), c) };
+        }
         case 'jacket':
             zip(b, '#cfd4d6');
             highCollar(b, c);
-            return { top: c, sleeve: 'long', trousers: c, piping: trim };
+            // 復古運動外套：胸前一條寬的撞色，袖子兩條邊
+            b.add(BODY.sewn((u, v) => [u * TAU, lerp(0.196, 0.256, v)], 0.0032, { cols: 48, rows: 4 }), trim);
+            belt(b, 0.174, 0.009, trim);
+            belt(b, 0.014, 0.03, mix(c, '#000000', 0.22), 'matte', 0.005);
+            return { top: c, sleeve: 'long', cut: { to: 0.94, r: (t) => (t > 0.88 ? 0.0405 : 0.047), dye: (t, a) => (t > 0.88 ? mix(c, '#000000', 0.22) : Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.2 || Math.abs(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - 0.42) < 0.09 ? trim : c), lining: c, cap: c, joint: 0.056, fine: [60, 40] } };
         case 'team':
             jersey(b, trim);
-            return { top: c, sleeve: 'short', trousers: '#23252d' };
+            return { top: c, sleeve: 'short' };
         case 'apron':
             apron(b, c);
             neckband(b, under);
-            return { top: under, sleeve: 'short', trousers: jeans };
+            return { top: under, sleeve: 'short' };
         case 'waders':
             waders(b, c);
             neckband(b, under);
-            return { top: under, sleeve: 'short', trousers: c, shoes: '#2a2b32' };
+            return { top: under, sleeve: 'short', pants: waderLegs(c), shoes: { id: 'rain', color: '#2a2b32' } };
         case 'print':
             if (WARM_SHIRTS.includes(look.topColor)) shrimpPrint(b, '#fff3d6', '#ffd9a0');
             else shrimpPrint(b, '#ff6a3c', '#ffa07a');
             neckband(b, c);
-            return { top: c, sleeve: 'short', trousers: jeans };
+            return { top: c, sleeve: 'short' };
         case 'dots':
             dots(b, trim);
             neckband(b, trim);
-            return { top: c, sleeve: 'short', trousers: jeans };
+            return { top: c, sleeve: 'short', cuff: trim };
         case 'polo':
             shirtCollar(b, trim, 0.034);
             placket(b, c, trim, 0.262, 0.366, 2);
             belt(b, 0.13, 0.016, trim);
-            return { top: c, sleeve: 'short', trousers: '#ddd2b4', rings: { color: trim, at: [0.36] } };
+            return { top: c, sleeve: 'short', rings: { color: trim, at: [0.36] } };
         case 'camo': {
-            const mix = (to: string, k: number) => `#${new THREE.Color(c).lerp(new THREE.Color(to), k).getHexString()}`;
-            camo(b, [mix('#1d2418', 0.45), mix('#f3ecd0', 0.35), mix('#3d2c1c', 0.7)]);
-            neckband(b, mix('#1d2418', 0.45));
-            return { top: c, sleeve: 'short', trousers: '#3a3f35' };
+            const toward = (to: string, k: number) => mix(c, to, k);
+            const tones = [toward('#1d2418', 0.5), toward('#f3ecd0', 0.38), toward('#3d2c1c', 0.72)] as const;
+            const patch = (x: number, y: number) => { const k = blotch(x, y); return k > 1.15 ? tones[0] : k < -1.05 ? tones[1] : Math.abs(k - 0.25) < 0.3 ? tones[2] : c; };
+            b.add(wrap(0.386, 0.012, () => 0.004, (a, y) => patch(Math.sin(a) * 2.6 + 4, y * 22 + Math.cos(a) * 2.6), 190, 74), c, {}, 'matte', glow);
+            neckband(b, tones[0]);
+            return { top: c, sleeve: 'short', cut: printed((t, a) => patch(Math.sin(a) * 1.4 + 9, t * 7 + Math.cos(a) * 1.4), c) };
         }
-        case 'plaid':
-            checks(b, pale ? '#7a4a3a' : '#20222a', pale ? '#ffffff' : '#ffe9b8');
+        case 'plaid': {
+            const [dark, thin] = [pale ? '#7a4a3a' : mix(c, '#101218', 0.8), pale ? '#ffffff' : '#ffe9b8'];
+            // 法蘭絨格子：直橫交叉的地方更深，袖子接著織
+            b.add(wrap(0.386, 0.012, () => 0.004, (a, y) => tartan((a / TAU) * 11, y * 10.5, c, dark, thin), 220, 86), c, {}, 'matte', glow);
             shirtCollar(b, c);
             placket(b, c, '#ffffff', 0.03, 0.362, 5);
-            return { top: c, sleeve: 'long', trousers: jeans, rings: { color: pale ? '#7a4a3a' : '#20222a', at: [0.2, 0.34, 0.48, 0.62, 0.76] } };
+            for (const s of [-1, 1]) b.add(BODY.patch(s * 0.072, 0.262, 0.052, 0.056, 0.004, 0.003), mix(c, dark, 0.35));
+            return { top: c, sleeve: 'long', cut: { ...printed((t, a) => (t > 0.86 ? mix(c, dark, 0.35) : tartan((a / TAU) * 3.4, t * 7.2, c, dark, thin)), c, [60, 80], 0.92), r: (t) => (t > 0.86 ? 0.0415 : 0.047) } };
+        }
         case 'hoodie':
             hood(b, c, trim);
-            return { top: c, sleeve: 'long', trousers: '#3c3f48' };
+            return { top: c, sleeve: 'long' };
         case 'pockets':
             fishingVest(b, c, pale ? '#7d705a' : '#23262c');
             neckband(b, under);
-            return { top: under, sleeve: 'short', trousers: '#8a8f63' };
+            return { top: under, sleeve: 'short' };
         case 'overalls':
             for (const y of [0.2, 0.25, 0.3]) belt(b, y, 0.02, stripes);
             overalls(b, c, trim);
             neckband(b, under);
-            return { top: under, sleeve: 'short', trousers: c, rings: { color: stripes, at: [0.2, 0.32] } };
+            return { top: under, sleeve: 'short', pants: overallLegs(c), rings: { color: stripes, at: [0.2, 0.32] } };
         case 'varsity':
             varsity(b, c, trim);
             shrimpPrint(b, trim, trim, [0.07, 0.262, 0.42]);
-            return { top: c, sleeve: 'long', trousers: jeans, sleeveColor: pale ? '#5a4636' : '#f4ead2', cuff: c, rings: { color: c, at: [0.88] } };
+            return { top: c, sleeve: 'long', sleeveColor: pale ? '#5a4636' : '#f4ead2', cuff: c, rings: { color: c, at: [0.88] } };
         case 'yukata': return yukata(b, look, c);
         case 'hanbok': return hanbok(b, look, c);
         case 'lanshan': return lanshan(b, look, c);
@@ -119,9 +147,14 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
         case 'sukajan': return sukajan(b, look, c);
         case 'puffer': return puffer(b, look, c);
         case 'biker': return biker(b, look, c);
+        case 'suit': return suit(b, look, c);
+        case 'qipao': return qipao(b, look, c);
+        case 'aodai': return aodai(b, look, c);
+        case 'tang': return tang(b, look, c);
+        case 'prawnsuit': return prawnsuit(b);
         default:
             neckband(b, trim);
-            return { top: c, sleeve: 'short', trousers: jeans };
+            return { top: c, sleeve: 'short' };
     }
 }
 
@@ -139,12 +172,15 @@ const CLOTHES = kept((l) => [l.top, l.topColor, l.skin].join(), (look) => {
     return { cloth, wear: clothes(cloth, look, SHIRTS[look.topColor]!) };
 });
 /** 頭髮、帽子、鬍子、眼鏡。眼鏡跟著眼睛的位置走 */
-const HEADWEAR = kept((l) => [l.shape, l.hair, l.hairColor, l.hat, l.beard, l.glasses, l.eyeGap, l.eyeY].join(), (look) => {
-    const [b, skull, c, hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[look.hat]];
-    hair(b, skull, look.hair, c, hat.press);
+const HEADWEAR = kept((l) => [l.shape, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat') !== null, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), (look) => {
+    // 布偶裝連帽子一起
+    const suited = coverOf(look, 'hat') !== null;
+    const [b, skull, c, hat]: [Batch, Skull, string, Hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[suited ? 'prawn' : look.hat](look.hatColor === AS_MADE ? undefined : DYES[look.hatColor])];
+    hair(b, skull, suited && look.hair !== 'none' ? 'short' : look.hair, c, hat.press);
+    if (suited) prawnHood(b);
     hat.put(b, skull);
     beard(b, skull, look.beard, c);
-    if (look.glasses !== 'none') glasses(b, skull, look, SPECS[look.glasses]);
+    if (look.glasses !== 'none') glasses(b, skull, look, { ...SPECS[look.glasses], ...(look.glassesColor !== AS_MADE && look.glasses !== 'flame' && { color: DYES[look.glassesColor]! }) });
     return b;
 });
 /** 身上、頭上的東西先做好，一次做一樣。都做好了回 `false` */
@@ -154,18 +190,34 @@ export function sew(look: Look): boolean {
     return due !== undefined;
 }
 
-const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true }, flame: { color: '#ff5a1c', lens: '#2b120c', square: true, flames: '#ffd23f' } } as const;
+const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true }, pilot: { color: '#c9a24a', lens: '#2f3a34', shape: 'pilot' }, heart: { color: '#ff4d7d', lens: '#7a1230', shape: 'heart' }, flame: { color: '#ff5a1c', lens: '#2b120c', square: true, flames: '#ffd23f' } } as const satisfies Record<string, Parameters<typeof glasses>[3]>;
 
 export function outfitOf(look: Look): Outfit {
     const c = HAIR_COLORS[look.hairColor]!;
     const { cloth, wear } = CLOTHES.of(look);
+    const { pants, shoes, gloves, skirts = [], ...top } = wear;
+    const legs = pants === undefined ? bottomOf(look) : { pants };
+    const below = 'skirts' in legs ? legs.skirts ?? [] : [];
+    const mine: Lower = {
+        pants: legs.pants, trim: 'trim' in legs ? legs.trim : undefined, socks: coverOf(look, 'socks') ? null : socksOf(look),
+        shoes: shoes ?? { id: look.shoes, color: DYES[look.shoesColor]! }, gloves: gloves ?? { id: look.gloves, color: DYES[look.glovesColor]! },
+    };
+    // 長衫底下又穿裙子：外面那件撐開一點，裡面的才不會穿出來
+    const over = below.length ? skirts.map((s) => ({ ...s, line: s.line.map(([r, y]) => [r + 0.03 * smooth01((0.06 - y) * 8), y] as const) })) : skirts;
     return {
-        skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: null, brow: c, earless: hidesEars(look.hair),
-        ...wear,
+        skin: SKINS[look.skin]!, tall: 1, wide: 1, shoes: null, mine, skirts: [...below, ...over], trousers: mix(legs.pants?.dye?.(0.02, 0.6) ?? below[0]?.dye(0, 0) ?? skirts[0]?.dye(0.5, 0.2) ?? DYES[look.bottomColor]!, '#000000', 0), brow: c, earless: hidesEars(look.hair),
+        ...top,
         face: look,
         dress({ head, body }: Bodies, only?: Half) {
             if (only !== 'head') body.take(cloth);
             if (only !== 'body') head.take(HEADWEAR.of(look));
         },
     };
+}
+/** 釣蝦的時候看得到的那隻手：手套、袖子跟身上這一套一樣 */
+export function grasp(look: Look): { skin: string; glove: Lower['gloves']; sleeve: { from: number; color: string } | null } {
+    const o = outfitOf(look);
+    const to = o.cut?.to ?? (o.sleeve === 'long' ? 0.94 : 0);
+    const color = o.cut?.dye ? mix(o.cut.dye(to - 0.01, 0.4), '#000000', 0) : o.cuff ?? o.sleeveColor ?? o.top;
+    return { skin: o.skin, glove: o.mine!.gloves, sleeve: to > 0.6 ? { from: 0.028 + (0.94 - to) * 0.3, color } : null };
 }

@@ -1,7 +1,9 @@
 /** 鞋子，跟光腳穿的藍白拖 */
 import * as THREE from 'three';
-import { box, cyl, lerp, smooth01, type Batch } from './kit.ts';
-import type { Outfit } from './outfit.ts';
+import type { ShoesId } from '../engine/look.ts';
+import { cloth, mix, TAU } from './costumes.ts';
+import { ball, box, cyl, lerp, smooth01, tube, type Batch } from './kit.ts';
+import type { Lower, Outfit } from './outfit.ts';
 
 /** 拖鞋底離地多高的地方是鞋墊 */
 const PAD = 0.025;
@@ -82,18 +84,146 @@ function band(): THREE.BufferGeometry {
     return skin(at.flat(), cut.length);
 }
 
+/** 玩家自己的鞋子要知道的：襪子什麼顏色、鞋筒套在小腿的哪一段 */
+export interface Shod {
+    shoes: Outfit['shoes'] | Lower['shoes'];
+    skin: string;
+    sock?: string | null;
+    shaft?: ((r: (t: number) => number, color: string, to?: number) => THREE.BufferGeometry) | undefined;
+}
+
+/** 鞋底的輪廓：腳跟窄、前面圓。`a`：0 是腳尖 */
+const rimOf = (w: number, l: number) => (a: number): readonly [x: number, z: number] => {
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    return [(w / 2) * Math.sign(s) * Math.abs(s) ** 0.72 * (0.93 + 0.07 * c), (l / 2) * Math.sign(c) * Math.abs(c) ** 0.8];
+};
+/** 鞋面多高：腳尖低、腳背高、腳跟再低一點 */
+const lastOf = (toe: number, mid: number) => (k: number) => (k > 0 ? lerp(mid, toe, smooth01(k * 1.25)) : lerp(mid, mid * 0.94, smooth01(-k)));
+type ShoeDye = (side: number, k: number, up: number) => string;
+/** 鞋面：順著輪廓圍一圈往上收。`dye`：`side` 往外側是正的、`k` 腳跟 -1 到腳尖 1、`up` 鞋底 0 到最上面 1 */
+function upper(side: number, w: number, l: number, h: (k: number) => number, dye: ShoeDye, y = 0): THREE.BufferGeometry {
+    const rim = rimOf(w, l);
+    const spot = (u: number, v: number) => {
+        const a = v * (Math.PI / 2);
+        const keep = Math.cos(a) ** 0.5;
+        const [x, z] = rim(u * TAU);
+        return { x: x * keep, z: z * keep, up: Math.sin(a) ** 0.85 };
+    };
+    return cloth((u, v) => {
+        const { x, z, up } = spot(u, v);
+        return new THREE.Vector3(x, y + h((z / l) * 2) * up * (1 - 0.25 * (x / (w / 2)) ** 2 * up), z);
+    }, (u, v) => { const { x, z, up } = spot(u, v); return dye((x / (w / 2)) * side, (z / l) * 2, up); }, 56, 22, true, true);
+}
+const slab = (w: number, l: number, h: number, y = 0) => sole(w, l, h).translate(0, y + h / 2, 0);
+
+type Cobbler = (b: Batch, c: string, side: number, o: Shod, at: (y?: number, z?: number, x?: number) => { x: number; y: number; z: number; s: number }) => void;
+/** 每一種鞋。大小照 19 公分長的做，鞋底在 y = 0；`at` 換到腳的位置 */
+const SHOES: Record<Exclude<ShoesId, 'slippers'>, Cobbler> = {
+    canvas(b, c, side, _o, at) {
+        b.add(slab(0.103, 0.2, 0.017), '#f6f1e2', at());
+        b.add(slab(0.1045, 0.201, 0.003, 0.011), mix(c, '#000000', 0.15), at());
+        b.add(upper(side, 0.097, 0.192, lastOf(0.034, 0.062), (_s, k, up) => (k > 0.62 && up < 0.97 ? '#fbf6e8' : c), 0.014), c, at());
+        laces(b, at, '#ffffff');
+        b.add(collar(0.047, 0.03), c, at(0.082, -0.03));
+        b.add(cyl(0.012, 0.012, 0.004, 14), '#fbf6e8', { ...at(0.078, -0.026, side * 0.047), rz: Math.PI / 2 });
+    },
+    runner(b, c, side, _o, at) {
+        // 厚底：前後翹，中間夾一條顏色
+        b.add(slab(0.111, 0.208, 0.013), '#2a2b32', at());
+        b.add(slab(0.112, 0.21, 0.02, 0.009), '#ffffff', at(), 'plastic');
+        b.add(slab(0.105, 0.19, 0.008, 0.026), mix(c, '#ffffff', 0.55), at());
+        b.add(upper(side, 0.098, 0.193, lastOf(0.036, 0.06), (s, k, up) => (up < 0.8 && Math.abs(s) > 0.5 && k > -0.45 && k < 0.42 && Math.abs((((k * 3.2 + up * 0.9) % 1) + 1) % 1 - 0.5) < 0.17 ? '#ffffff' : k > 0.55 || k < -0.72 ? mix(c, '#000000', 0.3) : c), 0.03), c, at());
+        laces(b, at, '#ffffff', 0.016);
+        b.add(collar(0.046, 0.016), mix(c, '#000000', 0.3), at(0.09, -0.034));
+    },
+    rain(b, c, side, o, at) {
+        b.add(slab(0.108, 0.205, 0.018), '#f3ead0', at(), 'plastic');
+        b.add(upper(side, 0.101, 0.196, lastOf(0.044, 0.07), (_s, k, up) => (k > 0.72 && up < 0.6 ? mix(c, '#ffffff', 0.25) : c), 0.014), c, at(), 'plastic');
+        b.add(o.shaft!((t) => 0.052 + 0.006 * smooth01((0.8 - t) * 4), c), c, {}, 'plastic');
+        b.add(o.shaft!(() => 0.0605, '#f3ead0', 0.61), c, {}, 'plastic');
+    },
+    clogs(b, c, side, o, at) {
+        b.add(slab(0.112, 0.204, 0.022), mix(c, '#ffffff', 0.25), at(), 'plastic');
+        b.add(bare(side).scale(0.84, 0.8, 0.9), o.sock ?? o.skin, at(0.02, -0.004), 'skin');
+        // 前面一個圓圓的罩子，上面一排洞
+        b.add(upper(side, 0.108, 0.2, (k) => (k > -0.12 ? lerp(0.064, 0.05, smooth01(k)) : lerp(0.064, 0.014, smooth01((-0.12 - k) * 6))), (s, k, up) => {
+            if (up < 0.72 || k < 0.02) return c;
+            const [x, z] = [s * 3.1, k * 6.5];
+            return Math.hypot(x - Math.round(x), (z - Math.round(z)) * 0.8) < 0.3 ? mix(c, '#000000', 0.62) : c;
+        }, 0.016), c, at(), 'plastic');
+        b.add(new THREE.TorusGeometry(0.05, 0.0075, 6, 20, Math.PI).rotateX(-Math.PI / 2 - 0.12).scale(1, 1, 1.35), mix(c, '#000000', 0.12), at(0.055, -0.03), 'plastic');
+        for (const s of [-1, 1]) b.add(cyl(0.009, 0.009, 0.006, 14), '#ffffff', { ...at(0.054, -0.028, s * 0.053), rz: Math.PI / 2 }, 'plastic');
+    },
+    geta(b, c, side, o, at) {
+        const wood = '#c98f52';
+        b.add(box(0.098, 0.013, 0.215, 0.006), wood, at(0.028));
+        for (const z of [-0.045, 0.04]) b.add(box(0.096, 0.024, 0.02, 0.003), '#a8713a', at(0.011, z));
+        b.add(bare(side), o.sock ?? o.skin, { ...at(0.034), s: at().s * 0.96 }, 'skin');
+        for (const s of [-1, 1]) b.add(tube([[s * 0.044, 0.036, -0.012], [s * 0.034, 0.082, 0.012], [s * 0.012, 0.075, 0.044], [-0.012 * side, 0.052, 0.066]], 0.0068, 18, 8), c, at());
+        b.add(ball(0.009, 10), mix(c, '#ffffff', 0.3), at(0.058, 0.064, -0.012 * side));
+    },
+    leather(b, c, side, _o, at) {
+        const dark = mix(c, '#000000', 0.55);
+        b.add(slab(0.098, 0.2, 0.01), dark, at());
+        b.add(box(0.076, 0.018, 0.06, 0.006), dark, at(0.009, -0.064));
+        b.add(upper(side, 0.092, 0.196, lastOf(0.034, 0.062), (_s, k, up) => (Math.abs(k - 0.42) < 0.035 && up < 0.99 ? dark : up < 0.1 ? dark : c), 0.01), c, at(), 'plastic');
+        laces(b, at, dark, 0, 3);
+        b.add(collar(0.046, 0.012), c, at(0.07, -0.034), 'plastic');
+    },
+    boots(b, c, side, o, at) {
+        const dark = mix(c, '#000000', 0.6);
+        b.add(slab(0.109, 0.206, 0.024), '#23211f', at());
+        for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) b.add(box(0.01, 0.014, 0.013, 0.003), '#23211f', at(0.009, i * 0.022, s * 0.0475));
+        b.add(slab(0.107, 0.203, 0.003, 0.022), '#e6b84a', at());
+        b.add(upper(side, 0.1, 0.194, lastOf(0.043, 0.066), () => c, 0.022), c, at(), 'plastic');
+        b.add(o.shaft!((t) => 0.05 + 0.003 * smooth01((0.9 - t) * 10), c), c, {}, 'plastic');
+        laces(b, at, dark, 0.012, 5);
+    },
+    embroidered(b, c, side, o, at) {
+        b.add(slab(0.096, 0.198, 0.012), '#f6f1e2', at());
+        b.add(bare(side).scale(0.82, 0.74, 0.88), o.sock ?? o.skin, at(0.012, -0.004), 'skin');
+        const gold = '#ffd76a';
+        // 鞋頭繡一朵牡丹，鞋口包一圈邊
+        b.add(upper(side, 0.095, 0.196, (k) => (k > 0.12 ? lerp(0.052, 0.042, smooth01(k)) : lerp(0.052, 0.034, smooth01((0.12 - k) * 5))), (s, k, up) => {
+            const [x, z] = [s * 0.9, (k - 0.52) * 1.9];
+            const [d, a] = [Math.hypot(x, z), Math.atan2(z, x)];
+            if (up > 0.25) {
+                if (d < 0.1) return gold;
+                if (d < 0.34 + 0.07 * Math.cos(a * 5)) return d < 0.22 ? '#ff86a8' : '#ffd9e2';
+                if (d < 0.62 && Math.abs(Math.sin(a * 2.5)) > 0.93) return '#57b06f';
+            }
+            return up < 0.12 ? gold : c;
+        }, 0.01), c, at());
+        b.add(new THREE.TorusGeometry(0.041, 0.004, 5, 28).rotateX(Math.PI / 2 - 0.12).scale(1, 1, 1.45), gold, at(0.048, -0.034));
+    },
+};
+/** 鞋口那一圈 */
+const collar = (r: number, h: number) => cyl(r, r * 1.04, h, 24, true);
+function laces(b: Batch, at: Parameters<Cobbler>[4], color: string, lift = 0, n = 4): void {
+    for (let i = 0; i < n; i++) {
+        const z = 0.052 - i * 0.0165;
+        b.add(tube([[-0.02, -0.004, 0], [0, 0.002, 0.002], [0.02, -0.004, 0]], 0.0034, 8, 6), color, { ...at(0.06 + lift + i * 0.0055, z), rx: 0.3 });
+    }
+}
+
 /** 一隻腳。`side` 是左腳還是右腳、`[w, h, l]` 是鞋子多大、`p` 是鞋子的正中間；拖鞋長 `slipper`，腳跟跟鞋子對齊 */
-export function foot(b: Batch, o: Pick<Outfit, 'shoes' | 'skin'>, side: number, [w, h, l]: readonly [number, number, number], p: { x?: number; y: number; z: number }, slipper = 0.226): void {
-    if (o.shoes) {
+export function foot(b: Batch, o: Shod, side: number, [w, h, l]: readonly [number, number, number], p: { x?: number; y: number; z: number }, slipper = 0.226): void {
+    if (typeof o.shoes === 'string') {
         b.add(box(w, h, l, h * 0.465, 3), o.shoes, p, 'plastic');
         return;
     }
+    if (o.shoes && o.shoes.id !== 'slippers') {
+        const s = l / 0.19;
+        SHOES[o.shoes.id](b, o.shoes.color, side, o, (y = 0, z = 0, x = 0) => ({ x: (p.x ?? 0) + x * s, y: p.y - h / 2 + y * s, z: p.z + z * s, s }));
+        return;
+    }
+    const c = o.shoes?.color ?? '#2f7fd0';
     const k = slipper / 0.226;
     const at = (y: number, z = 0) => ({ x: p.x ?? 0, y: p.y - h / 2 + y * k, z: p.z + (slipper - l) / 2 + z * k, s: k });
-    b.add(sole(0.108, 0.226, 0.014), '#2f7fd0', at(0.007), 'plastic');
+    b.add(sole(0.108, 0.226, 0.014), c, at(0.007), 'plastic');
     b.add(sole(0.106, 0.224, 0.012), '#f6f3e8', at(0.019), 'plastic');
-    b.add(bare(side), o.skin, at(PAD), 'skin');
-    // 腳踝：接到褲管或小腿裡面
-    b.add(cyl(0.058, 0.035, 0.085, 14, true), o.skin, at(0.0925, -0.046), 'skin');
-    b.add(band(), '#2a74cc', at(BAND.low), 'plastic');
+    b.add(bare(side), o.sock ?? o.skin, at(PAD), 'skin');
+    // 腳踝：接到褲管或小腿裡面。自己的腿是一整條畫到腳踝的，不用接
+    if (!o.shoes) b.add(cyl(0.058, 0.035, 0.085, 14, true), o.sock ?? o.skin, at(0.0925, -0.046), 'skin');
+    b.add(band(), mix(c, '#000000', 0.08), at(BAND.low), 'plastic');
 }
