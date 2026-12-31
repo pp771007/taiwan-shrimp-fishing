@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shiny } from './lamps.ts';
+import { rest } from './matrices.ts';
 
 export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow' | 'chem';
 
@@ -44,6 +45,11 @@ const FINISH: Record<Finish, () => THREE.Material> = {
     /** 螢光棒：不用電，停電一樣亮 */
     chem: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
+/**
+ * 一次畫一群的（`InstancedMesh`）用自己的一份：跟單獨畫的共用一份的話，three 每一格都要來回換畫法，換一次就重查一遍
+ */
+let flock: THREE.Material | null = null;
+export const flocking = () => (flock ??= FINISH.plastic());
 const made = new Map<Finish, THREE.Material>();
 export function finish(kind: Finish): THREE.Material {
     let mat = made.get(kind);
@@ -265,6 +271,7 @@ export class Batch {
             const lit = kind === 'glow' || kind === 'chem';
             mesh.castShadow = shadow && !lit;
             mesh.receiveShadow = !lit;
+            rest(mesh);
             group.add(mesh);
         }
         return group;
@@ -383,6 +390,16 @@ function expose(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Ca
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
     renderer.setClearColor(old.color, old.alpha);
+}
+
+/** 拍照的畫法跟店裡的不一樣，先叫顯示卡準備。叫的當下就排進去了，場景可以馬上收；大家同時準備，比拍到才一個一個等快 */
+export function brew(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): Promise<unknown> {
+    const target = film(1);
+    renderer.setRenderTarget(target);
+    const ready = renderer.compileAsync(scene, cam);
+    renderer.setRenderTarget(null);
+    target.dispose();
+    return ready;
 }
 
 /**

@@ -8,19 +8,20 @@ import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts'
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
-import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
+import { brew, chase, finish, lerp, onWall, scatter, smooth01, studio, texturedPlane } from './kit.ts';
 import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
 import { Coals, DISH_Z } from './coals.ts';
 import { GOOD, sideLook, type Grill } from '../engine/grill.ts';
 import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
-import { Dog, Person } from './people.ts';
+import { Dog, Person, brewPortrait } from './people.ts';
 import { grasp } from './wardrobe.ts';
 import { glance, halfWidth, pourSpot } from './glance.ts';
 import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
+import { frugal, rest } from './matrices.ts';
 import { Mirror } from './mirror.ts';
 import { Stroll } from './stroll.ts';
 import { FLOAT_TOP } from './floats.ts';
@@ -385,6 +386,8 @@ export class World {
             this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root, this.coals.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
         );
+        rest(this.kingFrame, this.roll, this.mirror.root, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.crumbs.mesh);
+        frugal(scene);
         this.tackle.root.visible = false;
         this.resize();
     }
@@ -395,19 +398,28 @@ export class World {
     async warmUp(): Promise<void> {
         // 實心、半透明各留一隻看不見的，編好的才不會被回收。公蝦常常第一隻就來，也先捏好；網子裡上次留下的，隨時會拿去烤
         const early: Pick<Catch, 'species' | 'color'>[] = [{ species: 'female' }, { species: 'male' }, { species: 'soft' }, ...this.game.save.net];
+        const spares: THREE.Object3D[] = [];
+        const { renderer } = this;
+        const shoot = studio(this.env);
         for (const { species, color } of new Map(early.map((c) => [`${c.species}:${c.color ?? ''}`, c])).values()) {
             const spare = new Shrimp(species, 50, color);
             spare.root.visible = false;
-            this.scene.add(spare.root);
+            shoot.add(spare.root);
+            spares.push(spare.root);
         }
+        // 獎品照片用的
+        for (const kind of ['matte', 'plastic', 'glow'] as const) shoot.add(new THREE.Mesh(new THREE.PlaneGeometry(), finish(kind)));
+        const photos = [brew(renderer, shoot, this.booth.camera)];
+        this.scene.add(...spares);
         const model = new Person('uncle', 'stand');
+        photos.push(brewPortrait(renderer, model));
         model.root.visible = false;
         this.booth.scene.add(model.root);
         this.booth.make(this.look ?? PLAIN);
         this.scene.traverse((o) => {
             if (o instanceof THREE.Light) o.layers.enable(FRESH);
         });
-        await Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.booth.scene, this.booth.camera)]);
+        await Promise.all([...photos, renderer.compileAsync(this.scene, this.camera), renderer.compileAsync(this.booth.scene, this.booth.camera)]);
         this.rehearse(this.scene, this.camera);
         this.rehearse(this.booth.scene, this.booth.camera);
         this.rehearsed = true;

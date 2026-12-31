@@ -10,7 +10,7 @@ import { foot } from './feet.ts';
 import { glove } from './gloves.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
-import { Batch, Roll, advance, ball, box, chase, cyl, lathe, pill, ring, rush, snapshot, tube, type Work } from './kit.ts';
+import { Batch, Roll, advance, ball, box, brew, chase, cyl, lathe, pill, ring, rush, snapshot, tube, type Work } from './kit.ts';
 import { hips, legSit, legWalk, legsStand, skirtsOn } from './legs.ts';
 import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
@@ -683,6 +683,8 @@ function frame<T>(person: Person, crop: Crop, turn: number, shoot: (scene: THREE
     studio.remove(person.root);
     return shot;
 }
+/** 開店時先把大頭照的畫法準備好，借 `person` 站一下 */
+export const brewPortrait = (renderer: THREE.WebGLRenderer, person: Person) => frame(person, 'face', 0, (scene, cam) => brew(renderer, scene, cam));
 function sitting(who: PersonId | Look, px: number): Person {
     const person = new Person(who, 'stand', px);
     person.tick(0.016, 0.2, false);

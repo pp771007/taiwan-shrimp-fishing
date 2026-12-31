@@ -105,8 +105,11 @@ export class Mirror {
         renderer.autoClear = false;
         scene.background = null;
         shadowMap.needsUpdate = false;
-        this.root.visible = signs.visible = false;
         for (const o of close) o.visible = true;
+        // 位置算一次，倒影和店裡都用。要在牌子收起來之前算
+        scene.updateMatrixWorld();
+        scene.matrixWorldAutoUpdate = false;
+        this.root.visible = signs.visible = false;
 
         this.aim(camera, part, size);
         const ratio = renderer.getPixelRatio();
@@ -131,8 +134,6 @@ export class Mirror {
         for (const o of close) o.visible = false;
         shadowMap.needsUpdate = old.shadow;
         renderer.clearDepth();
-        // 東西的位置剛剛算過了
-        scene.matrixWorldAutoUpdate = false;
         renderer.render(scene, camera);
         scene.matrixWorldAutoUpdate = true;
         scene.background = wall;

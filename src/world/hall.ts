@@ -8,6 +8,7 @@ import { BINS, CALENDAR, CEILING_Y, CRATES, DOOR, EXTINGUISHER, FLOOR_Y, FOAM, F
 import { Batch, angle, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, ring, scatter, splay, texturedPlane, tube } from './kit.ts';
 import { machines, type Machines } from './machines.ts';
 import { Street } from './street.ts';
+import { rest } from './matrices.ts';
 import { FONT, Television, Ticker, calendarPage, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
 
 const RED = '#e02b22';
@@ -62,11 +63,13 @@ function corrugated(w: number, h: number, color: string, cuts = 4): THREE.Buffer
     return geo;
 }
 
+/** 人和桌椅先畫，後面的牆才知道哪裡被擋住、不用算 */
+const BEHIND = 0.4;
 function shell(group: THREE.Group): void {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z * 2).rotateX(-Math.PI / 2), shiny(new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.38, metalness: 0.05, envMapIntensity: 0.8 })));
     floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
-    // 大半塊壓在池子底下，最後畫，被擋住的就不用算
+    // 大半塊壓在池子底下，最後畫，被擋住的就不用算。牆和屋頂也是
     floor.renderOrder = 0.5;
     group.add(floor);
 
@@ -78,6 +81,7 @@ function shell(group: THREE.Group): void {
         const iron = new THREE.Mesh(corrugated(w, upper, '#d8ddcf'), wallMat);
         iron.position.y = FLOOR_Y + 1.15 + upper / 2;
         iron.receiveShadow = true;
+        iron.renderOrder = BEHIND;
         g.add(iron);
         g.position.set(x, 0, z);
         g.rotation.y = ry;
@@ -118,14 +122,18 @@ function shell(group: THREE.Group): void {
         steel.add(box(0.07, 0.07, ROOM.z * 2, 0), '#5d6f6c', { x, y: CEILING_Y - 0.42 });
         for (let i = -6; i <= 6; i++) steel.add(box(0.035, 0.42, 0.035, 0), '#5d6f6c', { x, y: CEILING_Y - 0.27, z: i * 0.8, rx: i % 2 ? 0.85 : -0.85 });
     }
-    group.add(steel.build(false));
+    const frame = steel.build(false);
+    group.add(frame);
     for (const x of [-1, 1]) for (const z of [-1, 1]) b.add(box(0.16, height, 0.16, 0.01), '#5d6f6c', { x: x * (ROOM.x - 0.1), y: (CEILING_Y + FLOOR_Y) / 2, z: z * (ROOM.z - 0.1) });
-    group.add(b.build(false));
+    const skirts = b.build(false);
+    group.add(skirts);
+    for (const m of [...frame.children, ...skirts.children]) m.renderOrder = BEHIND;
 
     // 屋頂離得遠、又被燈光切得很碎，少切一段看不出來，省下的時間很可觀
     const roof = new THREE.Mesh(corrugated(ROOM.x * 2, ROOM.z * 2, '#8e9b94', 3), wallMat);
     roof.rotation.x = Math.PI / 2;
     roof.position.y = CEILING_Y;
+    roof.renderOrder = BEHIND;
     group.add(roof);
 }
 
@@ -803,6 +811,9 @@ export function buildHall(): Hall {
     const street = new Street();
     group.add(street.root);
     const spinning = fans(group);
+
+    // 會轉的只有電風扇和鐘的指針。裡面有東西會動的（櫃台、機台、街上）不受影響，不動的只是最外面那一層
+    rest(group, ...group.children.filter((o) => !spinning.includes(o) && !hands.some((h) => h === o)));
 
     const full = halos.map((h) => (h.material as THREE.MeshBasicMaterial).opacity);
     const glowMat = finish('glow') as THREE.MeshBasicMaterial;
