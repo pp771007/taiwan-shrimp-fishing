@@ -23,6 +23,7 @@ import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { frugal, rest } from './matrices.ts';
 import { Mirror } from './mirror.ts';
+import { Plate, STILL } from './plate.ts';
 import { Stroll } from './stroll.ts';
 import { FLOAT_TOP } from './floats.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
@@ -45,6 +46,9 @@ const TAP_PX = 44;
 const TAP_REACH_M = 30;
 /** 坐下去的時候，鏡頭離眼睛這麼近就不畫自己 */
 const INSIDE_M = 0.9;
+/** 鏡頭離目的地這麼近就算到了 */
+const ARRIVED_M = 1e-4;
+const ARRIVED_DEG = 0.003;
 /** 走路時鏡頭擦過坐著的人，這麼近就先不畫，不然整個畫面都是他的後腦勺 */
 const BRUSH_M = 0.95;
 /** 坐著的人頭多高 */
@@ -231,6 +235,8 @@ export class World {
     /** 選位子時在店裡走 */
     readonly stroll = new Stroll();
     private readonly mirror = new Mirror();
+    /** 鏡頭停住的時候，不會動的只拍一次 */
+    private readonly plate: Plate;
     /** 這台照鏡子太吃力，整場都用不會動的玻璃 */
     private dull = false;
     /** 離鏡頭太近、這一格不畫的人 */
@@ -388,6 +394,8 @@ export class World {
         );
         rest(this.kingFrame, this.roll, this.mirror.root, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.crumbs.mesh);
         frugal(scene);
+        this.plate = new Plate(scene, this.hall.group, [this.hemi, this.sun, this.signLight, this.warm]);
+        this.camera.layers.enable(STILL);
         this.tackle.root.visible = false;
         this.resize();
     }
@@ -421,6 +429,7 @@ export class World {
         });
         await Promise.all([...photos, renderer.compileAsync(this.scene, this.camera), renderer.compileAsync(this.booth.scene, this.booth.camera)]);
         this.rehearse(this.scene, this.camera);
+        this.plate.rehearse(this.renderer, this.scene, this.camera);
         this.rehearse(this.booth.scene, this.booth.camera);
         this.rehearsed = true;
     }
@@ -1054,7 +1063,8 @@ export class World {
         }
         this.mirror.on = this.view === 'seats' && this.quality !== 'low' && !this.dull;
         this.mirror.tick(dt, this.camera.position);
-        this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs);
+        this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs, () => this.plate.draw(this.renderer, this.scene, this.camera, this.hemi.intensity + this.warm.intensity * 100));
+        if (this.mirror.live) this.plate.skip();
     }
 
     private brushPast(): readonly THREE.Object3D[] {
@@ -1266,6 +1276,12 @@ export class World {
             pose.pos.lerp(want.pos, k);
             pose.look.lerp(want.look, k);
             pose.fov = lerp(pose.fov, want.fov, k);
+            // 差不到十分之一個畫素就直接到，不然永遠差一點點、停不下來
+            if (pose.pos.distanceToSquared(want.pos) < ARRIVED_M ** 2 && pose.look.distanceToSquared(want.look) < ARRIVED_M ** 2 && Math.abs(pose.fov - want.fov) < ARRIVED_DEG) {
+                pose.pos.copy(want.pos);
+                pose.look.copy(want.look);
+                pose.fov = want.fov;
+            }
         }
         if (this.snap || hop?.done === 1) this.hop = null;
         this.snap = false;
