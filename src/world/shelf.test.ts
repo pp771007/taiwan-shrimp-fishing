@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
+import { PLAIN, lookKey, type Look } from '../engine/look.ts';
 import { Batch, ball, box } from './kit.ts';
 import { fresh, pack, shelved, stockUp } from './shelf.ts';
 
@@ -21,4 +22,10 @@ test('拿現成的跟重新捏的一模一樣', () => {
     const again = shelved('x', make);
     expect((again[0]!.children[0] as THREE.Mesh).geometry.userData.kept).toBe(true);
     expect(looks(again)).toEqual(plain);
+});
+
+test('同一個長相，欄位順序不同也是同一個名字', () => {
+    const turned = Object.fromEntries(Object.entries(PLAIN).reverse()) as unknown as Look;
+    expect(lookKey(turned)).toBe(lookKey(PLAIN));
+    expect(lookKey({ ...PLAIN, skin: PLAIN.skin + 1 })).not.toBe(lookKey(PLAIN));
 });

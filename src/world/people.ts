@@ -1,7 +1,7 @@
 /** 店裡的人：同一副 Q 版骨架，靠髮型、衣服、配件認人 */
 import * as THREE from 'three';
 import type { NpcId } from '../engine/game.ts';
-import { coverOf, type Look } from '../engine/look.ts';
+import { coverOf, lookKey, type Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
 import { FEATURES, Face, ears, featuresOf, nose, type Features } from './face.ts';
 import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
@@ -315,7 +315,7 @@ export class Person {
     constructor(who: PersonId | Look, private readonly stance: Stance = 'sit', private photo?: number, twin?: Person | null) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
         this.worn = typeof who === 'string' ? null : { ...who };
-        const key = `person:${typeof who === 'string' ? who : JSON.stringify(who)}:${stance}:${photo === undefined ? '' : 'photo'}`;
+        const key = `person:${typeof who === 'string' ? who : lookKey(who)}:${stance}:${photo === undefined ? '' : 'photo'}`;
         const { o, f, wear } = shelved(key, () => {
             const o = typeof who === 'string' ? OUTFITS[who] : rush(sew(who));
             const f = featuresOf(o.face);

@@ -7,7 +7,7 @@ import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds
 import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { Grill, isPretty, sideLook } from '../engine/grill.ts';
-import { CLOSET, coverOf, put, rolledUp, wearOf, type Me, type Wear, type WearKind } from '../engine/look.ts';
+import { CLOSET, coverOf, lookKey, put, rolledUp, wearOf, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import { Claw } from '../engine/claw.ts';
 import { goodOf, goods, isSnack, snackFor, stakes, type Good, type Trade } from '../engine/ways.ts';
 import { Rng } from '../engine/rng.ts';
@@ -1474,7 +1474,7 @@ export class Session {
     }
     /** 換了造型就是另一張 */
     private faceKey(id: PersonId | 'me'): string {
-        return id === 'me' ? JSON.stringify(this.g.value.save.me.look) : id;
+        return id === 'me' ? lookKey(this.g.value.save.me.look) : id;
     }
     private pose(id: PersonId | 'me', now = false): Promise<string> {
         return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);

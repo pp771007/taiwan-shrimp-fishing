@@ -136,6 +136,7 @@ const SHRIMP_DEEP_M = 0.45;
 const AIM_S = 1 / 66;
 /** 一秒六十格是順的；掉到五十六格以下，會動的字就看得出一頓一頓 */
 const SLOW_S = 1 / 56;
+const TURNING_S = 1 / 50;
 /** 量這麼久就決定：再久的話，換一個畫面頭幾秒都是頓的 */
 const LAP_S = 1.2;
 /** 剛調完那一下一定會頓，不算 */
@@ -1638,7 +1639,8 @@ export class World {
         if (lap.secs < LAP_S) return;
         const pace = lap.secs / lap.frames;
         lap.frames = lap.secs = 0;
-        if (pace < SLOW_S) return;
+        // 坐著的時候鏡頭轉一下就停，停了只要畫一半的東西：差一點點就忍一下，不要為了那一兩秒整場變糊
+        if (pace < (this.view === 'fish' && !this.plate.live ? TURNING_S : SLOW_S)) return;
         // 先不照鏡子，還是慢才降解析度
         if (this.mirror.live && !this.dull) {
             this.dull = true;

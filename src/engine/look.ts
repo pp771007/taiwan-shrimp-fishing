@@ -263,3 +263,6 @@ export function cleanMe(raw: unknown): Me {
         },
     };
 }
+
+/** 同一個長相一定排成同一串字：存檔讀回來，欄位的順序會不一樣 */
+export const lookKey = (look: Look): string => JSON.stringify(Object.entries(look).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
