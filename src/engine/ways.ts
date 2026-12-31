@@ -34,14 +34,15 @@ export function lacking(save: Save, way: Way): Skin[] {
 /** 還差多少才開放，0 是到了 */
 export const WAITS: Record<WayId, (save: Save) => number> = {
     claw: (s) => Math.max(0, CLAW_FROM_CAUGHT - s.stats.caught),
-    trade: (s) => Math.max(0, TRADE_FROM_CAUGHT - s.stats.caught),
+    // 真的有人開口了才算開放
+    trade: (s) => (offers(s).length ? 0 : Math.max(1, TRADE_FROM_CAUGHT - s.stats.caught)),
 };
 export const WAY_IDS = Object.keys(WAITS) as WayId[];
 export const feastReady = (s: Save) => s.playedMs >= FEAST_FROM_MS;
 /** 這個地方開放了沒。還沒開放的，從那裡來的東西也先不擺出來 */
 export const isOpen = (save: Save, way: Way): boolean => (way in FEASTS ? feastReady(save) : way === 'duel' ? save.stats.caught >= DUEL_FROM_CAUGHT : save.ways.includes(way as WayId));
 
-/** 客人想要什麼蝦、拿什麼來換。每個人換一次 */
+/** 客人想要什麼蝦、拿什麼來換。看到你釣到那種蝦才開口，每個人換一次 */
 export interface Trade {
     who: NpcId;
     want: SpeciesId;
@@ -56,10 +57,20 @@ export const TRADES: readonly Trade[] = [
     { who: 'teacher', want: 'soft', count: 2, get: { kind: 'top', id: 'aodai' } },
     { who: 'rider', want: 'kuruma', count: 2, get: { kind: 'hair', id: 'dreads' } },
 ];
-/** 現在有誰要換：還沒換過，而且他要的那種蝦已經釣到過 */
-export function offers(save: Save): Trade[] {
+const waiting = (save: Save): Trade[] => {
     const left = lacking(save, 'trade').map(skinKey);
-    return TRADES.filter((t) => save.dex[t.want] && left.includes(skinKey(t.get)));
+    return TRADES.filter((t) => left.includes(skinKey(t.get)));
+};
+/** 現在誰要換：一次最多一個人，換完才輪到下一個 */
+export const offers = (save: Save): Trade[] => waiting(save).filter((t) => t.who === save.asker);
+/** 剛釣到這種蝦，被誰看到了：沒有別人在等、離上一次換夠久了，才會開口 */
+export const spotted = (save: Save, species: SpeciesId): Trade | undefined =>
+    save.stats.caught < save.askFrom || offers(save).length ? undefined : waiting(save).find((t) => t.want === species);
+/** 舊存檔裡一次好幾個人在等：留下已經幫他存最多蝦的那一個 */
+export function pickAsker(save: Save): NpcId | null {
+    const saved = (t: Trade) => save.net.filter((c) => c.species === t.want).length / t.count;
+    const best = waiting(save).reduce<Trade | null>((a, t) => (saved(t) > (a ? saved(a) : 0) ? t : a), null);
+    return best?.who ?? null;
 }
 
 /** 店裡的人來找你比的時候拿什麼出來賭，第一次比贏就給你。`fromRank`：你贏過榜上幾個人，他才會來找你 */
