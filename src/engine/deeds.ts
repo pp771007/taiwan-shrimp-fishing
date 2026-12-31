@@ -59,7 +59,7 @@ export const DEEDS: readonly (Deed & { id: DeedId })[] = LIST;
 export const deedOf = (id: DeedId) => DEEDS.find((d) => d.id === id)!;
 export const flairName = ({ kind, id }: FlairSkin): string => FLAIR[kind].find((x) => x.id === id)!.name;
 
-/** 這個樣子能不能用：本來就有的，或是做到那一項成就 */
-export function hasFlair(done: readonly DeedId[], kind: FlairKind, id: string): boolean {
-    return id === 'plain' || DEEDS.some((d) => d.reward.kind === kind && d.reward.id === id && done.includes(d.id));
+/** 這個樣子能不能用：本來就有的、做到那一項成就的，或是夾到、換到收在衣櫃裡的 */
+export function hasFlair(done: readonly DeedId[], kind: FlairKind, id: string, closet: readonly string[] = []): boolean {
+    return id === 'plain' || closet.includes(`${kind}:${id}`) || DEEDS.some((d) => d.reward.kind === kind && d.reward.id === id && done.includes(d.id));
 }

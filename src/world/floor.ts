@@ -1,6 +1,6 @@
 /** 店裡的地板：哪裡走得過去、怎麼繞過去 */
 import { POOL, SEATS, type Seat } from '../engine/pool.ts';
-import { BINS, COUNTER, CRATES, EXTINGUISHER, FOAM, FRIDGE, GRILL, MOP, RIM_W, ROOM, SINK, SPARES } from './layout.ts';
+import { BINS, CLAW_AT, COUNTER, CRATES, EXTINGUISHER, FOAM, FRIDGE, GRILL, MOP, RIM_W, ROOM, SINK, SPARES } from './layout.ts';
 
 export interface Spot {
     x: number;
@@ -29,7 +29,7 @@ const SOLIDS: readonly Solid[] = [
     { x: GRILL.x, z: GRILL.z, hx: 0.87, hz: 0.45 },
     // 兩台電動、夾娃娃機
     { x: -4.43, z: ROOM.z - 0.46, hx: 0.85, hz: 0.5, tall: true },
-    { x: 3.6, z: ROOM.z - 0.52, hx: 0.45, hz: 0.44, tall: true },
+    { ...CLAW_AT, hx: 0.45, hz: 0.44, tall: true },
     // 睡在門邊的狗
     { x: 2.5, z: ROOM.z - 1.0, hx: 0.3, hz: 0.28 },
     { x: EXTINGUISHER.x, z: EXTINGUISHER.z, hx: EXTINGUISHER.w / 2 + 0.02, hz: EXTINGUISHER.d / 2 + 0.02 },

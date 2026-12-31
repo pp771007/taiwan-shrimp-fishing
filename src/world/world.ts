@@ -13,7 +13,7 @@ import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
 import { Coals, DISH_Z } from './coals.ts';
 import { GOOD, sideLook, type Grill } from '../engine/grill.ts';
-import { COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
+import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
 import { Dog, Person } from './people.ts';
 import { grasp } from './wardrobe.ts';
@@ -32,7 +32,9 @@ const GRILL_LIE_Y = GRILL.top + 0.082;
 /** 手機直拿的時候，烤網從正中間往旁邊至少看得到多遠（公尺） */
 const GRILL_SEE_M = 0.29;
 
-export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill';
+/** 夾娃娃機的玻璃有多寬（一半） */
+const CLAW_HALF_M = 0.44;
+export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'claw';
 const TITLE_EYE = { x: 0.35, z: 4.75 };
 /** 橫著拿的手機高度到這裡為止，成績單放右邊（CatchCard.vue 的 @media） */
 const SIDEWAYS_PX = 440;
@@ -530,9 +532,10 @@ export class World {
         if (view === this.view) return;
         const { pos, look, fov } = this.pose;
         this.hop = { pos: pos.clone(), ...facing(pos, look), fov, done: 0, secs: 0 };
-        if (view === 'seats') this.stroll.enter(this.view === 'look' || this.view === 'grill' ? 'here' : (this.view === 'fish' && this.sat) || 'counter');
+        if (view === 'seats') this.stroll.enter(this.view === 'look' || this.view === 'grill' || this.view === 'claw' ? 'here' : (this.view === 'fish' && this.sat) || 'counter');
         else this.stroll.leave();
         this.view = view;
+        this.hall.games.playing(view === 'claw');
         this.remeasure();
         // 要跟老闆講話，他就得在櫃台
         if (view === 'counter' || view === 'title') this.pour.stop();
@@ -633,7 +636,7 @@ export class World {
         // 牌子跟東西本身都點得到
         const things = stroll.spots.flatMap(({ id, at }): { id: number | Place; spot: THREE.Vector3 }[] => {
             if (typeof id === 'number' && this.taken(id)) return [];
-            const bodies = typeof id === 'number' ? [[SEATS[id]!.x, STOOL_Y, SEATS[id]!.z] as const] : id === 'grill' ? [-0.5, 0, 0.5].map((dx) => [GRILL.x + dx, GRILL.top, GRILL.z] as const) : [];
+            const bodies = typeof id === 'number' ? [[SEATS[id]!.x, STOOL_Y, SEATS[id]!.z] as const] : id === 'grill' ? [-0.5, 0, 0.5].map((dx) => [GRILL.x + dx, GRILL.top, GRILL.z] as const) : id === 'claw' ? [0.6, 1.2].map((y) => [CLAW_AT.x, FLOOR_Y + y, CLAW_AT.z] as const) : [];
             return [at.clone(), ...bodies.map((p) => new THREE.Vector3(...p))].map((spot) => ({ id, spot }));
         });
         for (const { id, spot } of things) {
@@ -1122,6 +1125,12 @@ export class World {
             const perM = this.width / 2 / GRILL_SEE_M;
             const far = pos.distanceTo(look);
             this.want.fov = tall ? Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(this.height / (2 * far * perM)))) : 44;
+        } else if (this.view === 'claw') {
+            // 從斜上方看進玻璃裡，前後才分得出來。整台的寬度要放得進畫面
+            pos.set(CLAW_AT.x, FLOOR_Y + 1.58, CLAW_AT.z - (tall ? 1.75 : 1.5));
+            look.set(CLAW_AT.x, FLOOR_Y + (tall ? 0.9 : 1.08), CLAW_AT.z);
+            const wide = THREE.MathUtils.radToDeg(2 * Math.atan((CLAW_HALF_M / (1.75 - 0.4)) * (this.height / this.width)));
+            this.want.fov = tall ? Math.min(76, Math.max(46, wide)) : 46;
         } else this.seatCamera(tall);
     }
 

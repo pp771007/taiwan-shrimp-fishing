@@ -4,7 +4,7 @@ import type { Look } from '../engine/look.ts';
 import { SEATS, type Seat } from '../engine/pool.ts';
 import { LENS_M, START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
 import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
-import { COUNTER, FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
+import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { FONT } from './signs.ts';
 
@@ -56,11 +56,12 @@ const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
 const MARK_S = { drop: 0.18, fade: 0.18, least: 0.45 };
 
 /** 椅子以外走得到、有事可做的地方 */
-export type Place = 'mirror' | 'grill' | 'board' | 'counter';
+export type Place = 'mirror' | 'grill' | 'board' | 'counter' | 'claw';
 interface Stop {
     id: Place;
-    /** 站在哪裡，都面向後面那道牆 */
     stand: Spot;
+    /** 面向門口；沒寫的都面向後面那道牆 */
+    front?: true;
     /** 牌子浮在哪裡 */
     tag: THREE.Vector3;
     draw: (g: CanvasRenderingContext2D, x: number, y: number) => void;
@@ -75,6 +76,7 @@ const PLACES: readonly Stop[] = [
     { id: 'board', stand: { x: ROLL.x, z: ROLL.z + 1 }, tag: new THREE.Vector3(ROLL.x, ROLL.y + ROLL.h / 2 + 0.06, ROLL.z + 0.2), draw: drawPodium },
     // 對面就是椅子，太早算的話站在椅子後面會坐不下去
     { id: 'counter', stand: { x: COUNTER.x, z: COUNTER.z + 0.58 }, tag: new THREE.Vector3(COUNTER.x + 0.02, FLOOR_Y + 1.84, COUNTER.z - 0.4), draw: drawCoin, wide: 0.95, reach: 0.5 },
+    { id: 'claw', stand: { x: CLAW_AT.x, z: CLAW_AT.z - 0.78 }, tag: new THREE.Vector3(CLAW_AT.x, FLOOR_Y + 2.08, CLAW_AT.z - 0.42), draw: drawClaw, front: true },
 ];
 /** 一塊牌子對一個地方，椅子排前面 */
 const TAGS = SEATS.length + PLACES.length;
@@ -146,6 +148,34 @@ function drawCoin(g: CanvasRenderingContext2D, x: number, y: number): void {
     g.lineCap = 'round';
     g.stroke(new Path2D('M19 18h10M17 24h14M21.5 24c0 5-2 6-4 7M26.5 24v5c0 2 4 2 4.5-.5'));
     g.restore();
+}
+
+/** 三支爪子夾著一個禮盒 */
+function drawClaw(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.strokeStyle = '#2b2320';
+    g.lineJoin = g.lineCap = 'round';
+    g.lineWidth = 5;
+    g.fillStyle = '#ff6fae';
+    g.fillRect(x - 17, y + 4, 34, 24);
+    g.strokeRect(x - 17, y + 4, 34, 24);
+    g.beginPath();
+    g.moveTo(x, y + 4);
+    g.lineTo(x, y + 28);
+    g.stroke();
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(x, y - 38);
+    g.lineTo(x, y - 22);
+    for (const s of [-1, 1]) {
+        g.moveTo(x, y - 20);
+        g.lineTo(x + s * 28, y - 4);
+        g.lineTo(x + s * 23, y + 17);
+    }
+    g.stroke();
+    g.beginPath();
+    g.arc(x, y - 19, 8, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
 }
 
 /** 照鏡子的人頭 */
@@ -482,7 +512,7 @@ export class Stroll {
             this.goal = null;
             this.markLeft = Math.max(MARK_S.fade, MARK_S.least - this.markAge);
             if (goal === null) continue;
-            this.wantFace = typeof goal === 'number' ? SEATS[goal]!.yaw + Math.PI : Math.PI;
+            this.wantFace = typeof goal === 'number' ? SEATS[goal]!.yaw + Math.PI : PLACES.find((p) => p.id === goal)!.front ? 0 : Math.PI;
             // 等這一格畫完再換畫面，不然最後一格店裡會少了自己
             if (typeof goal !== 'number') queueMicrotask(() => this.onArrive(goal));
         }

@@ -212,6 +212,18 @@ export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 
 /** 身上的錢到過這麼多，烤蝦台就一直開著，花掉也不關 */
 export const GRILL_FROM_COINS = 3000;
+/** 其他東西什麼時候開放，順序見 docs/design.md。節日禮門檻最低：節日只有幾天，偶爾來玩的人才不會錯過 */
+export const FEAST_FROM_MS = HOUR_MS;
+export const CARD_FROM_MS = 3 * HOUR_MS;
+export const CLAW_FROM_CAUGHT = 80;
+export const TRADE_FROM_CAUGHT = 120;
+/** 集點卡：買一小時蓋一格，集滿挑一件。老闆遞過來的時候已經蓋了三格 */
+export const CARD = { full: 6, gift: 3 } as const;
+/**
+ * 夾娃娃機：一次多少錢、夾空幾次之後保證夾到。
+ * 離盒子正中間 `holdM` 以內夾得回來，超過 `missM` 夾不起來；離洞口 `edgeM` 以內掉下來也算進洞
+ */
+export const CLAW = { price: 100, sure: 8, holdM: 0.026, missM: 0.078, sureM: 0.16, edgeM: 0.05 } as const;
 /** 烤蝦吃飽：拉蝦快幾倍。線紅得慢一點的那種，數字再大也感覺不出來 */
 export const FED_LIFT = 1.5;
 /** 0–3 顆星各飽多久，只在釣的時候算 */

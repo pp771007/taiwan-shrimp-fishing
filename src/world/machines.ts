@@ -1,7 +1,10 @@
 /** 門邊那一排：兩台會自己跑畫面的電動、一台爪子會動的夾娃娃機 */
 import * as THREE from 'three';
-import { Batch, ball, box, canvasTexture, cyl, haloTexture, matte, scatter, smooth01, texturedPlane, tube } from './kit.ts';
-import { FLOOR_Y, ROOM } from './layout.ts';
+import { Batch, ball, blob, box, canvasTexture, chase, cyl, haloTexture, matte, scatter, smooth01, texturedPlane, tube } from './kit.ts';
+import { BOX, HOLE, type Box, type Claw } from '../engine/claw.ts';
+import { skinKey } from '../engine/ways.ts';
+import type { Skin } from '../engine/deeds.ts';
+import { CLAW_AT, FLOOR_Y, ROOM } from './layout.ts';
 import { FONT } from './signs.ts';
 
 const VERT = /* glsl */ `
@@ -88,6 +91,10 @@ export interface Machines {
     glow: THREE.Mesh[];
     power: (k: number) => void;
     tick: (dt: number) => void;
+    /** 夾娃娃機裡的盒子。`picture`：盒子上印的照片 */
+    stock: (claw: Claw, picture: (item: Skin) => Promise<string>) => void;
+    /** 有人在玩：爪子照他按的走，不自己跑 */
+    playing: (on: boolean) => void;
 }
 
 const signOf = (w: number, h: number, text: string, back: string, ink: string) => texturedPlane(w, h, canvasTexture(320, Math.round((320 * h) / w), (g) => {
@@ -185,7 +192,17 @@ function claw(b: Batch): void {
     const rnd = scatter(41);
     // 底下一層四乘四，上面三乘三坐在縫裡：隨便丟的會互相穿過去，走近看臉都黏在一起
     const dolls = [4, 3].flatMap((n, layer) => Array.from({ length: n * n }, (_, i) => ({ x: ((i % n) - (n - 1) / 2) * 0.168, y: 0.842 + layer * 0.112, z: (Math.floor(i / n) - (n - 1) / 2) * 0.158 })));
+    // 洞口：白框圍起來，底下黑黑的
+    const [w, top] = [0.1, 1.02];
+    b.add(box(w * 2, 0.02, w * 2, 0), '#241019', { x: HOLE.x, y: 0.79, z: HOLE.z });
+    for (const s of [-1, 1]) {
+        b.add(box(0.012, 0.24, w * 2, 0.004), '#fff6fa', { x: HOLE.x + s * w, y: top - 0.12, z: HOLE.z }, 'plastic', (_x, y) => 0.8 + y);
+        b.add(box(w * 2, 0.24, 0.012, 0.004), '#fff6fa', { x: HOLE.x, y: top - 0.12, z: HOLE.z + s * w }, 'plastic', (_x, y) => 0.8 + y);
+        b.add(box(0.02, 0.014, w * 2 + 0.02, 0.006), '#ff5fa0', { x: HOLE.x + s * w, y: top, z: HOLE.z }, 'plastic');
+        b.add(box(w * 2 + 0.02, 0.014, 0.02, 0.006), '#ff5fa0', { x: HOLE.x, y: top, z: HOLE.z + s * w }, 'plastic');
+    }
     dolls.forEach((at, i) => {
+        if (Math.abs(at.x - HOLE.x) < 0.14 && Math.abs(at.z - HOLE.z) < 0.14) return;
         const c = ['#ffcf4d', '#7ed0ff', '#ff8f6b', '#9be37a', '#fff', '#c49bff'][(i * 5 + Math.floor(rnd() * 3)) % 6]!;
         const turn = (rnd() - 0.5) * 1.1;
         const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
@@ -237,6 +254,41 @@ function gripper(): { root: THREE.Group; prongs: THREE.Group[]; cable: THREE.Mes
 /** 多久下去抓一次、一趟幾秒 */
 const GRAB = { every: 11, secs: 4.4, up: 1.4, down: 1.19, rail: 1.57 };
 
+/** 盒子躺在娃娃上面多高（盒子中心）、掉下去的加速度 */
+const LIE_Y = 1.075;
+const FALL = 5.5;
+const BOX_H = 0.1;
+/** 盒子的紙色 */
+const PAPERS = ['#ffd23f', '#5fc3ff', '#ff8fb8'];
+const FACE_PX = 160;
+
+/** 一個禮盒：正面和上面印著裡面是什麼 */
+function crate(item: Skin, nth: number, picture: (item: Skin) => Promise<string>): THREE.Mesh {
+    const paper = PAPERS[nth % PAPERS.length]!;
+    let pen: CanvasRenderingContext2D;
+    const draw = (photo?: HTMLImageElement) => {
+        pen.fillStyle = paper;
+        pen.fillRect(0, 0, FACE_PX, FACE_PX);
+        pen.fillStyle = '#fffdf4';
+        pen.fillRect(10, 10, FACE_PX - 20, FACE_PX - 20);
+        if (photo) pen.drawImage(photo, 14, 14, FACE_PX - 28, FACE_PX - 28);
+    };
+    const map = canvasTexture(FACE_PX, FACE_PX, (g) => {
+        pen = g;
+        draw();
+    });
+    void picture(item).then((url) => {
+        const photo = new Image();
+        photo.onload = () => {
+            draw(photo);
+            map.needsUpdate = true;
+        };
+        photo.src = url;
+    }).catch(() => {});
+    const [side, face] = [matte({ color: paper }), matte({ map })];
+    return new THREE.Mesh(new THREE.BoxGeometry(BOX.x * 2, BOX_H, BOX.z * 2), [side, side, face, side, face, side]);
+}
+
 export function machines(): Machines {
     const root = new THREE.Group();
     const glow: THREE.Mesh[] = [];
@@ -267,7 +319,7 @@ export function machines(): Machines {
         root.add(face);
         halo(light, 1.3, 1.4, 0.2, x, FLOOR_Y + 1.35, ROOM.z - 0.62);
     }
-    const home = { x: 3.6, y: FLOOR_Y, z: ROOM.z - 0.52, ry: Math.PI };
+    const home = { ...CLAW_AT, y: FLOOR_Y, ry: Math.PI };
     claw(still.origin(home));
     root.add(still.build());
     const cabin = new THREE.Group();
@@ -305,10 +357,65 @@ export function machines(): Machines {
     root.add(cabin);
     halo('#ff8fcb', 1.7, 1.9, 0.26, home.x, FLOOR_Y + 1.15, ROOM.z - 0.98);
 
+    // 爪子正下方的影子：看它落在盒子的哪裡，就知道對準了沒
+    const shade = blob(0.055, 0.055, 0.62);
+    shade.visible = false;
+    cabin.add(shade);
+    let claw_: Claw | null = null;
+    let played = false;
+    const crates = new Map<Box, { mesh: THREE.Mesh; fall: number }>();
+    let swing = 0;
+    let lastX = 0;
+    /** 盒子跟著爪子；放開就往下掉，掉到娃娃上，或是掉進洞裡 */
+    const settle = (dt: number) => {
+        if (!claw_) return;
+        for (const [b, it] of crates) {
+            const { mesh } = it;
+            const inside = claw_.boxes.includes(b);
+            const held = claw_.held === b && claw_.phase !== 'open';
+            const floor = inside && claw_.held !== b ? LIE_Y : 0.86;
+            mesh.position.x = b.x;
+            mesh.position.z = b.z;
+            mesh.rotation.y = b.turn;
+            if (held) {
+                it.fall = 0;
+                mesh.position.y = grip.position.y - 0.115;
+                mesh.rotation.z = grip.rotation.z;
+                continue;
+            }
+            it.fall += FALL * dt;
+            mesh.position.y = Math.max(floor, mesh.position.y - it.fall * dt);
+            if (mesh.position.y <= floor) it.fall = 0;
+            mesh.rotation.z = 0;
+            mesh.visible = inside;
+        }
+    };
+    const drive = (c: Claw, dt: number) => {
+        const speed = dt > 0 ? (c.x - lastX) / dt : 0;
+        lastX = c.x;
+        swing = chase(swing, -speed * 0.55, 7, dt);
+        grip.position.set(c.x, GRAB.up + (GRAB.down - GRAB.up) * smooth01(c.low), c.z);
+        grip.rotation.z = swing;
+        for (const p of prongs) p.rotation.x = -0.42 * (1 - c.grip * (c.held ? 0.62 : 1));
+        const over = c.boxes.some((b) => b !== c.held && Math.abs(b.x - c.x) < BOX.x && Math.abs(b.z - c.z) < BOX.z);
+        shade.visible = c.waiting;
+        shade.position.set(c.x, over ? LIE_Y + BOX_H / 2 + 0.004 : LIE_Y - BOX_H / 2 + 0.012, c.z);
+    };
+
     let time = 0;
     const tick = (dt: number) => {
         time += dt * uniforms.uPower.value;
         uniforms.uTime.value = time;
+        settle(dt);
+        if (played && claw_) drive(claw_, dt);
+        else roam();
+        bridge.position.x = motor.position.x = grip.position.x;
+        motor.position.z = grip.position.z;
+        cable.scale.y = GRAB.rail - grip.position.y - 0.05;
+    };
+    /** 沒人玩的時候自己動給人看 */
+    const roam = () => {
+        shade.visible = false;
         const turn = time % GRAB.every;
         const k = turn / GRAB.secs;
         const reach = k < 1 ? smooth01(k * 3) * smooth01((1 - k) * 3) : 0;
@@ -317,11 +424,36 @@ export function machines(): Machines {
         const walk = Math.floor(time / GRAB.every) * (GRAB.every - GRAB.secs) + Math.max(0, turn - GRAB.secs);
         grip.position.set(Math.sin(walk * 0.8) * 0.22, GRAB.up + (GRAB.down - GRAB.up) * reach, Math.sin(walk * 0.53 + 1) * 0.13);
         grip.rotation.z = Math.cos(walk * 0.8) * 0.09 * (1 - reach);
-        bridge.position.x = motor.position.x = grip.position.x;
-        motor.position.z = grip.position.z;
-        cable.scale.y = GRAB.rail - grip.position.y - 0.05;
         for (const p of prongs) p.rotation.x = -0.42 * (1 - close);
     };
     tick(0);
-    return { root, glow, tick, power: (k) => (uniforms.uPower.value = k) };
+    return {
+        root, glow, tick,
+        power: (k) => (uniforms.uPower.value = k),
+        stock(claw, picture) {
+            claw_ = claw;
+            for (const [b, { mesh }] of crates) {
+                if (claw.boxes.includes(b)) continue;
+                mesh.removeFromParent();
+                mesh.geometry.dispose();
+                for (const m of new Set(mesh.material as THREE.MeshLambertMaterial[])) {
+                    m.map?.dispose();
+                    m.dispose();
+                }
+                crates.delete(b);
+            }
+            for (const b of claw.boxes) {
+                if (crates.has(b)) continue;
+                const mesh = crate(b.item, skinKey(b.item).length, picture);
+                mesh.position.set(b.x, LIE_Y, b.z);
+                mesh.rotation.y = b.turn;
+                crates.set(b, { mesh, fall: 0 });
+                cabin.add(mesh);
+            }
+        },
+        playing(on) {
+            played = on;
+            if (claw_) lastX = claw_.x;
+        },
+    };
 }

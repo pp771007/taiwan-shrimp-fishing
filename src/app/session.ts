@@ -8,6 +8,8 @@ import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type F
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { Grill, isPretty, sideLook } from '../engine/grill.ts';
 import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
+import { Claw } from '../engine/claw.ts';
+import { lacking } from '../engine/ways.ts';
 import { Rng } from '../engine/rng.ts';
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
@@ -24,7 +26,7 @@ import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
-export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'chore';
+export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'claw' | 'chore';
 export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
 export type Modal =
     | { kind: 'ticketEnd'; hour: HourResult }
@@ -988,7 +990,7 @@ export class Session {
         const { audio } = this;
         audio.tension(0);
         audio.sizzle(0);
-        audio.ambience({ title: 0.6, look: 0.2, counter: 0.35, seats: 0.7, fish: 1, grill: 0, chore: 0 }[screen]);
+        audio.ambience({ title: 0.6, look: 0.2, counter: 0.35, seats: 0.7, fish: 1, grill: 0, claw: 0.4, chore: 0 }[screen]);
         this.tune();
         this.settle();
         this.touch();
@@ -1005,6 +1007,7 @@ export class Session {
         if (place === 'mirror') this.toLook();
         else if (place === 'counter') this.toCounter();
         else if (place === 'board') this.sheet.value = 'board';
+        else if (place === 'claw') this.toClaw();
         else if (this.game.save.grillOpen && this.game.save.net.length) this.sheet.value = 'cook';
     }
 
@@ -1280,6 +1283,39 @@ export class Session {
         this.persist();
         this.go('seats');
     }
+    /** 夾娃娃機：盒子的位置記著，走開再回來還在原地 */
+    claw: Claw | null = null;
+    get clawOpen(): boolean {
+        return this.g.value.save.ways.includes('claw');
+    }
+    private toClaw(): void {
+        if (!this.clawOpen) return;
+        this.stockClaw();
+        this.go('claw');
+    }
+    private stockClaw(): void {
+        const items = lacking(this.game.save, 'claw');
+        if (this.claw) this.claw.stock(items);
+        else this.claw = new Claw(items, new Rng(Date.now()));
+        this.world.hall.games.stock(this.claw, (item) => this.print(item));
+    }
+    /** 投幣。保證夾到的那一次，爪子特別牢 */
+    payClaw(): void {
+        const sure = this.game.clawLeft === 0;
+        const { claw } = this;
+        if (!claw || claw.busy || !claw.boxes.length) return;
+        if (this.paid(this.game.payClaw(), 'coin')) claw.start(sure);
+    }
+    /** 盒子掉進洞裡了 */
+    clawed(item: Skin): void {
+        this.game.clawed(item);
+        this.stockClaw();
+        this.persist();
+        this.push({ kind: 'prize', prize: this.game.save.prizes[0]!, key: ++this.key });
+    }
+    leaveClaw(): void {
+        this.go('seats');
+    }
     toChore(): void {
         this.go('chore');
     }
@@ -1343,6 +1379,10 @@ export class Session {
         if (!isFlair(skin)) return this.tryOn(skin.kind, skin.id);
         void this.display(skin);
         return this.darkroom.prints.get(this.skinKey(skin)) ?? BLANK;
+    }
+    /** 一張照片，洗好了才給 */
+    private print(skin: Skin): Promise<string> {
+        return isFlair(skin) ? this.display(skin) : this.tryOnPrint(skin.kind, skin.id);
     }
     /** 花色套在現在用的那支竿子上，換了竿子握把就不一樣 */
     private skinKey({ kind, id }: FlairSkin): string {

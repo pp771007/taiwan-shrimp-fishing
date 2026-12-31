@@ -5,6 +5,7 @@ import {
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
 import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
+import { ALL_THINGS, FEASTS, WAY_IDS, isThing, skinKey } from '../engine/ways.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 import { SEATS } from '../engine/pool.ts';
 
@@ -18,6 +19,7 @@ const known = <T extends string>(list: readonly { id: T }[], v: unknown): T | un
 const owned = <T extends string>(list: readonly { id: T; price: number }[], v: unknown): T[] =>
     list.filter((x) => x.price === 0 || (Array.isArray(v) && v.includes(x.id))).map((x) => x.id);
 const FOR_SALE = (Object.keys(CLOSET) as WearKind[]).flatMap((kind) => (CLOSET[kind] as readonly Wear[]).filter((x) => x.price).map((x) => wearKey(kind, x.id)));
+const KEEPABLE = [...FOR_SALE, ...ALL_THINGS.map(skinKey)];
 const counts = <T extends string>(list: readonly { id: T }[], v: unknown): Partial<Record<T, number>> => {
     const out: Partial<Record<T, number>> = {};
     for (const { id } of list) {
@@ -30,10 +32,10 @@ const counts = <T extends string>(list: readonly { id: T }[], v: unknown): Parti
 /** `list` 裡面有寫在 `v` 的那幾個 */
 const among = <T>(list: readonly T[], v: unknown): T[] => (Array.isArray(v) ? list.filter((x) => (v as unknown[]).includes(x)) : []);
 const deedsIn = (v: unknown): DeedId[] => among(DEEDS.map((d) => d.id), v);
-const flair = (raw: unknown, done: readonly DeedId[]): Flair =>
+const flair = (raw: unknown, done: readonly DeedId[], closet: readonly string[]): Flair =>
     Object.fromEntries(FLAIR_KINDS.map((kind) => {
         const id = known<string>(FLAIR[kind], obj(raw)[kind]) ?? PLAIN_FLAIR[kind];
-        return [kind, hasFlair(done, kind, id) ? id : PLAIN_FLAIR[kind]];
+        return [kind, hasFlair(done, kind, id, closet) ? id : PLAIN_FLAIR[kind]];
     })) as Flair;
 const prize = (raw: unknown): Prize[] => {
     const p = obj(raw);
@@ -50,6 +52,15 @@ const prize = (raw: unknown): Prize[] => {
         case 'deeds': {
             const ids = deedsIn(p.ids);
             return ids.length ? [{ kind: p.kind, ids }] : [];
+        }
+        case 'open': {
+            const ways = among(WAY_IDS, p.ways);
+            return ways.length ? [{ kind: p.kind, ways }] : [];
+        }
+        case 'thing': {
+            const from = [...WAY_IDS, ...(Object.keys(FEASTS) as (keyof typeof FEASTS)[])].find((w) => w === p.from);
+            const things = Array.isArray(p.things) ? p.things.flatMap((t) => isThing(obj(t).kind, obj(t).id) ?? []) : [];
+            return from && things.length ? [{ kind: p.kind, from, things }] : [];
         }
         default: return [];
     }
@@ -87,6 +98,7 @@ export function cleanSave(raw: unknown): Save | null {
     };
     const net = Array.isArray(s.net) ? s.net.flatMap(caught) : [];
     const deeds = deedsIn(s.deeds);
+    const closet = among(KEEPABLE, s.closet);
     return {
         version: SAVE_VERSION,
         coins: Math.floor(num(s.coins, base.coins)),
@@ -128,14 +140,17 @@ export function cleanSave(raw: unknown): Save | null {
         tasted: among(DRINKS.map((d) => d.id), s.tasted ?? [obj(s.sip).drink]),
         sat: among(SEATS.map((x) => x.id), s.sat),
         deeds,
-        flair: flair(s.flair, deeds),
+        flair: flair(s.flair, deeds, closet),
         before: Object.fromEntries((Object.keys(CLOSET) as WearKind[]).flatMap((kind) => {
             const id = known<string>(CLOSET[kind], obj(s.before)[kind]);
             return id ? [[kind, id]] : [];
         })),
         taught: Array.isArray(s.taught) ? s.taught.filter((t): t is string => typeof t === 'string').slice(0, 60) : [],
         me: cleanMe(s.me),
-        closet: FOR_SALE.filter((k) => Array.isArray(s.closet) && s.closet.includes(k)),
+        closet,
+        ways: among(WAY_IDS, s.ways),
+        stamps: Math.floor(num(s.stamps, 0, 0, 99)),
+        clawMiss: Math.floor(num(s.clawMiss, 0, 0, 99)),
         prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
     };
 }
