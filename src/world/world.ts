@@ -8,20 +8,23 @@ import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts'
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
-import { chase, lerp, onWall, scatter, smooth01, texturedPlane } from './kit.ts';
+import { brew, chase, finish, lerp, onWall, scatter, smooth01, studio, texturedPlane } from './kit.ts';
 import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
 import { Coals, DISH_Z } from './coals.ts';
 import { GOOD, sideLook, type Grill } from '../engine/grill.ts';
 import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
 import { backoff, type PourSpot } from './floor.ts';
-import { Dog, Person } from './people.ts';
+import { Dog, Person, brewPortrait } from './people.ts';
 import { grasp } from './wardrobe.ts';
 import { glance, halfWidth, pourSpot } from './glance.ts';
 import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
+import { shelved } from './shelf.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
+import { frugal, rest } from './matrices.ts';
 import { Mirror } from './mirror.ts';
+import { Plate, STILL } from './plate.ts';
 import { Stroll } from './stroll.ts';
 import { FLOAT_TOP } from './floats.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
@@ -44,6 +47,11 @@ const TAP_PX = 44;
 const TAP_REACH_M = 30;
 /** 坐下去的時候，鏡頭離眼睛這麼近就不畫自己 */
 const INSIDE_M = 0.9;
+/** 鏡頭最後一小段一秒至少走幾公尺、收幾度：每一格不到半個畫素 */
+const HOME_M = 0.015;
+const HOME_DEG = 0.8;
+/** 還差 `far`，這一格該走幾成；差不到一格的份就直接到 */
+const homing = (far: number, speed: number, dt: number): number => (far > 0 ? Math.min(1, (speed * dt) / far) : 1);
 /** 走路時鏡頭擦過坐著的人，這麼近就先不畫，不然整個畫面都是他的後腦勺 */
 const BRUSH_M = 0.95;
 /** 坐著的人頭多高 */
@@ -130,6 +138,7 @@ const SHRIMP_DEEP_M = 0.45;
 const AIM_S = 1 / 66;
 /** 一秒六十格是順的；掉到五十六格以下，會動的字就看得出一頓一頓 */
 const SLOW_S = 1 / 56;
+const TURNING_S = 1 / 50;
 /** 量這麼久就決定：再久的話，換一個畫面頭幾秒都是頓的 */
 const LAP_S = 1.2;
 /** 剛調完那一下一定會頓，不算 */
@@ -230,6 +239,9 @@ export class World {
     /** 選位子時在店裡走 */
     readonly stroll = new Stroll();
     private readonly mirror = new Mirror();
+    /** 鏡頭停住的時候，不會動的只拍一次 */
+    private readonly plate: Plate;
+    private pasted = false;
     /** 這台照鏡子太吃力，整場都用不會動的玻璃 */
     private dull = false;
     /** 離鏡頭太近、這一格不畫的人 */
@@ -367,7 +379,7 @@ export class World {
         scene.add(this.hemi, this.sun, this.signLight, this.warm);
 
         this.booth = new Booth(this.env);
-        this.hall = buildHall();
+        this.hall = shelved('hall', buildHall);
         // 緊貼著招牌掛，直的手機在門口才看得到整張
         this.kingFrame.position.set(-2.44, 1.76, -ROOM.z + 0.09);
         this.kingFrame.visible = false;
@@ -385,6 +397,10 @@ export class World {
             this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root, this.coals.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
         );
+        rest(this.kingFrame, this.roll, this.mirror.root, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.crumbs.mesh);
+        frugal(scene);
+        this.plate = new Plate(scene, this.hall.group, [this.hemi, this.sun, this.signLight, this.warm]);
+        this.camera.layers.enable(STILL);
         this.tackle.root.visible = false;
         this.resize();
     }
@@ -395,20 +411,30 @@ export class World {
     async warmUp(): Promise<void> {
         // 實心、半透明各留一隻看不見的，編好的才不會被回收。公蝦常常第一隻就來，也先捏好；網子裡上次留下的，隨時會拿去烤
         const early: Pick<Catch, 'species' | 'color'>[] = [{ species: 'female' }, { species: 'male' }, { species: 'soft' }, ...this.game.save.net];
+        const spares: THREE.Object3D[] = [];
+        const { renderer } = this;
+        const shoot = studio(this.env);
         for (const { species, color } of new Map(early.map((c) => [`${c.species}:${c.color ?? ''}`, c])).values()) {
             const spare = new Shrimp(species, 50, color);
             spare.root.visible = false;
-            this.scene.add(spare.root);
+            shoot.add(spare.root);
+            spares.push(spare.root);
         }
+        // 獎品照片用的
+        for (const kind of ['matte', 'plastic', 'glow'] as const) shoot.add(new THREE.Mesh(new THREE.PlaneGeometry(), finish(kind)));
+        const photos = [brew(renderer, shoot, this.booth.camera)];
+        this.scene.add(...spares);
         const model = new Person('uncle', 'stand');
+        photos.push(brewPortrait(renderer, model));
         model.root.visible = false;
         this.booth.scene.add(model.root);
         this.booth.make(this.look ?? PLAIN);
         this.scene.traverse((o) => {
             if (o instanceof THREE.Light) o.layers.enable(FRESH);
         });
-        await Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(this.booth.scene, this.booth.camera)]);
+        await Promise.all([...photos, renderer.compileAsync(this.scene, this.camera), renderer.compileAsync(this.booth.scene, this.booth.camera)]);
         this.rehearse(this.scene, this.camera);
+        this.plate.rehearse(this.renderer, this.scene, this.camera);
         this.rehearse(this.booth.scene, this.booth.camera);
         this.rehearsed = true;
     }
@@ -1042,7 +1068,13 @@ export class World {
         }
         this.mirror.on = this.view === 'seats' && this.quality !== 'low' && !this.dull;
         this.mirror.tick(dt, this.camera.position);
-        this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs);
+        this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs, () => this.plate.draw(this.renderer, this.scene, this.camera, this.hemi.intensity + this.warm.intensity * 100));
+        if (this.mirror.live) this.plate.skip();
+        // 貼上底片以後只要畫一半的東西，不可以跟之前的混在一起算
+        if (this.plate.live !== this.pasted) {
+            this.pasted = this.plate.live;
+            this.remeasure();
+        }
     }
 
     private brushPast(): readonly THREE.Object3D[] {
@@ -1251,9 +1283,10 @@ export class World {
             pose.look.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(want.pos.distanceTo(want.look)).add(pose.pos);
             pose.fov = lerp(hop.fov, want.fov, e);
         } else {
-            pose.pos.lerp(want.pos, k);
-            pose.look.lerp(want.look, k);
-            pose.fov = lerp(pose.fov, want.fov, k);
+            // 越近走越慢的話，最後一公釐要走一秒，看不出在動卻一直停不下來，底片就貼不上去。所以至少走這麼快
+            pose.pos.lerp(want.pos, Math.max(k, homing(pose.pos.distanceTo(want.pos), HOME_M, dt)));
+            pose.look.lerp(want.look, Math.max(k, homing(pose.look.distanceTo(want.look), HOME_M, dt)));
+            pose.fov = lerp(pose.fov, want.fov, Math.max(k, homing(Math.abs(pose.fov - want.fov), HOME_DEG, dt)));
         }
         if (this.snap || hop?.done === 1) this.hop = null;
         this.snap = false;
@@ -1609,7 +1642,8 @@ export class World {
         if (lap.secs < LAP_S) return;
         const pace = lap.secs / lap.frames;
         lap.frames = lap.secs = 0;
-        if (pace < SLOW_S) return;
+        // 坐著的時候鏡頭轉一下就停，停了只要畫一半的東西：差一點點就忍一下，不要為了那一兩秒整場變糊
+        if (pace < (this.view === 'fish' && !this.plate.live ? TURNING_S : SLOW_S)) return;
         // 先不照鏡子，還是慢才降解析度
         if (this.mirror.live && !this.dull) {
             this.dull = true;

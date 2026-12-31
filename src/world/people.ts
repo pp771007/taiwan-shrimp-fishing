@@ -1,7 +1,7 @@
 /** 店裡的人：同一副 Q 版骨架，靠髮型、衣服、配件認人 */
 import * as THREE from 'three';
 import type { NpcId } from '../engine/game.ts';
-import { coverOf, type Look } from '../engine/look.ts';
+import { coverOf, lookKey, type Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
 import { FEATURES, Face, ears, featuresOf, nose, type Features } from './face.ts';
 import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
@@ -10,10 +10,11 @@ import { foot } from './feet.ts';
 import { glove } from './gloves.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
-import { Batch, Roll, advance, ball, box, chase, cyl, lathe, pill, ring, rush, snapshot, tube, type Work } from './kit.ts';
+import { Batch, Roll, advance, ball, box, brew, chase, cyl, lathe, pill, ring, rush, snapshot, tube, type Work } from './kit.ts';
 import { hips, legSit, legWalk, legsStand, skirtsOn } from './legs.ts';
 import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
+import { shelved } from './shelf.ts';
 import { Skull } from './skull.ts';
 import { beard, sew } from './wardrobe.ts';
 
@@ -245,7 +246,7 @@ export class Person {
     /** 頭（不含臉、鼻子）和身體（不含會動的手腳）的模型 */
     private readonly models: Partial<Record<Half, THREE.Group>> = {};
     private face: Face;
-    private skull: Skull;
+    private skull!: Skull;
     private skin: string;
     /** 玩家自己的長相 */
     private worn: Look | null;
@@ -314,14 +315,18 @@ export class Person {
     constructor(who: PersonId | Look, private readonly stance: Stance = 'sit', private photo?: number, twin?: Person | null) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
         this.worn = typeof who === 'string' ? null : { ...who };
-        const o = typeof who === 'string' ? OUTFITS[who] : rush(sew(who));
+        const key = `person:${typeof who === 'string' ? who : lookKey(who)}:${stance}:${photo === undefined ? '' : 'photo'}`;
+        const { o, f, wear } = shelved(key, () => {
+            const o = typeof who === 'string' ? OUTFITS[who] : rush(sew(who));
+            const f = featuresOf(o.face);
+            this.skull = new Skull(f.shape);
+            return { o, f, wear: rush(this.build(o, f)) };
+        });
         this.phase = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
-        const f = featuresOf(o.face);
-        this.skull = new Skull(f.shape);
         this.skin = o.skin;
         this.head.position.y = 0.55;
         this.torso.add(this.head, this.arms, this.grip);
-        rush(this.build(o, f))();
+        wear();
         this.face = this.mask(o, f, twin?.face);
 
         // 竿子與釣上來的那隻
@@ -683,6 +688,8 @@ function frame<T>(person: Person, crop: Crop, turn: number, shoot: (scene: THREE
     studio.remove(person.root);
     return shot;
 }
+/** 開店時先把大頭照的畫法準備好，借 `person` 站一下 */
+export const brewPortrait = (renderer: THREE.WebGLRenderer, person: Person) => frame(person, 'face', 0, (scene, cam) => brew(renderer, scene, cam));
 function sitting(who: PersonId | Look, px: number): Person {
     const person = new Person(who, 'stand', px);
     person.tick(0.016, 0.2, false);

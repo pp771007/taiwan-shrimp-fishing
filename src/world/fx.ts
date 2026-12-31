@@ -4,7 +4,7 @@ import { GATHER_MAX, type Fishing } from '../engine/fishing.ts';
 import type { Npc } from '../engine/game.ts';
 import { BUBBLES, POOL, type Pool } from '../engine/pool.ts';
 import { floatModel } from './floats.ts';
-import { canvasTexture, chase, finish, lerp } from './kit.ts';
+import { canvasTexture, chase, flocking, lerp } from './kit.ts';
 import { shoalGeometry } from './shrimp.ts';
 import type { Water } from './water.ts';
 
@@ -47,6 +47,9 @@ export class Drops {
     }
 
     tick(dt: number): void {
+        const { mesh } = this;
+        mesh.visible = this.list.some((d) => d.life > 0);
+        if (!mesh.visible) return;
         this.list.forEach((d, i) => {
             if (d.life <= 0) return;
             d.life -= dt;
@@ -112,7 +115,7 @@ export class Swarm {
     private hop = 1.5;
 
     constructor() {
-        this.mesh = new THREE.InstancedMesh(shoalGeometry(), finish('plastic'), SWARM);
+        this.mesh = new THREE.InstancedMesh(shoalGeometry(), flocking(), SWARM);
         this.mesh.frustumCulled = false;
         this.list = Array.from({ length: SWARM }, (_, i) => {
             const a = Math.random() * Math.PI * 2;
@@ -381,6 +384,8 @@ export class Confetti {
     }
 
     tick(dt: number): void {
+        this.mesh.visible = this.flying;
+        if (!this.mesh.visible) return;
         this.list.forEach((c, i) => {
             if (c.life <= 0) return;
             c.life -= dt;
@@ -518,10 +523,8 @@ export class Smoke {
         for (const k of this.list) {
             k.t += dt / 1.7;
             const mat = k.mesh.material;
-            if (k.t >= 1) {
-                mat.opacity = 0;
-                continue;
-            }
+            k.mesh.visible = k.t < 1;
+            if (!k.mesh.visible) continue;
             k.mesh.position.set(this.base.x + k.x + Math.sin(k.t * 5) * 0.02, this.base.y + 0.05 + k.t * 0.5, this.base.z + k.z);
             k.mesh.scale.setScalar(0.08 + k.t * 0.26);
             mat.opacity = Math.sin(Math.min(1, k.t * 1.15) * Math.PI) * lerp(0.3, 0.62, k.dark);

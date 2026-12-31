@@ -1,5 +1,6 @@
 /** 牆上那面全身鏡：開幕的時候人家送的，上面燙著紅字。走近了真的照得到自己和背後的池子 */
 import * as THREE from 'three';
+import { STILL } from './plate.ts';
 import { Batch, box, canvasTexture, chase, onWall } from './kit.ts';
 import { MIRROR } from './layout.ts';
 import { FONT } from './signs.ts';
@@ -62,6 +63,7 @@ export class Mirror {
             b.add(box(w + EDGE * 2, EDGE, 0.05, 0.012), '#7c2c20', { y: s * (h / 2 + EDGE / 2) }, 'plastic');
             b.add(box(w, 0.012, 0.054, 0.003), '#d9a441', { y: s * (h / 2 + 0.004) }, 'metal');
         }
+        this.eye.layers.enable(STILL);
         const shape = new THREE.PlaneGeometry(w, h);
         this.pane = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ colorWrite: false }));
         this.pane.renderOrder = -10;
@@ -84,9 +86,9 @@ export class Mirror {
 
     /**
      * 畫這一格。倒影直接先畫在鏡子那一塊畫面上，不另外開一張貼圖：跟店裡用同一批編好的材質，走近才不會頓。
-     * `close` 是離鏡頭太近、這一格沒畫的人，鏡子裡還是要有；`signs` 是浮在空中的牌子，鏡子裡不該有
+     * `close` 是離鏡頭太近、這一格沒畫的人，鏡子裡還是要有；`signs` 是浮在空中的牌子，鏡子裡不該有；`plain` 是照不到鏡子的時候怎麼畫
      */
-    draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, close: readonly THREE.Object3D[], signs: THREE.Object3D): void {
+    draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, close: readonly THREE.Object3D[], signs: THREE.Object3D, plain: () => void): void {
         camera.updateMatrixWorld();
         // 解析度調低的時候只畫畫布的一塊
         const whole = renderer.getCurrentViewport(new THREE.Vector4());
@@ -94,7 +96,7 @@ export class Mirror {
         const part = this.glass.material.opacity < 0.99 ? this.onScreen(camera, size) : null;
         this.live = this.pane.visible = part !== null;
         if (!part) {
-            renderer.render(scene, camera);
+            plain();
             return;
         }
         const { shadowMap, state, autoClear } = renderer;
@@ -105,8 +107,11 @@ export class Mirror {
         renderer.autoClear = false;
         scene.background = null;
         shadowMap.needsUpdate = false;
-        this.root.visible = signs.visible = false;
         for (const o of close) o.visible = true;
+        // 位置算一次，倒影和店裡都用。要在牌子收起來之前算
+        scene.updateMatrixWorld();
+        scene.matrixWorldAutoUpdate = false;
+        this.root.visible = signs.visible = false;
 
         this.aim(camera, part, size);
         const ratio = renderer.getPixelRatio();
@@ -131,8 +136,6 @@ export class Mirror {
         for (const o of close) o.visible = false;
         shadowMap.needsUpdate = old.shadow;
         renderer.clearDepth();
-        // 東西的位置剛剛算過了
-        scene.matrixWorldAutoUpdate = false;
         renderer.render(scene, camera);
         scene.matrixWorldAutoUpdate = true;
         scene.background = wall;

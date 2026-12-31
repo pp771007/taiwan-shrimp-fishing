@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { ColorId } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import { Digits } from './digits.ts';
-import { Batch, ball, box, canvasTexture, cyl, finish, lathe, lerp, matte, pill, placed, ring, scatter, smooth01, texturedPlane, tube, type Place } from './kit.ts';
+import { Batch, ball, box, canvasTexture, cyl, flocking, lathe, lerp, matte, pill, placed, ring, scatter, smooth01, texturedPlane, tube, type Place } from './kit.ts';
 import { COUNTER, FLOOR_Y, PALLETS } from './layout.ts';
 import type { Person } from './people.ts';
 import { shoalGeometry } from './shrimp.ts';
@@ -470,7 +470,7 @@ export class Counter {
         root.add(till, weigher);
         this.pan.position.y = PAN_Y;
 
-        this.heap = new THREE.InstancedMesh(shoalGeometry(), finish('plastic'), HEAP);
+        this.heap = new THREE.InstancedMesh(shoalGeometry(), flocking(), HEAP);
         this.heap.frustumCulled = false;
         for (let i = 0; i < HEAP; i++) this.heap.setColorAt(i, new THREE.Color('#ffffff'));
         this.basket.add(this.heap);

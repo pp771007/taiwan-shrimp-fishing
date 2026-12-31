@@ -63,6 +63,8 @@ export function catchLight(root: THREE.Object3D, lamps: readonly THREE.PointLigh
         if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
         if (!(o.material instanceof THREE.MeshLambertMaterial || o.material instanceof THREE.MeshStandardMaterial)) return;
         if (o.material.defines && 'LAMP_SHINE' in o.material.defines) return;
+        // 現成的已經切過了
+        if (o.geometry.userData.kept) return;
         split(o.geometry as THREE.BufferGeometry, lamps.map((l) => ({ at: o.worldToLocal(l.position.clone()), reach: l.distance })));
     });
 }
@@ -102,8 +104,21 @@ function split(geo: THREE.BufferGeometry, lamps: readonly Lamp[]): void {
     const index = geo.index?.array;
     const done: number[] = [];
     const todo: number[] = [];
+    /** 整片都在燈照不到的地方：大部分是這樣，先跳過 */
+    const out = (a: number, b: number, c: number) => lamps.every(({ at, reach }) => {
+        let far = 0;
+        for (const [k, v] of [at.x, at.y, at.z].entries()) {
+            const [p, q, r] = [spot.had[a * 3 + k]!, spot.had[b * 3 + k]!, spot.had[c * 3 + k]!];
+            far += Math.max(0, Math.min(p, q, r) - v, v - Math.max(p, q, r)) ** 2;
+        }
+        return far >= reach * reach;
+    });
     for (let i = 0; i < (index?.length ?? before); i += 3) {
         todo.push(index ? index[i]! : i, index ? index[i + 1]! : i + 1, index ? index[i + 2]! : i + 2);
+        if (out(todo[0]!, todo[1]!, todo[2]!)) {
+            done.push(...todo);
+            todo.length = 0;
+        }
         while (todo.length) {
             const c = todo.pop()!;
             const b = todo.pop()!;

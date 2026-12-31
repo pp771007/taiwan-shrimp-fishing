@@ -1,6 +1,6 @@
 /** 垃圾車。照台中、台北街上的壓縮式垃圾車縮成四分之三：黃色平頭車、車廂兩側噴畫、車尾斜斜的進料斗 */
 import * as THREE from 'three';
-import { Batch, ball, blob, box, canvasTexture, chase, cyl, haloTexture, matte, ring, texturedPlane, tube } from './kit.ts';
+import { Batch, blob, box, canvasTexture, chase, cyl, haloTexture, matte, ring, texturedPlane, tube } from './kit.ts';
 import { shiny } from './lamps.ts';
 import { FONT } from './signs.ts';
 
@@ -249,7 +249,7 @@ export class GarbageTruck {
             const halo = new THREE.SpriteMaterial({ map: haloTexture(), color: '#ffa21a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
             // 車頭頂上、車尾頂上各一顆，加上那一邊的方向燈
             for (const [x, y, z, r, glow] of [[0.7, 2.4, 2.1, 0.085, 1], [0.8, 2.56, -1.86, 0.075, 0.9], [0.93, 0.72, 2.92, 0.04, 0.4], [0.68, 0.6, -2.9, 0.035, 0.4], [1, 0.98, 1.5, 0.03, 0.3]] as const) {
-                const lamp = new THREE.Mesh(ball(r, 14), bulb);
+                const lamp = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), bulb);
                 lamp.position.set(s * x, y, z);
                 const shine = new THREE.Sprite(halo);
                 shine.position.copy(lamp.position);

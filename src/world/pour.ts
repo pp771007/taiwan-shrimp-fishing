@@ -4,7 +4,7 @@ import { BOSS_AT, deck } from './counter.ts';
 import type { Drops, Swarm } from './fx.ts';
 import { LOADED_M, blocked, route, type PourSpot, type Spot } from './floor.ts';
 import { THROW_M, landing } from './glance.ts';
-import { Batch, blob, chase, cyl, finish, lathe, lerp, ring, smooth01 } from './kit.ts';
+import { Batch, blob, chase, cyl, flocking, lathe, lerp, ring, smooth01 } from './kit.ts';
 import { COUNTER, FLOOR_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { shoalGeometry } from './shrimp.ts';
@@ -103,7 +103,7 @@ class Bucket {
         shell.add(lathe([[0, -deep], [r * 0.74, -deep], [r * 0.95, -0.02], [r * 1.05, -0.02], [r * 1.05, 0.012], [r * 0.9, 0.012], [r * 0.7, -deep + 0.02], [0, -deep + 0.02]], 28), '#1d5fd8', {}, 'plastic');
         const top = new Batch();
         top.add(cyl(r * 0.88, r * 0.88, 0.012, 24), '#5d7f6c', { y: -0.05 }, 'plastic');
-        const pile = new THREE.InstancedMesh(shrimp, finish('plastic'), 9);
+        const pile = new THREE.InstancedMesh(shrimp, flocking(), 9);
         for (let i = 0; i < pile.count; i++) {
             const out = i ? r * 0.4 : 0;
             pile.setMatrixAt(i, m.compose(p.set(Math.cos(i * 0.79) * out, -0.034 + (i % 3) * 0.006, Math.sin(i * 0.79) * out), q.setFromEuler(e.set(0.12, i * 2.4, 0.2)), s.setScalar(PACKED.size)));
@@ -207,7 +207,7 @@ export class Pour {
         this.flying = { shrimp: many(SHRIMPS), blob: many(BLOBS) };
         const shrimp = shoalGeometry();
         this.buckets = Array.from({ length: BUCKETS }, () => new Bucket(shrimp));
-        this.shrimps = new THREE.InstancedMesh(shrimp, finish('plastic'), SHRIMPS);
+        this.shrimps = new THREE.InstancedMesh(shrimp, flocking(), SHRIMPS);
         this.blobs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5), new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#9fc9d6', emissiveIntensity: 0.35, roughness: 0.08, transparent: true, opacity: 0.62, envMapIntensity: 1.6 }), BLOBS);
         for (const mesh of [this.shrimps, this.blobs]) {
             mesh.frustumCulled = false;

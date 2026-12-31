@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shiny } from './lamps.ts';
+import { rest } from './matrices.ts';
+import { divide, nextMade, prop, readyMade, record } from './shelf.ts';
 
 export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow' | 'chem';
 
@@ -44,6 +46,11 @@ const FINISH: Record<Finish, () => THREE.Material> = {
     /** 螢光棒：不用電，停電一樣亮 */
     chem: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
+/**
+ * 一次畫一群的（`InstancedMesh`）用自己的一份：跟單獨畫的共用一份的話，three 每一格都要來回換畫法，換一次就重查一遍
+ */
+let flock: THREE.Material | null = null;
+export const flocking = () => (flock ??= FINISH.plastic());
 const made = new Map<Finish, THREE.Material>();
 export function finish(kind: Finish): THREE.Material {
     let mat = made.get(kind);
@@ -210,6 +217,7 @@ export class Batch {
 
     /** `geo` 是做法的話先記著，`bake` 的時候才做：形狀複雜的都這樣寫，才分得開 */
     add(geo: THREE.BufferGeometry | (() => THREE.BufferGeometry) | Work<THREE.BufferGeometry>, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: Shade): this {
+        if (readyMade()) return this;
         const where = placed(p).premultiply(this.base);
         if (geo instanceof THREE.BufferGeometry) this.put(piece(geo, color, where, shade), kind);
         else {
@@ -229,6 +237,7 @@ export class Batch {
     }
     /** 很花時間的零件：先記著，`bake` 的時候才做 */
     later(work: Work): this {
+        if (readyMade()) return this;
         this.due.push(work);
         return this;
     }
@@ -239,6 +248,7 @@ export class Batch {
 
     /** 同樣的東西擺很多個：形狀只算一次，其他的整組複製過來 */
     stamp(model: Batch, p: Place): this {
+        if (readyMade()) return this;
         rush(model.bake());
         for (const [kind, list] of model.parts) {
             if (list.length > 1) list.splice(0, list.length, joined(list));
@@ -252,6 +262,7 @@ export class Batch {
 
     /** 把別人做好的零件整批拿來用。零件不會再改，所以不用複製 */
     take(other: Batch): this {
+        if (readyMade()) return this;
         rush(other.bake());
         for (const [kind, list] of other.parts) this.parts.set(kind, [...(this.parts.get(kind) ?? []), ...list]);
         return this;
@@ -260,21 +271,25 @@ export class Batch {
     build(shadow = true): THREE.Group {
         rush(this.bake());
         const group = new THREE.Group();
-        for (const [kind, list] of this.parts) {
-            const mesh = new THREE.Mesh(joined(list), finish(kind));
+        const made = readyMade() ? nextMade() : [...this.parts].map(([kind, list]) => ({ kind, geo: joined(list) }));
+        for (const { kind, geo } of made as { kind: Finish; geo: THREE.BufferGeometry }[]) {
+            record(kind, geo);
+            const mesh = new THREE.Mesh(geo, finish(kind));
             const lit = kind === 'glow' || kind === 'chem';
             mesh.castShadow = shadow && !lit;
             mesh.receiveShadow = !lit;
+            rest(mesh);
             group.add(mesh);
         }
+        divide();
         return group;
     }
 }
 
 /** 圓角不到一公分、管子不到半公分粗的，再圓也看不出來，少切幾段 */
 const TINY = { corner: 0.0085, pipe: 0.0055, sides: 5 };
-export const box = (w: number, h: number, d: number, r = 0.02, seg = r < TINY.corner ? 1 : 2) =>
-    r > 0 ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d);
+export const box = prop((w: number, h: number, d: number, r: number = 0.02, seg: number = r < TINY.corner ? 1 : 2) =>
+    r > 0 ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d));
 /** 轉角的 L 形薄板（椅腳、籃子的角）：角在原點，兩片往 -x 和 +z 伸出去，從 y = 0 往上長 */
 export function angle(w: number, h: number, wall: number, r = 0.014): THREE.BufferGeometry {
     const s = new THREE.Shape();
@@ -284,6 +299,7 @@ export function angle(w: number, h: number, wall: number, r = 0.014): THREE.Buff
 }
 /** 越往下越往外張（`dx`、`dz`：每低一公尺往哪邊移多少），`top` 的高度不動 */
 export function splay(geo: THREE.BufferGeometry, top: number, dx: number, dz: number): THREE.BufferGeometry {
+    if (readyMade()) return geo;
     const g = geo.index ? geo.toNonIndexed() : geo;
     const pos = g.attributes.position!;
     for (let i = 0; i < pos.count; i++) {
@@ -292,14 +308,14 @@ export function splay(geo: THREE.BufferGeometry, top: number, dx: number, dz: nu
     }
     return toCreasedNormals(g, 0.7);
 }
-export const cyl = (top: number, bottom: number, h: number, seg = 20, open = false) => new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
-export const ball = (r: number, seg = 20) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7)));
-export const pill = (r: number, len: number, seg = 14) => new THREE.CapsuleGeometry(r, len, 5, seg);
-export const ring = (r: number, tube: number, seg = 28, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, tube < TINY.pipe ? TINY.sides : 8, seg, arc);
-export const lathe = (points: readonly (readonly [number, number])[], seg = 24) =>
-    new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-export const tube = (points: readonly (readonly [number, number, number])[], r: number, seg = 20, radial = r < TINY.pipe ? TINY.sides : 8) =>
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, radial);
+export const cyl = prop((top: number, bottom: number, h: number, seg: number = 20, open: boolean = false) => new THREE.CylinderGeometry(top, bottom, h, seg, 1, open));
+export const ball = prop((r: number, seg: number = 20) => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7))));
+export const pill = prop((r: number, len: number, seg: number = 14) => new THREE.CapsuleGeometry(r, len, 5, seg));
+export const ring = prop((r: number, tube: number, seg: number = 28, arc: number = Math.PI * 2) => new THREE.TorusGeometry(r, tube, tube < TINY.pipe ? TINY.sides : 8, seg, arc));
+export const lathe = prop((points: readonly (readonly [number, number])[], seg: number = 24) =>
+    new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg));
+export const tube = prop((points: readonly (readonly [number, number, number])[], r: number, seg: number = 20, radial: number = r < TINY.pipe ? TINY.sides : 8) =>
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, radial));
 
 /**
  * 要貼到 3D 上的畫布一律從這裡拿筆。手機把遊戲放到背後一陣子，會把顯示卡的記憶體收走，
@@ -383,6 +399,16 @@ function expose(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Ca
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
     renderer.setClearColor(old.color, old.alpha);
+}
+
+/** 拍照的畫法跟店裡的不一樣，先叫顯示卡準備。叫的當下就排進去了，場景可以馬上收；大家同時準備，比拍到才一個一個等快 */
+export function brew(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): Promise<unknown> {
+    const target = film(1);
+    renderer.setRenderTarget(target);
+    const ready = renderer.compileAsync(scene, cam);
+    renderer.setRenderTarget(null);
+    target.dispose();
+    return ready;
 }
 
 /**
