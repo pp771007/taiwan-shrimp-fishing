@@ -1,7 +1,7 @@
 /** 一套打扮要寫哪些東西，還有眼鏡。帽子在 `hats.ts`、衣服在 `clothes.ts` */
 import * as THREE from 'three';
 import { eyeAt, type Features } from './face.ts';
-import { box, cyl, ring, tube, type Batch } from './kit.ts';
+import { box, cyl, ring, tube, type Batch, type Finish } from './kit.ts';
 import { R, type Skull } from './skull.ts';
 
 export interface Outfit {
@@ -18,6 +18,10 @@ export interface Outfit {
     rings?: { color: string; at: readonly number[] };
     /** 袖子外側那一條的顏色 */
     piping?: string;
+    /** 袖子的剪裁跟一般的不一樣：寬的、垂下來的、一節一節鼓的 */
+    cut?: Cut;
+    /** 裙子、長袍的下半身，從腰往下 */
+    skirt?: Skirt;
     trousers: string;
     /** 鞋子的顏色。`null`：光腳穿藍白拖，跟走路的聲音一樣 */
     shoes: string | null;
@@ -29,6 +33,29 @@ export interface Outfit {
     face: Partial<Features>;
     /** `only`：換造型的時候只重做一半，另一半不用加 */
     dress: (b: Bodies, only?: Half) => void;
+}
+/** 袖子上的位置 `t`：肩膀 0、手 1 */
+export interface Cut {
+    to: number;
+    r: (t: number) => number;
+    /** 往下垂多少（和服的袋子袖） */
+    hang?: (t: number) => number;
+    /** 花樣。`a`：繞著袖子的哪一面 */
+    dye?: (t: number, a: number) => string;
+    lining: string;
+    /** 肩膀那顆多大 */
+    joint?: number;
+    kind?: Finish;
+}
+export interface Skirt {
+    /** 從腰到下襬：半徑、高度 */
+    line: readonly (readonly [r: number, y: number])[];
+    /** 幾道褶、多深 */
+    pleats?: readonly [n: number, deep: number];
+    /** 花樣。`a`：哪一邊（弧度，0 是正前面）；`v`：從腰 0 到下襬 1 */
+    dye: (a: number, v: number) => string;
+    /** 窄的裙子跨不開 */
+    narrow?: boolean;
 }
 export type Half = 'head' | 'body';
 export interface Bodies {

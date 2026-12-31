@@ -17,6 +17,7 @@ export const HAIRS = [
     { id: 'short', name: '短髮' }, { id: 'side', name: '旁分' }, { id: 'part', name: '中分' }, { id: 'quiff', name: '飛機頭' }, { id: 'buzz', name: '平頭' }, { id: 'bowl', name: '西瓜皮' },
     { id: 'spiky', name: '刺蝟頭' }, { id: 'perm', name: '電棒燙' }, { id: 'wolf', name: '狼尾' }, { id: 'bob', name: '鮑伯頭' }, { id: 'long', name: '長髮' },
     { id: 'pony', name: '馬尾' }, { id: 'twin', name: '雙馬尾' }, { id: 'braid', name: '麻花辮' }, { id: 'bun', name: '丸子頭' }, { id: 'none', name: '光頭' },
+    { id: 'afro', name: '爆炸頭' }, { id: 'mohawk', name: '龐克頭' }, { id: 'hime', name: '姬髮式' }, { id: 'buns', name: '雙丸子' }, { id: 'cornrow', name: '拳擊辮' },
 ] as const;
 export const EYES = [
     { id: 'dot', name: '豆豆眼' }, { id: 'big', name: '大眼' }, { id: 'lash', name: '睫毛' }, { id: 'almond', name: '丹鳳眼' }, { id: 'droop', name: '垂眼' },
@@ -52,6 +53,8 @@ export const TOPS = wears([
     { id: 'camo', name: '迷彩上衣', price: 300 }, { id: 'flower', name: '花襯衫', price: 400 }, { id: 'plaid', name: '格子襯衫', price: 500 }, { id: 'hoodie', name: '帽 T', price: 700 },
     { id: 'jacket', name: '運動外套', price: 800 }, { id: 'pockets', name: '釣魚背心', price: 900 }, { id: 'overalls', name: '吊帶褲', price: 900 }, { id: 'varsity', name: '棒球外套', price: 1200 },
     { id: 'waders', name: '青蛙裝', price: 1500 }, { id: 'apron', name: '圍裙', prize: 'chef' }, { id: 'team', name: '隊服', prize: 'pro' },
+    { id: 'yukata', name: '浴衣', price: 2400 }, { id: 'hanbok', name: '韓服', price: 2600 }, { id: 'lanshan', name: '客家藍衫', price: 1800 }, { id: 'poncho', name: '墨西哥斗篷', price: 2000 },
+    { id: 'sukajan', name: '刺繡外套', price: 3000 }, { id: 'puffer', name: '羽絨外套', price: 1600 }, { id: 'biker', name: '騎士皮衣', price: 2800 },
 ]);
 /** 會放進衣櫃的三類 */
 export const CLOSET = { glasses: GLASSES, hat: HATS, top: TOPS } as const;

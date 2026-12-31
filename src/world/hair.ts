@@ -52,6 +52,7 @@ const hemAt = (c: Cut, theta: number): number => {
     return c.part ? h - c.part[2] * Math.exp(-(((theta - c.part[0]) / c.part[1]) ** 2)) : h;
 };
 
+const TURN = Math.PI * 2;
 const PER = 6;
 const ROWS = 17;
 const MARCH = 0.025;
@@ -259,8 +260,86 @@ function spikes(b: Batch, color: string, press: Press): void {
     }
 }
 
+/** 爆炸頭：一大顆，由一小球一小球的捲髮堆成，臉那一塊空出來 */
+function afro(b: Batch, skull: Skull, color: string, covered: boolean): void {
+    const size = covered ? 1.12 : 1.42;
+    shell(b, skull, { hem: [0.98, 1.14, 1.9, 2.3, 2.45], puff: size - 1, edge: size - 1.12, clumps: 16, tip: 0, groove: 0, streak: 0.1, whorl: [0.2, 0] }, `#${new THREE.Color(color).multiplyScalar(0.55).getHexString()}`, FREE);
+    const rnd = scatter(31);
+    const n = 330;
+    for (let i = 0; i < n; i++) {
+        const y = 1 - ((i + 0.5) / n) * 2;
+        const [theta, phi] = [((i * 2.39996) % TURN) - Math.PI, Math.acos(y)];
+        const hem = lerp(1.02, 2.5, smooth01((Math.abs(theta) - 0.72) / 0.6));
+        if (phi > hem) continue;
+        // 靠近髮際的貼著頭，才會圓圓地收進去
+        const out = lerp(1.1, size, smooth01((hem - phi) / 0.45 + 0.25)) + (rnd() - 0.5) * 0.05;
+        const [px, py, pz] = on(theta, phi, out);
+        const r = 0.031 + rnd() * 0.007;
+        b.add(ball(r, 9), color, { x: px, y: py + 0.008, z: pz - 0.012, rx: rnd() * 6, rz: rnd() * 6, s: [1, 0.86, 1] }, 'hair', (x, h, z) => 0.92 + 0.2 * Math.sin((x + h * 1.3 + z * 0.7) * 260));
+    }
+}
+/** 龐克頭：兩側推到貼頭皮，中間一排從額頭立到後頸，髮尾挑染 */
+function mohawk(b: Batch, skull: Skull, color: string, covered: boolean): void {
+    shell(b, skull, { hem: HAIRLINE, puff: 0.018, edge: 0.01, clumps: 44, tip: 0.02, groove: 0.002, streak: 0.16, whorl: [0.3, 0] }, `#${new THREE.Color(color).lerp(new THREE.Color('#b98a68'), 0.42).getHexString()}`, FREE);
+    if (covered) return;
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        // 從額頭（往前）繞過頭頂到後頸
+        const a = lerp(-0.68, 2.0, t);
+        const long = 0.17 * (1 - 0.52 * Math.abs(t - 0.36) ** 1.5 - 0.35 * t * t);
+        const dir = (k: number, lean: number): P3 => [0, Math.cos(a + lean) * (R + k), -Math.sin(a + lean) * (R + k)];
+        for (const s of [-1, 0, 1]) {
+            const from = dir(-0.012, 0);
+            const [m, e] = [dir(long * 0.5, 0.03), dir(long * (s ? 0.9 : 1), 0.13)];
+            lock(b, [[s * 0.022, from[1], from[2]], [s * 0.013, m[1], m[2]], [s * 0.003, e[1], e[2]]], 0.031, color, { root: 1, fat: 0, tip: 0, seg: 10, bend: 1.15 });
+        }
+    }
+}
+/** 姬髮式：瀏海齊眉、兩邊各一片剪到臉頰，後面又長又直，髮尾全部切平 */
+function hime(b: Batch, skull: Skull, color: string, press: Press): void {
+    shell(b, skull, { hem: [1.02, 1.36, 3.5, 3.62, 3.62], puff: 0.1, edge: 0.115, clumps: 26, tip: 0.004, groove: 0.014, drop: 1.56, flare: -0.01, whorl: [0.05, 0], seed: 17, streak: 0.8 }, color, press);
+    shell(b, skull, { hem: [1.27, 1.29, 1.3, 1.3, 1.3], whorl: [-0.3, 0], puff: 0.12, edge: 0.115, clumps: 11, tip: 0.004, groove: 0.012, span: 1.12, seed: 8, streak: 0.8 }, color, press);
+    for (const s of [-1, 1]) {
+        const n = 4;
+        for (let i = 0; i < n; i++) {
+            const a = s * lerp(0.93, 1.5, i / (n - 1));
+            const [top, mid] = [on(a, 0.95, 1.08), on(a, 1.45, 1.13)];
+            lock(b, [top, mid, [mid[0] * 1.0, -0.05, mid[2]], [mid[0] * 0.98, -0.098, mid[2]]], 0.0225, color, { root: 0.5, fat: 0.5, tip: 0.96, seg: 14 });
+            b.add(ball(0.0215, 12), color, { x: mid[0] * 0.98, y: -0.098, z: mid[2], s: [1, 0.16, 1] }, 'hair', () => 0.8);
+        }
+    }
+}
+/** 拳擊辮：兩條貼著頭皮從額頭編到後頸，再垂到胸前 */
+function cornrow(b: Batch, skull: Skull, color: string, press: Press): void {
+    shell(b, skull, { ...TIED, hem: [0.95, 1.08, 1.34, 2.12, 2.36], puff: 0.03, edge: 0.02, clumps: 34, groove: 0.02, whorl: [0.9, 0], part: [0, 0.07, 0.1] }, color, press);
+    for (const s of [-1, 1]) {
+        const path: P3[] = [on(s * 0.42, 0.9, 1.03), on(s * 0.95, 0.62, 1.07), on(s * 1.75, 0.8, 1.07), on(s * 2.3, 1.3, 1.07), on(s * 2.45, 1.85, 1.06), [s * 0.13, -0.125, -0.05], [s * 0.158, -0.165, 0.03], [s * 0.128, -0.215, 0.115], [s * 0.108, -0.3, 0.152]];
+        const line = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
+        const n = 34;
+        const up = new THREE.Vector3();
+        for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            const p = line.getPointAt(t);
+            if (press(p.y, p.z) < 1.1 && p.length() < R * 1.2) continue;
+            const way = line.getTangentAt(t);
+            up.copy(p).normalize();
+            const side = new THREE.Vector3().crossVectors(way, up).normalize();
+            const k = (t < 0.1 ? lerp(0.6, 1, t / 0.1) : 1) * lerp(1, 0.78, t);
+            const turn = new THREE.Matrix4().makeBasis(side, way, new THREE.Vector3().crossVectors(side, way));
+            for (const w of [-1, 1]) {
+                const g = ball(0.0165 * k, 10).scale(0.8, 1.35, 0.85).rotateZ(w * 0.72).translate(w * 0.0115 * k, (w > 0 ? 0.006 : 0), 0.004).applyMatrix4(turn).translate(p.x, p.y, p.z);
+                b.add(g, color, {}, 'hair', () => 0.94 + 0.12 * (i % 2));
+            }
+        }
+        const e = path.at(-1)!;
+        tie(b, '#ffd23f', e[0], e[1] - 0.004, e[2], 0.0125, Math.PI / 2);
+        for (const w of [-1, 0, 1]) lock(b, [[e[0], e[1], e[2]], [e[0] + w * 0.008, e[1] - 0.02, e[2] + 0.002], [e[0] + w * 0.007, e[1] - 0.045, e[2]]], 0.0105, color, { root: 0.7, fat: 0.4 });
+    }
+}
+
 /** 耳朵整個被頭髮蓋住的髮型：留長的都是，綁起來的也一樣 */
-const OVER_EARS: ReadonlySet<Style> = new Set<Style>(['bob', 'long', 'wolf', 'pony', 'twin', 'braid', 'bun']);
+const OVER_EARS: ReadonlySet<Style> = new Set<Style>(['bob', 'long', 'wolf', 'pony', 'twin', 'braid', 'bun', 'afro', 'hime', 'buns']);
 export const hidesEars = (id: Style): boolean => OVER_EARS.has(id);
 
 export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Press = FREE): void {
@@ -306,6 +385,23 @@ export function hair(b: Batch, skull: Skull, id: Style, color: string, press: Pr
         case 'braid':
             shell(b, skull, { ...TIED, hem: [1.02, 1.24, 1.98, 2.14, 2.36], whorl: [0.02, 0], part: [0, 0.34, 0.24], puff: 0.1, edge: 0.05, clumps: 18, groove: 0.035 }, color, press);
             for (const s of [-1, 1]) braid(b, color, s);
+            break;
+        case 'afro': afro(b, skull, color, covered); break;
+        case 'mohawk': mohawk(b, skull, color, covered); break;
+        case 'hime': hime(b, skull, color, press); break;
+        case 'cornrow': cornrow(b, skull, color, press); break;
+        case 'buns':
+            shell(b, skull, { ...TIED, whorl: [0.35, 0], part: [0, 0.08, 0.1], puff: 0.06 }, color, press);
+            shell(b, skull, { ...BANGS, whorl: [-0.35, 0], sweep: 0, hem: [1.2, 1.32, 1.42, 1.42, 1.42], tip: 0.12, clumps: 9, span: 0.95 }, color, press);
+            for (const s of [-1, 1]) {
+                if (covered) knot(b, color, s * 0.15, -0.05, -0.1, 0.05);
+                else {
+                    knot(b, color, s * 0.12, 0.176, -0.03, 0.068);
+                    tie(b, '#ff4d7d', s * 0.095, 0.134, -0.024, 0.04, Math.PI / 2 + 0.2, s * 0.6);
+                }
+                // 臉兩邊各留一撮
+                lock(b, [tucked(on(s * 0.95, 1.0, 1.05)), on(s * 1.05, 1.5, 1.07), on(s * 1.05, 1.95, 1.08), on(s * 0.9, 2.35, 1.1)], 0.027, color, { root: 0.6, fat: 0.4, tip: 0.04 });
+            }
             break;
         case 'quiff':
             if (!covered) {

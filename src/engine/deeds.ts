@@ -9,7 +9,7 @@ import type { GlassesId, HatId, WearKind } from './look.ts';
 /** 換樣子的東西。每一種的第一個是本來的樣子 */
 export const FLAIR = {
     float: [{ id: 'plain', name: '原本的浮標' }, { id: 'classic', name: '紅白浮標' }, { id: 'prawn', name: '迷你蝦浮標' }, { id: 'marble', name: '彈珠汽水浮標' }, { id: 'glow', name: '螢光棒浮標' }],
-    paint: [{ id: 'plain', name: '原本的顏色' }, { id: 'candy', name: '糖果竿' }, { id: 'four', name: '四色竿' }, { id: 'gold', name: '黃金竿' }],
+    paint: [{ id: 'plain', name: '原本的顏色' }, { id: 'candy', name: '糖果竿' }, { id: 'four', name: '四色竿' }, { id: 'gold', name: '黃金竿' }, { id: 'bamboo', name: '手工竹竿' }, { id: 'weave', name: '編線竿' }, { id: 'marble', name: '潑漆竿' }],
     watch: [{ id: 'plain', name: '原本的錶' }, { id: 'tv', name: '小電視錶' }, { id: 'moon', name: '月亮夜光錶' }],
     title: [{ id: 'plain', name: '' }, { id: 'streak', name: '竿竿中' }, { id: 'seats', name: '全場都坐過' }, { id: 'noodle', name: '炒米粉師傅' }],
 } as const;

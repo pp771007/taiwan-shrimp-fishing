@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, WARM_SHIRTS, type BeardId, type HatId, type Look } from '../engine/look.ts';
 import { apron, belt, camo, checks, dots, fishingVest, flowers, highCollar, hood, jersey, neckband, overalls, placket, shirtCollar, shrimpPrint, tankNeck, varsity, waders, zip } from './clothes.ts';
+import { biker, hanbok, lanshan, poncho, puffer, sukajan, yukata } from './costumes.ts';
 import { hair, hidesEars, lock } from './hair.ts';
 import { bambooHat, bucketHat, cap, crown, headcloth, helmet, noHat, prawnHat, schoolHat, toque, winBand, type Hat } from './hats.ts';
 import { Batch, lerp, smooth01 } from './kit.ts';
@@ -36,7 +37,7 @@ export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
     }
 }
 
-function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'shoes' | 'piping' | 'sleeveColor' | 'rings' | 'cuff'>> {
+function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve' | 'trousers'> & Partial<Pick<Outfit, 'cut' | 'skirt' | 'shoes' | 'piping' | 'sleeveColor' | 'rings' | 'cuff'>> {
     const pale = PALE_SHIRTS.includes(look.topColor);
     const trim = pale ? '#20407e' : '#fffaf0';
     const jeans = '#3f5478';
@@ -111,6 +112,13 @@ function clothes(b: Batch, look: Look, c: string): Pick<Outfit, 'top' | 'sleeve'
             varsity(b, c, trim);
             shrimpPrint(b, trim, trim, [0.07, 0.262, 0.42]);
             return { top: c, sleeve: 'long', trousers: jeans, sleeveColor: pale ? '#5a4636' : '#f4ead2', cuff: c, rings: { color: c, at: [0.88] } };
+        case 'yukata': return yukata(b, look, c);
+        case 'hanbok': return hanbok(b, look, c);
+        case 'lanshan': return lanshan(b, look, c);
+        case 'poncho': return poncho(b, look, c);
+        case 'sukajan': return sukajan(b, look, c);
+        case 'puffer': return puffer(b, look, c);
+        case 'biker': return biker(b, look, c);
         default:
             neckband(b, trim);
             return { top: c, sleeve: 'short', trousers: jeans };

@@ -130,9 +130,9 @@ export const satchel = (b: Batch, color: string, strapColor: string) => {
 const dab = (b: Batch, x: number, y: number, w: number, h: number, color: string, turn = 0, out = 0.0005) =>
     b.add(new THREE.SphereGeometry(1, 14, 8).scale(w, h, 0.0034).rotateZ(turn).applyMatrix4(BODY.on(BODY.side(x, y), y, out)), color);
 /** 胸前一隻彎著身體的蝦子 */
-export const shrimpPrint = (b: Batch, color: string, dark: string, [px, py, k]: readonly [x: number, y: number, size: number] = [0.006, 0.2, 1]) => {
+export const shrimpPrint = (b: Batch, color: string, dark: string, [px, py, k]: readonly [x: number, y: number, size: number] = [0.006, 0.2, 1], lift = 0) => {
     /** 圖上的座標（公尺，中間是 0）→ 身上 */
-    const put = (x: number, y: number, w: number, h: number, c: string, turn = 0, out = 0) => dab(b, px + x * k, py + y * k, w * k, h * k, c, turn, out);
+    const put = (x: number, y: number, w: number, h: number, c: string, turn = 0, out = 0) => dab(b, px + x * k, py + y * k, w * k, h * k, c, turn, lift + out);
     const R = 0.052;
     const at = (t: number, far = 1) => [Math.cos(t) * R * far, Math.sin(t) * R * far] as const;
     const n = 7;
@@ -147,7 +147,7 @@ export const shrimpPrint = (b: Batch, color: string, dark: string, [px, py, k]: 
     const [hx, hy] = at(2.8);
     put(hx, hy - 0.002, 0.021, 0.027, color, 0.5, 0.0012);
     put(hx - 0.006, hy + 0.003, 0.0042, 0.0042, '#17110f', 0, 0.0045);
-    const line = (pts: readonly (readonly [number, number])[], r: number) => b.add(BODY.cord(pts.map(([x, y]) => [BODY.side(px + x * k, py + y * k), py + y * k] as const), r * k, { seg: 20 }), color);
+    const line = (pts: readonly (readonly [number, number])[], r: number) => b.add(BODY.cord(pts.map(([x, y]) => [BODY.side(px + x * k, py + y * k), py + y * k] as const), r * k, { seg: 20, out: lift + r * k * 0.4 }), color);
     line([[hx - 0.004, hy + 0.012], [hx - 0.018, hy + 0.045], [hx + 0.018, hy + 0.068]], 0.0019);
     line([[hx - 0.008, hy + 0.01], [hx - 0.03, hy + 0.03], [hx - 0.026, hy + 0.058]], 0.0019);
     for (let i = 1; i < 5; i++) {

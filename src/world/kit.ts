@@ -39,10 +39,13 @@ function colorsOf(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, s
     const colors = new Float32Array(pos.count * 3);
     /** 每個點自己帶的深淺 */
     const own = geo.attributes.shade;
+    /** 每個點自己帶的顏色（布上的花樣） */
+    const dye = geo.attributes.dye;
     tint.set(color);
     for (let i = 0; i < pos.count; i++) {
         const k = own ? own.getX(i) : shade ? shade(pos.getX(i), pos.getY(i), pos.getZ(i)) : 1;
         const lift = own ? Math.max(0, k - 1) * GLINT : 0;
+        if (dye) tint.setRGB(dye.getX(i), dye.getY(i), dye.getZ(i));
         colors[i * 3] = tint.r * k + lift;
         colors[i * 3 + 1] = tint.g * k + lift;
         colors[i * 3 + 2] = tint.b * k + lift;

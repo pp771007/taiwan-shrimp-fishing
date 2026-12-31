@@ -5,6 +5,7 @@ import type { Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
 import { FEATURES, Face, ears, featuresOf, nose, type Features } from './face.ts';
 import { BODY, apron, belt, chain, flowers, highCollar, jersey, lit, neckband, necktie, patch, pendant, satchel, shirtCollar, strap, tankNeck, zip } from './clothes.ts';
+import { lap, sleeve, skirtOf } from './costumes.ts';
 import { foot } from './feet.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
@@ -159,7 +160,7 @@ const drop = (group: THREE.Object3D) => {
 const SLEEVES = { none: { to: 0, r: 0.036 }, short: { to: 0.43, r: 0.0445 }, long: { to: 0.94, r: 0.041 } } as const;
 /** 一隻手：手臂是從肩膀順順彎到手的一條，袖子是同一條上面比較粗的一截，袖口捲一圈 */
 function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand: P3): void {
-    const { to, r } = SLEEVES[o.sleeve];
+    const { to, r } = o.cut ? { to: o.cut.to, r: 0 } : SLEEVES[o.sleeve];
     const upper: P3 = [side * 0.19, 0.25, elbow[2] * 0.4];
     const lower: P3 = [(elbow[0] + hand[0]) / 2 + side * 0.012, (elbow[1] + hand[1]) / 2 - 0.012, (elbow[2] + hand[2]) / 2 + 0.01];
     const line = new THREE.CatmullRomCurve3([shoulder, upper, elbow, lower, hand].map((p) => new THREE.Vector3(...p)));
@@ -169,11 +170,16 @@ function armOf(b: Batch, o: Outfit, side: number, shoulder: P3, elbow: P3, hand:
         // 手臂外側：跟手臂垂直、最靠身體外面的那個方向
         return line.getPoint(t).addScaledVector(new THREE.Vector3(side, 0.3, 0).projectOnPlane(way).normalize(), out).toArray();
     });
-    if (o.sleeve !== 'long') b.add(tube(part(to ? to - 0.12 : 0, 1), 0.0345, 20, 12), o.skin, {}, 'skin');
+    if (o.cut ? to < 0.9 : o.sleeve !== 'long') b.add(tube(part(to ? to - 0.12 : 0, 1), 0.0345, 20, 12), o.skin, {}, 'skin');
     b.add(ball(0.04, 16), o.skin, { x: hand[0], y: hand[1], z: hand[2] }, 'skin');
     const joint = { x: shoulder[0] * 0.94, y: shoulder[1] - 0.012, z: shoulder[2] };
     if (!to) {
         b.add(ball(0.049, 18), o.skin, joint, 'skin');
+        return;
+    }
+    if (o.cut) {
+        b.add(ball(o.cut.joint ?? 0.054, 18), o.cut.dye?.(0, 0) ?? o.sleeveColor ?? o.top, joint, o.cut.kind);
+        sleeve(b, line, side, o.cut, o.sleeveColor ?? o.top);
         return;
     }
     /** 繞著袖子的一圈 */
@@ -276,6 +282,8 @@ export class Person {
     /** 側身：上半身轉幾弧度，腳和臉還是朝著走的方向 */
     turn = 0;
     private stride = 0;
+    /** 穿窄裙子步子小 */
+    private gait = 1;
     private step = 0;
     /** 腳踩到地上的那一刻 */
     onStep: () => void = () => {};
@@ -360,15 +368,17 @@ export class Person {
     /** 身體、手、腳 */
     private trunk(o: Outfit, body: Batch): void {
         const { id, stance, photo } = this;
+        this.gait = o.skirt?.narrow ? 0.34 : o.skirt ? 0.7 : 1;
         const size = sizeOf(o);
         body.add(BODY.shell(), o.top, {}, 'matte', lit);
         body.add(cyl(0.052, 0.058, 0.09, 18), o.skin, { y: 0.4 }, 'skin', () => 0.86);
         body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
+        if (o.skirt) (stance === 'sit' ? lap : skirtOf)(body, o.skirt);
         // 照片只拍到腰，腿跟腳不用做
         for (const s of photo === undefined ? [-1, 1] : []) {
             if (stance === 'walk') {
                 const leg = new Batch();
-                leg.add(pill(0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
+                leg.add(pill(o.skirt?.narrow ? 0.05 : 0.066, 0.36, 12), o.trousers, { y: -0.25 - HIP_Y });
                 foot(leg, o, s, [0.095, 0.06, 0.19], { y: -0.49 - HIP_Y, z: 0.03 });
                 const pivot = leg.build();
                 pivot.position.set(s * HIP_X, HIP_Y, 0);
@@ -579,11 +589,11 @@ export class Person {
         limbs.legs.forEach((leg, i) => {
             const side = i ? HIP_X : -HIP_X;
             leg.position.set(side * cos, HIP_Y, side * sin);
-            leg.rotation.set(swing * SWING.leg * (i ? -1 : 1), -turn, 0, 'YXZ');
+            leg.rotation.set(swing * SWING.leg * this.gait * (i ? -1 : 1), -turn, 0, 'YXZ');
         });
         limbs.arms.forEach((arm, i) => (arm.rotation.x = swing * SWING.arm * (i ? 1 : -1)));
         // 兩腳併攏的時候最高，張開的時候身體低一點，腳底才踩得到地
-        torso.position.y = this.waist - (1 - Math.cos(swing * SWING.leg)) * 0.42;
+        torso.position.y = this.waist - (1 - Math.cos(swing * SWING.leg * this.gait)) * 0.42;
         torso.rotation.set(0.05 * this.stride * cos, turn, swing * 0.035);
         this.head.rotation.x -= 0.12;
         this.head.rotation.y -= turn;
