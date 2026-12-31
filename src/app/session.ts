@@ -763,6 +763,9 @@ export class Session {
             case 'gift':
                 if (e.why === 'double') audio.announce(6);
                 break;
+            case 'wants':
+                this.speak(e.id, ASKS[e.id]!);
+                break;
             case 'duelAsk':
                 this.dare.value = (game.duel!.stake && BETS[e.id]) || this.lineOf(e.id, 'dare');
                 audio.speak(e.id, this.dare.value.length);

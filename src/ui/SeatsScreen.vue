@@ -101,7 +101,7 @@ const traits = computed(() => {
                     <i aria-hidden="true">›</i>
                     <span><SkinPic :skin="deal.deal.get" />{{ skinName(deal.deal.get) }}</span>
                 </div>
-                <button v-if="deal.have >= deal.count" class="btn red big wide" @click="act" @pointerup="second($event, act)">換</button>
+                <button v-if="deal.have >= deal.count" class="btn red wide" @click="act" @pointerup="second($event, act)">換</button>
                 <p v-else>還差 {{ deal.count - deal.have }} 隻</p>
             </div>
             <div v-else-if="place === 'grill' && !g.save.grillOpen" class="paper foot"><p>存到 <Icon name="coin" />{{ money(GRILL_FROM_COINS) }}<br />就能烤蝦</p></div>
@@ -130,11 +130,12 @@ const traits = computed(() => {
 /* 錢幣跟字一樣高 */
 .foot p .icon { display: inline-block; width: 1.2em; height: 1.2em; margin-right: 2px; vertical-align: -0.24em; }
 .foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
-.goods { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; margin-bottom: 10px; color: var(--navy); font-size: 16px; line-height: 1.25; text-align: center; }
-.goods span { display: grid; justify-items: center; gap: 3px; }
-.goods img { width: 62px; height: 46px; object-fit: contain; }
-.goods :deep(.pic) { --pic: 50px; object-fit: cover; }
-.swap { padding: 16px 14px 14px; }
+.goods { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; margin-bottom: 6px; color: var(--navy); font-size: 16px; line-height: 1.2; text-align: center; }
+.goods span { display: grid; justify-items: center; gap: 1px; }
+.goods img { width: 52px; height: 38px; object-fit: contain; }
+.goods :deep(.pic) { --pic: 40px; border-width: 3px; object-fit: cover; }
+/* 矮一點，才不會蓋到坐著的那個人：鏡頭不會為了這張紙讓開 */
+.swap { padding: 13px 14px 12px; }
 .goods i { font-size: 28px; font-style: normal; }
 .which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
 .which b { --o: #fffbe0; margin-right: 6px; color: var(--red); font-size: 36px; line-height: 1.1; }

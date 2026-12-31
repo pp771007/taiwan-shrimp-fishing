@@ -54,6 +54,14 @@ describe('帶走與放入存檔', () => {
         expect([now.flair.paint, cleanSave({ ...newSave(), flair: { paint: 'bamboo' } })!.flair.paint]).toEqual(['bamboo', 'plain']);
     });
 
+    it('以前一次好幾個人等著換蝦：留下已經幫他存最多蝦的那一個，沒存的就等下次釣到', () => {
+        const net = [...Array(2)].map(() => ({ species: 'male', g: 40 })).concat({ species: 'blue', g: 40 });
+        const old = (more: object) => cleanSave({ ...newSave(), ways: ['trade'], asker: undefined, askFrom: undefined, ...more })!;
+        expect([old({ net }).asker, old({}).asker]).toEqual(['chef', null]);
+        // 換完還沒輪到下一個的，不會被當成舊存檔又挑一個出來
+        expect(old({ net, askFrom: 160, asker: null }).asker).toBeNull();
+    });
+
     it('以前的集點卡：蓋到一半的當作集滿，換成還沒有的東西；挑好還沒領的照樣領得到', () => {
         const from = (more: object) => cleanSave({ ...newSave(), ways: ['card', 'claw'], ...more })!;
         const things = (save: Save) => save.prizes.flatMap((p) => (p.kind === 'thing' ? p.things.map((t) => t.id) : []));

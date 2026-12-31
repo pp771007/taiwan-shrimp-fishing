@@ -227,6 +227,8 @@ export const GRILL_FROM_COINS = 3000;
 export const FEAST_FROM_MS = HOUR_MS;
 export const CLAW_FROM_CAUGHT = 80;
 export const TRADE_FROM_CAUGHT = 120;
+/** 跟一個人換完，再釣這麼多隻，下一個才會來 */
+export const TRADE_EVERY_CAUGHT = 40;
 /**
  * 夾娃娃機：一次多少錢、投到多少就是強爪夾到出貨為止（保夾）。投的錢一直累計，夾到才重新算。
  * 保夾跟著裡面的東西值多少走：衣服那些約 750，餌料、飲料約 110，都抓 1.3 倍上下

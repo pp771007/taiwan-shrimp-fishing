@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DUEL_FROM_CAUGHT, GRILL_FROM_COINS, HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
+import { DUEL_FROM_CAUGHT, GRILL_FROM_COINS, HOUR_MS, MATCH_FEE, RIVALS, TICKETS, TRADE_FROM_CAUGHT, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
 import { Game, featOf, newSave, standings, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
@@ -708,6 +708,15 @@ describe('鄰座的戰帖', () => {
         run(game, () => game.duel === null || game.duel.theirs > before);
         if (game.duel) rest(game);
     };
+    it('釣到店裡有人要的蝦，收進網子那一刻他就開口', () => {
+        const game = seated({ stats: { ...newSave().stats, caught: TRADE_FROM_CAUGHT }, ways: ['claw'], deeds: ['first'] });
+        game.drain();
+        land(game);
+        const asked = game.drain().filter((e) => e.type === 'wants');
+        expect([asked.length, game.save.asker !== null]).toEqual([1, true]);
+        land(game);
+        expect(game.drain().some((e) => e.type === 'wants')).toBe(false);
+    });
     const kinds = (events: GameEvent[]) => events.map((e) => e.type).filter((t) => t.startsWith('duel'));
 
     it('比兩分鐘：先釣到幾隻都還沒完，時間到釣得多的贏；第一次贏他拿走他賭的東西，之後是一罐飲料', () => {
