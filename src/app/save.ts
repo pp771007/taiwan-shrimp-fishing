@@ -5,7 +5,7 @@ import {
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
 import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
-import { ALL_THINGS, FEASTS, WAY_IDS, isSnack, isThing, skinKey } from '../engine/ways.ts';
+import { ALL_THINGS, FEASTS, STAKES, WAY_IDS, isSnack, isThing, lacking, skinKey } from '../engine/ways.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 import { SEATS } from '../engine/pool.ts';
 
@@ -58,7 +58,7 @@ const prize = (raw: unknown): Prize[] => {
             return ways.length ? [{ kind: p.kind, ways }] : [];
         }
         case 'thing': {
-            const from = [...WAY_IDS, ...(Object.keys(FEASTS) as (keyof typeof FEASTS)[])].find((w) => w === p.from);
+            const from = [...WAY_IDS, 'duel' as const, 'card' as const, ...(Object.keys(FEASTS) as (keyof typeof FEASTS)[])].find((w) => w === p.from);
             const things = Array.isArray(p.things) ? p.things.flatMap((t) => isThing(obj(t).kind, obj(t).id) ?? []) : [];
             return from && things.length ? [{ kind: p.kind, from, things }] : [];
         }
@@ -66,6 +66,15 @@ const prize = (raw: unknown): Prize[] => {
         default: return [];
     }
 };
+
+/** 以前有集點卡，六格換一件。卡收掉了：蓋到一半的當作集滿，直接換成還沒有的東西 */
+function cashCard(save: Save, old: Record<string, unknown>): void {
+    const cards = Math.ceil(num(old.stamps, 0, 0, 99) / 6);
+    // 從最難贏的那個人開始送
+    const left = lacking(save, 'duel').map(skinKey);
+    const things = STAKES.map((t) => t.get).filter((t) => left.includes(skinKey(t))).reverse().slice(0, cards);
+    if (things.length) save.prizes.push({ kind: 'thing', from: 'card', things });
+}
 
 /** 外面來的東西一律過這裡：認得的留下，壞掉的補回預設值。整個不像存檔就回 null */
 export function cleanSave(raw: unknown): Save | null {
@@ -100,7 +109,7 @@ export function cleanSave(raw: unknown): Save | null {
     const net = Array.isArray(s.net) ? s.net.flatMap(caught) : [];
     const deeds = deedsIn(s.deeds);
     const closet = among(KEEPABLE, s.closet);
-    return {
+    const save: Save = {
         version: SAVE_VERSION,
         coins: Math.floor(num(s.coins, base.coins)),
         ticketMs: num(s.ticketMs, 0, 0, 1e9),
@@ -150,11 +159,12 @@ export function cleanSave(raw: unknown): Save | null {
         me: cleanMe(s.me),
         closet,
         ways: among(WAY_IDS, s.ways),
-        stamps: Math.floor(num(s.stamps, 0, 0, 99)),
         clawPaid: Math.floor(num(s.clawPaid, 0, 0, CLAW.sure)),
         clawPlays: Math.floor(num(s.clawPlays, 0, 0, 1e6)),
         prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
     };
+    cashCard(save, s);
+    return save;
 }
 
 /** 這個分頁最後一次讀到或寫下的內容 */

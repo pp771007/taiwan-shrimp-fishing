@@ -189,7 +189,7 @@ const locked = computed(() => {
     const t = trying.value.find(({ item }) => item.prize || item.way);
     if (!t) return undefined;
     const { prize, way, id } = t.item;
-    return way ? wayTo(way, { kind: t.kind, id }) : g.value.due(prize!) ? '獎還沒領，到櫃台領' : wayToWear(prize!, g.value.save);
+    return way ? wayTo(way, { kind: t.kind, id }, g.value.save) : g.value.due(prize!) ? '獎還沒領，到櫃台領' : wayToWear(prize!, g.value.save);
 });
 const cost = computed(() => trying.value.reduce((sum, t) => sum + (t.item.price ?? 0), 0));
 const short = computed(() => cost.value - g.value.save.coins);

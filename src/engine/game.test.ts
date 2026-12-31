@@ -710,7 +710,7 @@ describe('鄰座的戰帖', () => {
     };
     const kinds = (events: GameEvent[]) => events.map((e) => e.type).filter((t) => t.startsWith('duel'));
 
-    it('比兩分鐘：先釣到幾隻都還沒完，時間到釣得多的贏一罐飲料', () => {
+    it('比兩分鐘：先釣到幾隻都還沒完，時間到釣得多的贏；第一次贏他拿走他賭的東西，之後是一罐飲料', () => {
         const game = start();
         const drinks = () => Object.values(game.save.drinks).reduce((a, b) => a + b, 0);
         land(game);
@@ -720,8 +720,18 @@ describe('鄰座的戰帖', () => {
         const seen = run(game, () => game.duel === null);
         expect(kinds(seen)).toEqual(['duelHurry', 'duelTime', 'duelWon']);
         expect(seen.find((e) => e.type === 'duelWon')).toMatchObject({ mine: 3, theirs: 1, atWhistle: true });
-        game.claim();
-        expect([drinks(), game.save.stats.duels]).toEqual([1, 1]);
+        // 中間雙弓的那罐飲料也在裡面
+        while (game.save.prizes.length) game.claim();
+        expect([game.save.closet, drinks(), game.save.stats.duels]).toEqual([['socks:prawn'], 1, 1]);
+        // 東西拿到了，再來找你就是賭飲料
+        run(game, () => game.duel !== null, 20 * HOUR_MS);
+        expect(game.duel!.stake).toBeUndefined();
+        game.acceptDuel();
+        rest(game);
+        land(game);
+        run(game, () => game.duel === null);
+        while (game.save.prizes.length) game.claim();
+        expect([drinks(), game.save.stats.duels]).toEqual([2, 2]);
     });
     it('輸了什麼都不扣', () => {
         const game = start();

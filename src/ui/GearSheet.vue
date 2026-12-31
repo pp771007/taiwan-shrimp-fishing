@@ -54,7 +54,7 @@ const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
     const way = wayOf(kind, id);
     // 那個地方還沒開放，先不提
     if (way && !has && !isOpen(g.value.save, way)) return [];
-    return [{ skin, name, has, using: s.wearing(skin), secret: !has && !!deed?.hidden, deed: has ? undefined : deed, how: way && !has ? wayTo(way, skin) : undefined }];
+    return [{ skin, name, has, using: s.wearing(skin), secret: !has && !!deed?.hidden, deed: has ? undefined : deed, how: way && !has ? wayTo(way, skin, g.value.save) : undefined }];
 });
 const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint'), charm: looksOf('charm') }));
 const locked = (r: Row) => !r.has && r.fromRank > g.value.save.rank;

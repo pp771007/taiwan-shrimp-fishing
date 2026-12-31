@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
-import { THANKS } from '../app/lines.ts';
-import { CARD, CLAW, RIVALS, baitOf, drinkOf } from '../engine/balance.ts';
+import { PAYS, THANKS } from '../app/lines.ts';
+import { CLAW, RIVALS, baitOf, drinkOf } from '../engine/balance.ts';
 import { deedOf, type Skin } from '../engine/deeds.ts';
 import { lootOf, type Prize } from '../engine/game.ts';
 import { prizeOf } from '../engine/look.ts';
-import { FEASTS, TRADES, goodOf, skinKey, type FeastId, type WayId } from '../engine/ways.ts';
+import { FEASTS, STAKES, TRADES, goodOf, skinKey, type WayId } from '../engine/ways.ts';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
 import Trophy from './Trophy.vue';
@@ -25,18 +25,19 @@ const rival = p.kind === 'rank' ? RIVALS[p.rank - 1]! : null;
 const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
 /** 新開放的地方：去哪裡、做什麼 */
 const NEW: Record<WayId, { icon: string; name: string; text: string[] }> = {
-    card: { icon: 'card', name: '送你集點卡', text: ['買一小時蓋一格，', `集滿 ${CARD.full} 格挑一件`] },
     claw: { icon: 'claw', name: '夾娃娃機開放', text: ['就在店裡，', `一次 ${CLAW.price}，保夾 ${CLAW.sure}`] },
     trade: { icon: 'swap', name: '有人想跟你換蝦', text: ['頭上有蝦的人，', '走過去跟他換'] },
 };
 const ways = p.kind === 'open' ? p.ways.map((w) => NEW[w]) : [];
-/** 夾到、換到、集滿挑的：剛剛就看到是哪一件了，不用再蓋布 */
-const direct = p.kind === 'thing' && !(p.from in FEASTS);
+/** 夾到、換到、比贏的：剛剛就看到是哪一件了，不用再蓋布 */
+const direct = p.kind === 'thing' && !(p.from in FEASTS) && p.from !== 'card';
 const deal = p.kind === 'thing' && p.from === 'trade' ? TRADES.find((t) => skinKey(t.get) === skinKey(p.things[0]!)) : undefined;
-const FROM: Record<WayId, string> = { card: '集滿了', claw: '夾到了', trade: '換到了' };
-const quote = rival ? rival.line : deal && THANKS[deal.who];
+const paid = p.kind === 'thing' && p.from === 'duel' ? STAKES.find((t) => skinKey(t.get) === skinKey(p.things[0]!)) : undefined;
+const giver = deal?.who ?? paid?.who;
+const FROM = { ...FEASTS, card: '集點卡換的', claw: '夾到了', trade: '換到了', duel: '贏來的' } satisfies Record<Extract<Prize, { kind: 'thing' }>['from'], string>;
+const quote = rival ? rival.line : deal ? THANKS[deal.who] : paid && PAYS[paid.who];
 const title = p.kind === 'open' ? (ways.length === 1 ? ways[0]!.name : '開放新東西')
-    : p.kind === 'thing' ? (direct ? FROM[p.from as WayId] : FEASTS[p.from as FeastId])
+    : p.kind === 'thing' ? FROM[p.from]
     : rival ? `第 ${placeOf((p as { rank: number }).rank)} 名`
     : p.kind === 'match' ? '蝦王'
     : p.kind === 'king' ? '鎮店蝦'
@@ -100,7 +101,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
         <div v-else ref="box" class="board award" :class="{ open, many: skins.length > 2, trio: coins && skins.length === 2 }" role="dialog" aria-modal="true">
             <h2 class="title">{{ title }}</h2>
             <div v-if="rival" class="who faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
-            <div v-else-if="deal" class="who faces"><img :src="s.face(deal.who)" alt="" /></div>
+            <div v-else-if="giver" class="who faces"><img :src="s.face(giver)" alt="" /></div>
             <div v-else-if="p.kind === 'match' || deeds.length === 1" class="who cup"><img :src="s.face('me')" alt="" /><Icon :name="deeds.length ? 'star' : 'trophy'" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
             <p v-if="quote" class="quote"><Words :text="quote" /></p>
             <div class="stand">

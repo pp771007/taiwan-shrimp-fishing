@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { CARD, CARD_FROM_MS, CLAW, CLAW_FROM_CAUGHT, FEAST_FROM_MS, SNACK, TICKETS, TRADE_FROM_CAUGHT } from './balance.ts';
+import { CLAW, CLAW_FROM_CAUGHT, DUEL_FROM_CAUGHT, FEAST_FROM_MS, RIVALS, SNACK, TRADE_FROM_CAUGHT } from './balance.ts';
 import { Claw, HOLE, SIZES } from './claw.ts';
 import { Game, newSave, type Save } from './game.ts';
 import { CLOSET, PLAIN, WEAR_KINDS, coverOf, put, wearKey, type Wear } from './look.ts';
 import { Rng } from './rng.ts';
-import { ALL_THINGS, TRADES, WAY_IDS, goods, isSnack, lacking, offers, skinKey, thingsOf } from './ways.ts';
+import { ALL_THINGS, STAKES, TRADES, WAY_IDS, goods, isOpen, isSnack, offers, stakes, skinKey, thingsOf } from './ways.ts';
 
 const open = (edit: (s: Save) => void) => {
     const save = newSave();
@@ -17,37 +17,32 @@ const claimAll = (g: Game) => {
 };
 
 it('一個一個開放：剛好到了才開，以前就到了的合成一張，開了不關', () => {
-    expect(open((s) => Object.assign(s, { playedMs: CARD_FROM_MS - 1 })).save.ways).toEqual([]);
-    const g = open((s) => Object.assign(s, { playedMs: CARD_FROM_MS }));
-    expect([g.save.ways, g.save.stamps, g.save.prizes]).toEqual([['card'], CARD.gift, [{ kind: 'open', ways: ['card'] }]]);
-    g.save.stats.caught = CLAW_FROM_CAUGHT;
+    const at = (caught: number) => open((s) => void (s.stats.caught = caught));
+    expect(at(CLAW_FROM_CAUGHT - 1).save.ways).toEqual([]);
+    const g = at(CLAW_FROM_CAUGHT);
+    expect([g.save.ways, g.save.prizes.filter((p) => p.kind === 'open')]).toEqual([['claw'], [{ kind: 'open', ways: ['claw'] }]]);
+    g.save.stats.caught = TRADE_FROM_CAUGHT;
     g.unlock();
-    expect(g.save.prizes.at(-1)).toEqual({ kind: 'open', ways: ['claw'] });
-    const old = open((s) => {
-        s.playedMs = CARD_FROM_MS;
-        s.stats.caught = TRADE_FROM_CAUGHT;
-    });
+    expect(g.save.prizes.at(-1)).toEqual({ kind: 'open', ways: ['trade'] });
+    const old = at(TRADE_FROM_CAUGHT);
     expect(old.save.prizes.filter((p) => p.kind === 'open')).toEqual([{ kind: 'open', ways: WAY_IDS }]);
     old.unlock();
     expect(old.save.prizes.filter((p) => p.kind === 'open')).toHaveLength(1);
 });
 
-it('集點卡：買一小時蓋一格，集滿挑一件，領了才穿得到；全部換完就不再蓋', () => {
-    const g = open((s) => Object.assign(s, { playedMs: CARD_FROM_MS, coins: 1e6 }));
-    claimAll(g);
-    const [first] = lacking(g.save, 'card');
-    g.buyTicket(TICKETS[1]!.hours);
-    expect([g.save.stamps, g.redeem(first!)]).toEqual([CARD.gift + 2, false]);
-    g.renew();
-    expect(g.redeem(first!)).toBe(true);
-    // 還沒領的也不能再挑一次
-    expect([g.save.stamps, g.redeem(first!)]).toEqual([0, false]);
-    expect(g.save.closet).not.toContain(skinKey(first!));
-    claimAll(g);
-    expect(g.save.closet).toContain(skinKey(first!));
-    g.save.closet.push(...thingsOf('card').map(skinKey));
-    g.renew();
-    expect(g.save.stamps).toBe(0);
+it('比贏送的東西：每樣都有人拿出來賭，名次夠了才輪到他，拿到就不再賭；有人會來比了才讓玩家看到', () => {
+    expect(new Set(STAKES.map((x) => skinKey(x.get)))).toEqual(new Set(thingsOf('duel').map(skinKey)));
+    const save = newSave();
+    expect(stakes(save).map((t) => t.who)).toEqual(['kid']);
+    save.rank = RIVALS.length;
+    expect(stakes(save)).toEqual(STAKES);
+    save.closet.push(skinKey(STAKES[0]!.get));
+    save.prizes.push({ kind: 'thing', from: 'duel', things: [STAKES[1]!.get] });
+    expect(stakes(save)).toEqual(STAKES.slice(2));
+    save.stats.caught = DUEL_FROM_CAUGHT - 1;
+    expect(isOpen(save, 'duel')).toBe(false);
+    save.stats.caught++;
+    expect(isOpen(save, 'duel')).toBe(true);
 });
 
 it('拿蝦換：要的蝦釣到過才會出現，先給小隻的，變色的留著，每個人只換一次', () => {

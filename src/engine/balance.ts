@@ -225,11 +225,8 @@ export const DUEL_FROM_CAUGHT = 20;
 export const GRILL_FROM_COINS = 3000;
 /** 其他東西什麼時候開放，順序見 docs/design.md。節日禮門檻最低：節日只有幾天，偶爾來玩的人才不會錯過 */
 export const FEAST_FROM_MS = HOUR_MS;
-export const CARD_FROM_MS = 3 * HOUR_MS;
 export const CLAW_FROM_CAUGHT = 80;
 export const TRADE_FROM_CAUGHT = 120;
-/** 集點卡：買一小時蓋一格，集滿挑一件。老闆遞過來的時候已經蓋了三格 */
-export const CARD = { full: 6, gift: 3 } as const;
 /**
  * 夾娃娃機：一次多少錢、投到多少就是強爪夾到出貨為止（保夾）。投的錢一直累計，夾到才重新算。
  * 保夾跟著裡面的東西值多少走：衣服那些約 750，餌料、飲料約 110，都抓 1.3 倍上下
