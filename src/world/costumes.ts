@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PALE_SHIRTS, SKINS, type Look } from '../engine/look.ts';
 import { BODY, belt, highCollar, neckband, shrimpPrint, zip } from './clothes.ts';
-import { ball, box, cyl, lerp, ring, rush, smooth01, type Batch, type Work } from './kit.ts';
+import { POINTS_A_STEP, ball, box, cyl, lerp, ring, rush, smooth01, type Batch, type Work } from './kit.ts';
 import type { Cut, Lower, Outfit, Skirt, Tint } from './outfit.ts';
 import { Round, type Spot } from './round.ts';
 
@@ -47,14 +47,18 @@ export function* weave(at: (u: number, v: number) => THREE.Vector3, dye: Dye, co
         yield;
     }
     k = 0;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const [p, q] = [j * wide + i, j * wide + ((i + 1) % wide)];
-        for (const n of [p, p + wide, q, q, p + wide, q + wide]) index[k++] = n;
+    for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+            const [p, q] = [j * wide + i, j * wide + ((i + 1) % wide)];
+            for (const n of [p, p + wide, q, q, p + wide, q + wide]) index[k++] = n;
+        }
+        if (j % 8 === 7) yield;
     }
     if (flip) index.reverse();
     yield;
     // 朝哪一面：旁邊幾片加起來。three 自己的 `computeVertexNormals` 算的一樣，慢好幾倍
     for (let i = 0; i < index.length; i += 3) {
+        if (i && i % (POINTS_A_STEP * 3) === 0) yield;
         const [p, q, r] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
         const [ax, ay, az] = [pos[r]! - pos[q]!, pos[r + 1]! - pos[q + 1]!, pos[r + 2]! - pos[q + 2]!];
         const [bx, by, bz] = [pos[p]! - pos[q]!, pos[p + 1]! - pos[q + 1]!, pos[p + 2]! - pos[q + 2]!];
@@ -66,6 +70,7 @@ export function* weave(at: (u: number, v: number) => THREE.Vector3, dye: Dye, co
         }
     }
     for (let i = 0; i < normal.length; i += 3) {
+        if (i % (POINTS_A_STEP * 3) === 0) yield;
         const long = Math.hypot(normal[i]!, normal[i + 1]!, normal[i + 2]!) || 1;
         for (let j = i; j < i + 3; j++) normal[j]! /= long;
     }
