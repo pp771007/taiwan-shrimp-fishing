@@ -4,32 +4,44 @@ import type { SpeciesId } from '../engine/balance.ts';
 import type { NpcId } from '../engine/game.ts';
 import type { Look } from '../engine/look.ts';
 import { SEATS, type Seat } from '../engine/pool.ts';
-import { LENS_M, START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
+import { LENS_M, START, clear, retreat, route, standBehind, step, type Spot } from './floor.ts';
 import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
 import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { FONT } from './signs.ts';
 
 const DEG = Math.PI / 180;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** 剛站起來的時候往下看多少 */
 const HOME_PITCH = 10 * DEG;
 /** 抬頭要看得到高處的海報 */
 const PITCH = { min: -52 * DEG, max: 58 * DEG };
+/** 走起來之後，抬頭低頭超過這個範圍就慢慢收回來：看完高處的海報往前走，不用再自己把頭低下來。裡面的是玩家自己喜歡的角度，不動 */
+const LEVEL = { min: -4 * DEG, max: 32 * DEG, rate: 2.2 };
 /** 平常那麼遠的幾倍。拉到最近就是從自己的眼睛看出去，牆上的字才湊得過去看 */
 const ZOOM = { min: 0.1, max: 2.2 };
-/** 手指滑一點，畫面正中央的景物移幾點。照景物算，直拿、橫拿、電腦轉起來才一樣快；照螢幕高度算的話，直拿只有橫拿的一半 */
-const SCENE_PER_FINGER = 3;
-/** 上下轉得比左右慢（Roblox 的觸控也差不多這個比例） */
-const PITCH_SHARE = 0.65;
+/**
+ * 手指滑一點，畫面正中央的景物移幾點。照景物算，直拿、橫拿、電腦轉起來才一樣快；照螢幕高度算的話，直拿只有橫拿的一半。
+ * 直拿滑過整個螢幕寬大約回頭（一點半度多，Roblox 的觸控是一度）
+ */
+const SCENE_PER_FINGER = 5;
+/** 上下轉得比左右慢一點 */
+const PITCH_SHARE = 0.85;
 /** 拇指左右滑是一條弧線，一定會帶到一點上下：往旁邊滑多少，就有這個比例的上下不算 */
-const ARC = 0.5;
+const ARC = 0.25;
 /** 放開之後滑行一小段，每秒慢下來多少（Pannellum 的 `friction` 是一格 0.15，六十格換算過來） */
 const FRICTION = 9.8;
 /**
- * 直拿一根拇指沒辦法一邊走一邊轉，所以往旁邊走的時候鏡頭自己慢慢轉過去（勇者鬥惡龍八的直式手機版、Roblox 的 Follow 都這樣）。
- * `share`：人繞著鏡頭走多快，就跟著轉幾成。`wait`：自己轉過鏡頭以後，這麼多秒不搶（Roblox 的 `TIME_BEFORE_AUTO_ROTATE`）
+ * 直拿一根拇指沒辦法一邊走一邊轉，所以走起來鏡頭自己轉到背後（勇者鬥惡龍八的直式手機版、Roblox 的 Follow 都這樣），轉到正後面就停。
+ * `gain`：差一弧度一秒轉多少，`most`：最快一秒幾弧度。`wait`：自己轉過鏡頭以後，這麼多秒不搶（Roblox 的 `TIME_BEFORE_AUTO_ROTATE`）。
+ * `back`：搖桿往下拉、朝著鏡頭走過來，差這麼多就不轉，退兩步看東西不會整間店甩過來
  */
-const SWING = { share: 0.7, wait: 2, ease: 4 };
+const SWING = { gain: 2, most: 1.4, ease: 6, wait: 2, back: [2.1, 2.6] } as const;
+/**
+ * 鏡頭自己轉的時候，搖桿推的方向不跟著變：往右推就是一直線往右走。跟著變的話，沿著走道走會越走越歪、撞到牆。
+ * 拇指移動了才慢慢換成照現在的畫面算，移到正上方或轉了 `turn` 弧度就換完；`slack` 以內是手抖，不算
+ */
+const HOLD = { slack: 0.17, turn: 1.05 };
 /** 鏡頭跟著人走的快慢（退到平常那麼遠的時候；靠得越近跟得越緊）。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
 const FOLLOW_RATE = 23;
 const EASE_RATE = 14;
@@ -341,8 +353,11 @@ export class Stroll {
     private turned = 0;
     private spin = 0;
     private idle = Infinity;
-    /** 往旁邊走，鏡頭自己轉多快 */
+    /** 鏡頭自己轉多快 */
     private swing = 0;
+    /** 搖桿的「上」是店裡的哪一邊（跟 `yaw` 一樣算），還有拇指推在哪個角度；沒在推是 null */
+    private north = 0;
+    private thumb: number | null = null;
     private fov = FOV.tall;
     private readonly focus = { ...START };
 
@@ -402,6 +417,7 @@ export class Stroll {
         this.held = false;
         this.turned = this.spin = this.swing = 0;
         this.idle = Infinity;
+        this.thumb = null;
     }
 
     /** 手指按到畫面上：還在滑行的話停住 */
@@ -420,11 +436,16 @@ export class Stroll {
      */
     turn(dx: number, dy: number, height: number): void {
         const k = (SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2);
-        this.yaw += dx * k;
+        this.look(dx * k);
         this.turned += dx * k;
         this.idle = 0;
         const steep = Math.sign(dy) * Math.max(0, Math.abs(dy) - Math.abs(dx) * ARC);
         this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch - steep * k * PITCH_SHARE));
+    }
+    /** 玩家自己轉的：正在走的話，路也跟著彎 */
+    private look(by: number): void {
+        this.yaw += by;
+        this.north += by;
     }
     zoom(by: number): void {
         this.wantZoom = Math.max(ZOOM.min, Math.min(ZOOM.max, this.wantZoom * by));
@@ -553,16 +574,49 @@ export class Stroll {
             return;
         }
         this.idle += dt;
-        this.yaw += this.spin * dt;
+        this.look(this.spin * dt);
         this.spin *= Math.exp(-FRICTION * dt);
     }
-    /** 往旁邊走，鏡頭慢慢轉到背後。正面朝鏡頭走過來的不轉，不然搖桿往下拉會一直打轉 */
+    /** 走起來，鏡頭慢慢轉到背後，頭也慢慢擺平 */
     private drift(dt: number, dx: number, dz: number): void {
-        const free = !this.held && this.idle > SWING.wait && this.zoomed > 0.5 && dt > 0;
-        const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
-        const side = free ? (dz * sin - dx * cos) / dt : 0;
-        this.swing = chase(this.swing, (side * SWING.share) / Math.max(LENS_M.tall / 2, this.back), SWING.ease, dt);
+        if (dt <= 0) return;
+        const pace = Math.min(1, Math.hypot(dx, dz) / dt / PACE);
+        const free = !this.held && this.idle > SWING.wait && this.zoomed > 0.5 && pace > 0.1;
+        let want = 0;
+        if (free) {
+            const off = wrap(Math.atan2(dx, dz) - Math.PI - this.yaw);
+            const [from, to] = SWING.back;
+            const toward = this.thumb === null ? 0 : smooth01((Math.abs(off) - from) / (to - from));
+            want = Math.max(-SWING.most, Math.min(SWING.most, off * SWING.gain)) * pace * (1 - toward);
+            const level = Math.max(LEVEL.min, Math.min(LEVEL.max, this.pitch));
+            this.pitch = chase(this.pitch, level, LEVEL.rate * pace, dt);
+        }
+        this.swing = chase(this.swing, want, SWING.ease, dt);
         this.yaw += this.swing * dt;
+    }
+    /** 是不是正朝著旁邊那張椅子、那個人、那個機台走 */
+    private facing(dx: number, dz: number): boolean {
+        const { near, at } = this;
+        if (near === null) return false;
+        const place = PLACES.find((p) => p.id === near);
+        if (place) return (place.front ? dz : -dz) > 0.7;
+        const seat = typeof near === 'number' ? SEATS[near]! : this.asks.find((a) => a.who === near)!.seat;
+        return (seat.x - at.x) * dx + (seat.z - at.z) * dz > 0.7 * Math.hypot(seat.x - at.x, seat.z - at.z);
+    }
+    /** 搖桿的「上」現在是哪一邊 */
+    private bearing(thumb: number): number {
+        if (this.thumb === null) {
+            this.thumb = thumb;
+            return (this.north = this.yaw);
+        }
+        const moved = wrap(thumb - this.thumb);
+        const over = Math.max(0, Math.abs(moved) - HOLD.slack);
+        // 拇指往「上」移的時候，剛好移到上面換完：鏡頭已經在背後了，換手的途中人照樣走直線
+        const upward = this.thumb * moved < 0;
+        const whole = upward ? Math.abs(this.thumb) - HOLD.slack : HOLD.turn;
+        this.thumb = wrap(this.thumb + Math.sign(moved) * over);
+        if (over > 0) this.north += wrap(this.yaw - this.north) * Math.min(1, over / Math.max(over, whole));
+        return this.north;
     }
 
     private closest(taken: (id: number) => boolean): number | Place | NpcId | null {
@@ -585,14 +639,21 @@ export class Stroll {
             this.way = [];
             this.goal = null;
             this.markLeft = Math.min(this.markLeft, MARK_S.fade);
-            const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+            const north = this.bearing(Math.atan2(this.stick.x, this.stick.y));
+            const [sin, cos] = [Math.sin(north), Math.cos(north)];
             const [x, y] = [this.stick.x / deep, this.stick.y / deep];
             const dx = cos * x - sin * y;
             const dz = -sin * x - cos * y;
-            this.wantFace = Math.atan2(dx, dz);
-            Object.assign(this.at, clear(this.at.x + dx * PACE * deep * dt, this.at.z + dz * PACE * deep * dt));
+            const far = PACE * deep * dt;
+            const to = step(this.at, dx, dz, far, this.facing(dx, dz));
+            const [mx, mz] = [to.x - this.at.x, to.z - this.at.z];
+            // 貼著牆滑過去的時候，臉朝走的那邊，不是朝著牆
+            const slid = Math.hypot(mx, mz) > far * 0.3;
+            this.wantFace = slid ? Math.atan2(mx, mz) : Math.atan2(dx, dz);
+            Object.assign(this.at, to);
             return;
         }
+        this.thumb = null;
         let left = PACE * dt;
         while (this.way.length && left > 0) {
             const next = this.way[0]!;
