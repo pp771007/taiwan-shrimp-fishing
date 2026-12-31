@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { CLAW, CLAW_FROM_CAUGHT, DUEL_FROM_CAUGHT, FEAST_FROM_MS, RIVALS, SNACK, TRADE_FROM_CAUGHT } from './balance.ts';
+import { CLAW, CLAW_FROM_CAUGHT, DUEL_FROM_CAUGHT, FEAST_FROM_MS, RIVALS, SNACK, TRADE_EVERY_CAUGHT, TRADE_FROM_CAUGHT } from './balance.ts';
 import { Claw, HOLE, SIZES } from './claw.ts';
 import { Game, newSave, type Save } from './game.ts';
 import { CLOSET, PLAIN, WEAR_KINDS, coverOf, put, wearKey, type Wear } from './look.ts';
 import { Rng } from './rng.ts';
-import { ALL_THINGS, STAKES, TRADES, WAY_IDS, goods, isOpen, isSnack, offers, stakes, skinKey, thingsOf } from './ways.ts';
+import { ALL_THINGS, STAKES, TRADES, WAY_IDS, goods, isOpen, isSnack, offers, spotted, stakes, skinKey, thingsOf } from './ways.ts';
 
 const open = (edit: (s: Save) => void) => {
     const save = newSave();
@@ -21,10 +21,17 @@ it('一個一個開放：剛好到了才開，以前就到了的合成一張，�
     expect(at(CLAW_FROM_CAUGHT - 1).save.ways).toEqual([]);
     const g = at(CLAW_FROM_CAUGHT);
     expect([g.save.ways, g.save.prizes.filter((p) => p.kind === 'open')]).toEqual([['claw'], [{ kind: 'open', ways: ['claw'] }]]);
+    // 釣滿了還要有人開口
     g.save.stats.caught = TRADE_FROM_CAUGHT;
     g.unlock();
+    expect(g.save.ways).toEqual(['claw']);
+    g.save.asker = 'uncle';
+    g.unlock();
     expect(g.save.prizes.at(-1)).toEqual({ kind: 'open', ways: ['trade'] });
-    const old = at(TRADE_FROM_CAUGHT);
+    const old = open((s) => {
+        s.stats.caught = TRADE_FROM_CAUGHT;
+        s.asker = 'uncle';
+    });
     expect(old.save.prizes.filter((p) => p.kind === 'open')).toEqual([{ kind: 'open', ways: WAY_IDS }]);
     old.unlock();
     expect(old.save.prizes.filter((p) => p.kind === 'open')).toHaveLength(1);
@@ -45,14 +52,13 @@ it('比贏送的東西：每樣都有人拿出來賭，名次夠了才輪到他�
     expect(isOpen(save, 'duel')).toBe(true);
 });
 
-it('拿蝦換：要的蝦釣到過才會出現，先給小隻的，變色的留著，每個人只換一次', () => {
+it('拿蝦換：先給小隻的，變色的留著，每個人只換一次', () => {
     const g = open((s) => {
         s.stats.caught = TRADE_FROM_CAUGHT;
-        s.dex = { male: { count: 1, bestG: 30 } };
+        s.asker = 'uncle';
     });
     claimAll(g);
-    const [t, ...rest] = offers(g.save);
-    expect([t!.who, rest]).toEqual(['uncle', []]);
+    const [t] = offers(g.save);
     const net = Array.from({ length: t!.count + 1 }, (_, i) => ({ species: 'male' as const, g: 60 - i }));
     g.save.net = [...net.slice(0, t!.count - 1), { species: 'female', g: 10 }];
     expect(g.trade(t!)).toBe(false);
@@ -155,14 +161,33 @@ it('爪子是實心的，不會穿進盒子裡；碰到玻璃不會黏住，天�
     expect(deep).toBeLessThan(0.003);
     expect(lag).toBeLessThan(0.06);
 });
+it('拿蝦換一次只有一個人：看到你釣到他要的蝦才開口，換完再釣一陣子才輪到下一個', () => {
+    const g = open((s) => Object.assign(s, { ticketMs: 9e6, ways: ['claw'] }));
+    const s = g.save;
+    s.stats.caught = TRADE_FROM_CAUGHT;
+    expect([spotted(s, 'ribbon'), spotted(s, 'male')?.who]).toEqual([undefined, 'uncle']);
+    s.stats.caught--;
+    expect(spotted(s, 'male')).toBeUndefined();
+    s.stats.caught++;
+    s.asker = 'uncle';
+    g.unlock();
+    // 他還在等，釣到別人要的也沒有人插隊
+    expect([spotted(s, 'female'), offers(s).map((t) => t.who)]).toEqual([undefined, ['uncle']]);
+    s.net = Array.from({ length: 8 }, () => ({ species: 'male' as const, g: 40 }));
+    expect(g.trade(offers(s)[0]!)).toBe(true);
+    expect([offers(s), spotted(s, 'female')]).toEqual([[], undefined]);
+    s.stats.caught += TRADE_EVERY_CAUGHT;
+    expect([spotted(s, 'female')?.who, spotted(s, 'male')]).toEqual(['her', undefined]);
+});
 it('平常不來的人，有東西要跟你換的時候才來店裡坐', () => {
     const g = open((s) => {
         s.stats.caught = TRADE_FROM_CAUGHT;
-        s.dex = { male: { count: 1, bestG: 30 }, soft: { count: 1, bestG: 30 } };
     });
     const here = () => g.npcs.map((n) => n.id);
     expect(here()).not.toContain('teacher');
     claimAll(g);
+    g.save.ways.push('trade');
+    g.save.asker = 'teacher';
     g.seatNpcs();
     expect([here().includes('teacher'), here().includes('chef'), here().includes('uncle')]).toEqual([true, false, true]);
     expect(new Set(g.npcs.map((n) => n.seat.id)).size).toBe(g.npcs.length);

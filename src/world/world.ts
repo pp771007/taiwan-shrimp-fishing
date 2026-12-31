@@ -175,8 +175,6 @@ function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
     return tex;
 }
 
-/** 站到想換蝦的人旁邊，畫面往上、往左推幾成 */
-const SWAP_SHIFT = { up: 0.24, left: 0.14 };
 /** 在店裡點得到的：幾號椅子、哪個地方、想換蝦的人 */
 type Spotted = Parameters<Stroll['goTo']>[0];
 
@@ -1265,16 +1263,11 @@ export class World {
         }
     }
 
-    private aside = 0;
     /** 櫃台的紙太高就整個往上推，老闆的臉才看得到 */
     private raiseView(dt: number): void {
         const { camera, width: w, height: h } = this;
-        // 跟人換東西的時候一樣：他坐著，會被那張紙蓋住。直拿紙在下面、橫拿紙在右邊
-        const near = this.view === 'seats' && this.people.some((p) => p.person.id === this.stroll.near);
-        const tall = w < h;
-        this.raised = chase(this.raised, near ? (tall ? h * SWAP_SHIFT.up : 0) : this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
-        this.aside = chase(this.aside, near && !tall ? w * SWAP_SHIFT.left : 0, 6, dt);
-        if (this.raised >= 0.5 || this.aside >= 0.5) camera.setViewOffset(w, h, this.aside, this.raised, w, h);
+        this.raised = chase(this.raised, this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
+        if (this.raised >= 0.5) camera.setViewOffset(w, h, 0, this.raised, w, h);
         else if (camera.view) camera.clearViewOffset();
     }
 

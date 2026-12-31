@@ -1,6 +1,6 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE, TRADE_EVERY_CAUGHT, TRADE_FROM_CAUGHT,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
@@ -8,7 +8,7 @@ import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind, 
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { GRILL_ROOM } from './grill.ts';
 import { CLOSET, PLAIN, wearKey, type Look, type Me, type Way, type Wear, type WearKind } from './look.ts';
-import { WAITS, WAY_IDS, feastReady, lacking, offers, stakes, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
+import { WAITS, WAY_IDS, feastReady, lacking, offers, spotted, stakes, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
@@ -85,6 +85,9 @@ export interface Save {
     clawPaid: number;
     /** 夾娃娃機投了幣、還沒夾的次數 */
     clawPlays: number;
+    /** 現在是誰想跟你換蝦；釣滿 `askFrom` 隻，下一個人才會來 */
+    asker: NpcId | null;
+    askFrom: number;
     /** 還沒領的獎，先拿到的在前面 */
     prizes: Prize[];
 }
@@ -194,6 +197,8 @@ export function newSave(): Save {
         closet: [],
         ways: [],
         clawPaid: 0,
+        asker: null,
+        askFrom: TRADE_FROM_CAUGHT,
         clawPlays: 0,
         prizes: [],
     };
@@ -225,6 +230,8 @@ export type GameEvent =
     | { type: 'hourOver'; hour: HourResult }
     | { type: 'ticketEnd'; hour: HourResult }
     | { type: 'kingCaught'; g: number }
+    /** 看到你釣到他要的蝦，想跟你換 */
+    | { type: 'wants'; id: NpcId }
     | { type: 'gift'; why: 'double' | 'ribbon' | 'duel' }
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
     | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelHurry' | 'duelTime' | 'duelExtra'; id: NpcId }
@@ -443,6 +450,8 @@ export class Game {
         const gone = new Set(save.net.filter((c) => c.species === t.want).sort((a, b) => Number(a.color !== undefined) - Number(b.color !== undefined) || a.g - b.g).slice(0, t.count));
         save.net = save.net.filter((c) => !gone.has(c));
         save.prizes.push({ kind: 'thing', from: 'trade', things: [t.get] });
+        save.asker = null;
+        save.askFrom = save.stats.caught + TRADE_EVERY_CAUGHT;
         return true;
     }
     /** 現在投到多少算保夾 */
@@ -778,6 +787,13 @@ export class Game {
             for (const tally of match ? [match] : [save.window, save.trip]) {
                 tally.g += c.g;
                 tally.count++;
+            }
+            const deal = match ? undefined : spotted(save, c.species);
+            const here = this.npcs.some((n) => n.id === deal?.who);
+            // 第一次一定是在場的人開口，才知道是怎麼回事；之後不在場的下一張單會來坐著等
+            if (deal && (here || save.ways.includes('trade'))) {
+                save.asker = deal.who;
+                if (here) out.push({ type: 'wants', id: deal.who });
             }
             if (c.species === 'ribbon') {
                 save.window.ribbons = Math.max(0, save.window.ribbons - 1);

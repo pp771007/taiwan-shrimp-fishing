@@ -5,7 +5,7 @@ import {
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
 import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
-import { ALL_THINGS, FEASTS, STAKES, WAY_IDS, isSnack, isThing, lacking, skinKey } from '../engine/ways.ts';
+import { ALL_THINGS, FEASTS, STAKES, TRADES, WAY_IDS, isSnack, isThing, lacking, pickAsker, skinKey } from '../engine/ways.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 import { SEATS } from '../engine/pool.ts';
 
@@ -159,10 +159,13 @@ export function cleanSave(raw: unknown): Save | null {
         me: cleanMe(s.me),
         closet,
         ways: among(WAY_IDS, s.ways),
+        asker: TRADES.find((t) => t.who === s.asker)?.who ?? null,
+        askFrom: Math.floor(num(s.askFrom, base.askFrom)),
         clawPaid: Math.floor(num(s.clawPaid, 0, 0, CLAW.sure)),
         clawPlays: Math.floor(num(s.clawPlays, 0, 0, 1e6)),
         prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
     };
+    if (s.askFrom === undefined && save.ways.includes('trade')) save.asker = pickAsker(save);
     cashCard(save, s);
     return save;
 }
