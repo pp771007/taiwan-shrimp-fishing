@@ -14,7 +14,7 @@ const camera = new THREE.PerspectiveCamera();
 function facingWall(): { stroll: Stroll; go: (secs: number) => { x: number; z: number; yaw: number; pitch: number } } {
     const stroll = new Stroll();
     stroll.enter('counter');
-    const want = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 78 };
+    const want = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 0 };
     const go = (secs: number) => {
         for (let i = 0; i < secs * 60; i++) {
             stroll.tick(1 / 60, i / 60, () => true, camera);
@@ -24,18 +24,15 @@ function facingWall(): { stroll: Stroll; go: (secs: number) => { x: number; z: n
         const back = want.pos.clone().sub(want.look);
         return { x, z, yaw: Math.atan2(back.x, back.z), pitch: Math.atan2(back.y, Math.hypot(back.x, back.z)) };
     };
-    // 剛離開櫃台是沿著走道看。先試滑一點會轉多少，再轉到正對後牆
-    const { yaw } = go(0.02);
-    stroll.turn(10, 0, 844);
-    const per = (go(0.02).yaw - yaw) / 10;
-    stroll.turn(-yaw / per - 10, 0, 844);
+    // 剛離開櫃台是沿著走道看，手指往右滑 90 點就是轉 90 度
+    stroll.turn(90, 0, 'touch');
     stroll.release();
     // 過了「自己轉過就不搶」那兩秒
     go(2.2);
     return { stroll, go };
 }
 
-test('往旁邊推著不放：沿著走道走一直線，鏡頭轉到背後就停', () => {
+test('往旁邊推著不放：沿著走道走一直線，鏡頭跟到背後就停', () => {
     const { stroll, go } = facingWall();
     const start = go(0.02);
     expect(start.yaw).toBeCloseTo(0, 1);
@@ -43,7 +40,8 @@ test('往旁邊推著不放：沿著走道走一直線，鏡頭轉到背後就�
     const end = go(2);
     expect(end.x - start.x).toBeGreaterThan(4);
     expect(Math.abs(end.z - start.z)).toBeLessThan(0.05);
-    expect(end.yaw).toBeCloseTo(-Math.PI / 2, 1);
+    // 差不到 asin(0.4 / 1.28) 就不轉了
+    expect(Math.abs(end.yaw + Math.PI / 2)).toBeLessThan(0.33);
 });
 
 test('鏡頭轉過去以後，拇指從右邊移到上面，就是往現在的前面走', () => {
@@ -57,12 +55,13 @@ test('鏡頭轉過去以後，拇指從右邊移到上面，就是往現在的�
     stroll.steer(0, 1);
     const end = go(0.4);
     expect(end.x - mid.x).toBeGreaterThan(0.8);
-    expect(Math.abs(end.z - mid.z)).toBeLessThan(0.2);
+    // 鏡頭離正後面還差一點點，照畫面的前面走就會斜一點
+    expect(Math.abs(end.z - mid.z)).toBeLessThan(0.45);
 });
 
 test('自己剛轉過鏡頭，走起來不搶；往後退也不會整間店甩過來', () => {
     const { stroll, go } = facingWall();
-    stroll.turn(1, 0, 844);
+    stroll.turn(1, 0, 'touch');
     stroll.release();
     const { yaw } = go(0.02);
     stroll.steer(1, 0);

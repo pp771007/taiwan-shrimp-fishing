@@ -16,32 +16,26 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const HOME_PITCH = 10 * DEG;
 /** 抬頭要看得到高處的海報 */
 const PITCH = { min: -52 * DEG, max: 58 * DEG };
-/** 走起來之後，抬頭低頭超過這個範圍就慢慢收回來：看完高處的海報往前走，不用再自己把頭低下來。裡面的是玩家自己喜歡的角度，不動 */
-const LEVEL = { min: -4 * DEG, max: 32 * DEG, rate: 2.2 };
 /** 平常那麼遠的幾倍。拉到最近就是從自己的眼睛看出去，牆上的字才湊得過去看 */
 const ZOOM = { min: 0.1, max: 2.2 };
 /**
- * 手指滑一點，畫面正中央的景物移幾點。照景物算，直拿、橫拿、電腦轉起來才一樣快；照螢幕高度算的話，直拿只有橫拿的一半。
- * 直拿滑過整個螢幕寬大約回頭（一點半度多，Roblox 的觸控是一度）
+ * 滑一點（CSS 像素）轉幾度，左右、上下。照抄 Roblox 的 `ROTATION_SPEED_TOUCH`、`ROTATION_SPEED_MOUSE`（CameraInput.lua），不要自己調。
+ * Luanti 的觸控也差不多：一點 1.2 度（`touchscreen_sensitivity` 0.2 × 6）
  */
-const SCENE_PER_FINGER = 5;
-/** 上下轉得比左右慢一點 */
-const PITCH_SHARE = 0.85;
-/** 拇指左右滑是一條弧線，一定會帶到一點上下：往旁邊滑多少，就有這個比例的上下不算 */
-const ARC = 0.25;
-/** 放開之後滑行一小段，每秒慢下來多少（Pannellum 的 `friction` 是一格 0.15，六十格換算過來） */
-const FRICTION = 9.8;
+const TURN = { touch: [1 * DEG, 0.66 * DEG], mouse: [0.5 * DEG, 0.385 * DEG] } as const;
+/** 頭越抬越低就轉得越慢，往平視轉回來不減速：筆直往上看的時候剩幾成（Roblox 的 `MIN_TOUCH_SENSITIVITY_FRACTION` 與 `adjustTouchPitchSensitivity`） */
+const STEEP = { least: 0.25, curve: 0.75 };
 /**
- * 直拿一根拇指沒辦法一邊走一邊轉，所以走起來鏡頭自己轉到背後（勇者鬥惡龍八的直式手機版、Roblox 的 Follow 都這樣），轉到正後面就停。
- * `gain`：差一弧度一秒轉多少，`most`：最快一秒幾弧度。`wait`：自己轉過鏡頭以後，這麼多秒不搶（Roblox 的 `TIME_BEFORE_AUTO_ROTATE`）。
- * `back`：搖桿往下拉、朝著鏡頭走過來，差這麼多就不轉，退兩步看東西不會整間店甩過來
+ * 直拿一根拇指沒辦法一邊走一邊轉，所以走起來鏡頭自己跟到背後。數字照抄 Roblox 的 Follow 鏡頭（ClassicCamera.lua）：
+ * 鏡頭像被人拖著走，正往旁邊走轉最快，一秒 `most` 弧度（走 16、離 12.5，相除）；朝鏡頭走過來幾乎不轉。
+ * `least`：一秒轉不到這麼多就不轉（`thetaCutoff`）。`wait`：自己轉過以後這麼多秒不搶（`TIME_BEFORE_AUTO_ROTATE`）
  */
-const SWING = { gain: 2, most: 1.4, ease: 6, wait: 2, back: [2.1, 2.6] } as const;
+const SWING = { most: 16 / 12.5, least: 0.4, wait: 2 };
 /**
  * 鏡頭自己轉的時候，搖桿推的方向不跟著變：往右推就是一直線往右走。跟著變的話，沿著走道走會越走越歪、撞到牆。
- * 拇指移動了才慢慢換成照現在的畫面算，移到正上方或轉了 `turn` 弧度就換完；`slack` 以內是手抖，不算
+ * 拇指移動了才慢慢換成照現在的畫面算，移到正上方或正下方剛好換完；這麼多弧度以內是手抖，不算
  */
-const HOLD = { slack: 0.17, turn: 1.05 };
+const SLACK = 0.17;
 /** 鏡頭跟著人走的快慢（退到平常那麼遠的時候；靠得越近跟得越緊）。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
 const FOLLOW_RATE = 23;
 const EASE_RATE = 14;
@@ -348,17 +342,12 @@ export class Stroll {
     private wantZoom = 1;
     /** 被牆擋住之後實際退多遠：靠過去馬上到，離開牆慢慢退 */
     private back = LENS_M.tall;
-    /** 手指按著鏡頭、這一格轉了多少、轉多快（弧度／秒）、放開多久了 */
+    /** 手指按著鏡頭、多久沒轉了 */
     private held = false;
-    private turned = 0;
-    private spin = 0;
     private idle = Infinity;
-    /** 鏡頭自己轉多快 */
-    private swing = 0;
     /** 搖桿的「上」是店裡的哪一邊（跟 `yaw` 一樣算），還有拇指推在哪個角度；沒在推是 null */
     private north = 0;
     private thumb: number | null = null;
-    private fov = FOV.tall;
     private readonly focus = { ...START };
 
     constructor() {
@@ -415,15 +404,13 @@ export class Stroll {
         this.goal = null;
         Object.assign(this.stick, { x: 0, y: 0 });
         this.held = false;
-        this.turned = this.spin = this.swing = 0;
         this.idle = Infinity;
         this.thumb = null;
     }
 
-    /** 手指按到畫面上：還在滑行的話停住 */
+    /** 手指按到畫面上 */
     grab(): void {
         this.held = true;
-        this.spin = this.turned = 0;
     }
     release(): void {
         this.held = false;
@@ -432,15 +419,15 @@ export class Stroll {
      * 店裡的東西跟著手指走，跟瞄準、挑造型一樣：往右滑，房間就往右移。網頁 3D 的觸控都是這個方向
      * （A-Frame `look-controls` 的 touch、Pannellum）。搖桿遊戲常見的「往右滑是頭往右轉」（Roblox）不要用：
      * 走道窄，滿眼都是房間，房間往反方向跑看起來就是轉反了。
-     * 按著時不緩衝：慢半拍的話，來回轉的時候也像轉反
+     * 不緩衝，放開也不滑行：慢半拍的話，來回轉的時候也像轉反
      */
-    turn(dx: number, dy: number, height: number): void {
-        const k = (SCENE_PER_FINGER * Math.tan((this.fov * DEG) / 2)) / (height / 2);
-        this.look(dx * k);
-        this.turned += dx * k;
+    turn(dx: number, dy: number, by: keyof typeof TURN): void {
+        const [side, tip] = TURN[by];
+        this.look(dx * side);
         this.idle = 0;
-        const steep = Math.sign(dy) * Math.max(0, Math.abs(dy) - Math.abs(dx) * ARC);
-        this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch - steep * k * PITCH_SHARE));
+        const away = -dy * this.pitch > 0;
+        const steep = by === 'touch' && away ? lerp(STEEP.least, 1, 1 - (Math.abs(this.pitch) / (Math.PI / 2)) ** STEEP.curve) : 1;
+        this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch - dy * tip * steep));
     }
     /** 玩家自己轉的：正在走的話，路也跟著彎 */
     private look(by: number): void {
@@ -529,7 +516,6 @@ export class Stroll {
         const [dx, dz] = [this.at.x - before.x, this.at.z - before.z];
         const gone = Math.hypot(dx, dz);
         this.walked += gone;
-        this.glide(dt);
         this.drift(dt, dx, dz);
         const turn = this.wantFace - this.face;
         this.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-FACE_RATE * dt));
@@ -566,33 +552,13 @@ export class Stroll {
         this.fadeMark(dt);
     }
 
-    /** 手指甩出去，放開再滑一小段 */
-    private glide(dt: number): void {
-        if (this.held) {
-            if (dt > 0) this.spin = lerp(this.spin, this.turned / dt, 0.5);
-            this.turned = 0;
-            return;
-        }
-        this.idle += dt;
-        this.look(this.spin * dt);
-        this.spin *= Math.exp(-FRICTION * dt);
-    }
-    /** 走起來，鏡頭慢慢轉到背後，頭也慢慢擺平 */
+    /** 走起來，鏡頭跟到背後 */
     private drift(dt: number, dx: number, dz: number): void {
-        if (dt <= 0) return;
+        if (!this.held) this.idle += dt;
+        if (this.held || this.idle < SWING.wait || this.zoomed < 0.5 || dt <= 0) return;
         const pace = Math.min(1, Math.hypot(dx, dz) / dt / PACE);
-        const free = !this.held && this.idle > SWING.wait && this.zoomed > 0.5 && pace > 0.1;
-        let want = 0;
-        if (free) {
-            const off = wrap(Math.atan2(dx, dz) - Math.PI - this.yaw);
-            const [from, to] = SWING.back;
-            const toward = this.thumb === null ? 0 : smooth01((Math.abs(off) - from) / (to - from));
-            want = Math.max(-SWING.most, Math.min(SWING.most, off * SWING.gain)) * pace * (1 - toward);
-            const level = Math.max(LEVEL.min, Math.min(LEVEL.max, this.pitch));
-            this.pitch = chase(this.pitch, level, LEVEL.rate * pace, dt);
-        }
-        this.swing = chase(this.swing, want, SWING.ease, dt);
-        this.yaw += this.swing * dt;
+        const rate = Math.sin(Math.atan2(dx, dz) - Math.PI - this.yaw) * pace * SWING.most;
+        if (Math.abs(rate) > SWING.least) this.yaw += rate * dt;
     }
     /** 是不是正朝著旁邊那張椅子、那個人、那個機台走 */
     private facing(dx: number, dz: number): boolean {
@@ -610,10 +576,10 @@ export class Stroll {
             return (this.north = this.yaw);
         }
         const moved = wrap(thumb - this.thumb);
-        const over = Math.max(0, Math.abs(moved) - HOLD.slack);
+        const over = Math.max(0, Math.abs(moved) - SLACK);
         // 拇指往「上」移的時候，剛好移到上面換完：鏡頭已經在背後了，換手的途中人照樣走直線
         const upward = this.thumb * moved < 0;
-        const whole = upward ? Math.abs(this.thumb) - HOLD.slack : HOLD.turn;
+        const whole = (upward ? Math.abs(this.thumb) : Math.PI - Math.abs(this.thumb)) - SLACK;
         this.thumb = wrap(this.thumb + Math.sign(moved) * over);
         if (over > 0) this.north += wrap(this.yaw - this.north) * Math.min(1, over / Math.max(over, whole));
         return this.north;
@@ -712,7 +678,7 @@ export class Stroll {
         const y = Math.min(LENS_TOP, mid + Math.max(0, tilt));
         want.pos.set(focus.x + dx * this.back, y, focus.z + dz * this.back);
         want.look.set(focus.x, tilt > 0 ? mid : y - tilt, focus.z);
-        want.fov = this.fov = tall ? FOV.tall : FOV.wide;
+        want.fov = tall ? FOV.tall : FOV.wide;
         if (this.me) this.me.root.visible = this.shade.visible = Math.hypot(this.back * flat, y - EYE_Y) > HIDE_M;
     }
 }

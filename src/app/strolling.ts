@@ -33,7 +33,7 @@ export function attachStroll(session: Session, stage: HTMLElement): void {
         const before = spread();
         const [dx, dy] = [e.clientX - finger.x, e.clientY - finger.y];
         Object.assign(finger, { x: e.clientX, y: e.clientY });
-        if (fingers.size === 1) world.stroll.turn(dx, dy, stage.clientHeight);
+        if (fingers.size === 1) world.stroll.turn(dx, dy, e.pointerType === 'mouse' ? 'mouse' : 'touch');
         else if (before && spread()) world.stroll.zoom(before / spread());
     });
     const up = (e: PointerEvent) => {

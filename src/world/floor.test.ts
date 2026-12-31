@@ -44,11 +44,6 @@ const push = (from: { x: number; z: number }, ux: number, uz: number, goal = fal
     return at;
 };
 
-test('斜斜推著牆走，貼著牆滑過去，不會越走越慢', () => {
-    const [ux, uz] = [Math.SQRT1_2, -Math.SQRT1_2];
-    expect(push({ x: -1.9, z: -4.9 }, ux, uz).x + 1.9).toBeGreaterThan(4);
-});
-
 test('沿著走道走勾到椅子的角，自己閃過去；正面頂著椅子就停在它後面', () => {
     const seat = SEATS.find((s) => s.z > 0 && s.x === 0)!;
     const beside = push({ x: seat.x - 1, z: seat.z + 0.3 }, 1, 0);

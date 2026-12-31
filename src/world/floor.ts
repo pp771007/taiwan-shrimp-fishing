@@ -87,20 +87,13 @@ export function clear(x: number, z: number): Spot {
     return best;
 }
 
-/** 斜斜撞到牆，貼著走的速度補回多少倍（不超過原本的快慢） */
-const SLIDE = 1.6;
 /** 往旁邊挪 `most` 公尺以內就繞得過去的，幫他閃開。正在靠近椅子、機台（`goal`）的話要停得住，只閃勾到的邊角 */
 const NUDGE = { most: 0.66, goal: 0.24, step: 0.04, ahead: 0.35 };
 /** 從 `at` 往（ux, uz）走 `far` 公尺會走到哪：撞到牆順著滑，勾到邊角自己閃過去，不會卡住。`goal`：正朝著能做事的地方走 */
 export function step(at: Spot, ux: number, uz: number, far: number, goal: boolean): Spot {
     const to = clear(at.x + ux * far, at.z + uz * far);
-    const [dx, dz] = [to.x - at.x, to.z - at.z];
-    const gone = Math.hypot(dx, dz);
-    if (far <= 0 || gone > far * 0.98) return to;
-    if (gone > far * 0.3) {
-        const k = Math.min(far / gone, SLIDE);
-        return clear(at.x + dx * k, at.z + dz * k);
-    }
+    const gone = Math.hypot(to.x - at.x, to.z - at.z);
+    if (gone > far * 0.3) return to;
     // 正面頂到了。東西都是正正的方塊，往旁邊挪一點前面就空了，表示只是勾到角
     const [sx, sz] = Math.abs(ux) > Math.abs(uz) ? [0, 1] : [1, 0];
     const open = { 1: true, [-1]: true };
