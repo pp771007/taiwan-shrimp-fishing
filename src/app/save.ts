@@ -1,11 +1,11 @@
 /** 存檔放在這台裝置的瀏覽器裡；換手機就把它變成一段文字帶走 */
 import {
-    BAITS, COLORFUL, COLORS, DRINKS, FED_MS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
+    BAITS, CLAW, COLORFUL, COLORS, DRINKS, FED_MS, HOOKS, RIGS, RIVALS, RODS, SPECIES,
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
 import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
-import { ALL_THINGS, FEASTS, WAY_IDS, isThing, skinKey } from '../engine/ways.ts';
+import { ALL_THINGS, FEASTS, WAY_IDS, isSnack, isThing, skinKey } from '../engine/ways.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 import { SEATS } from '../engine/pool.ts';
 
@@ -62,6 +62,7 @@ const prize = (raw: unknown): Prize[] => {
             const things = Array.isArray(p.things) ? p.things.flatMap((t) => isThing(obj(t).kind, obj(t).id) ?? []) : [];
             return from && things.length ? [{ kind: p.kind, from, things }] : [];
         }
+        case 'snack': return isSnack(p.good) ? [{ kind: p.kind, good: p.good }] : [];
         default: return [];
     }
 };
@@ -150,7 +151,7 @@ export function cleanSave(raw: unknown): Save | null {
         closet,
         ways: among(WAY_IDS, s.ways),
         stamps: Math.floor(num(s.stamps, 0, 0, 99)),
-        clawMiss: Math.floor(num(s.clawMiss, 0, 0, 99)),
+        clawPaid: Math.floor(num(s.clawPaid, 0, 0, CLAW.sure)),
         prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
     };
 }

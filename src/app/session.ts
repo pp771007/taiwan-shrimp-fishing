@@ -9,7 +9,7 @@ import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '
 import { Grill, isPretty, sideLook } from '../engine/grill.ts';
 import { CLOSET, coverOf, put, rolledUp, wearOf, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import { Claw } from '../engine/claw.ts';
-import { lacking, type Trade } from '../engine/ways.ts';
+import { goodOf, goods, isSnack, lacking, snackFor, type Good, type Trade } from '../engine/ways.ts';
 import { Rng } from '../engine/rng.ts';
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
@@ -1321,35 +1321,68 @@ export class Session {
         this.go('seats');
     }
     /** 夾娃娃機：盒子的位置記著，走開再回來還在原地 */
-    claw: Claw | null = null;
+    claw: Claw<Good> | null = null;
+    /** 探頭看旁邊那片玻璃，前後才分得清楚 */
+    readonly clawAside = ref(false);
     get clawOpen(): boolean {
         return this.g.value.save.ways.includes('claw');
     }
     private toClaw(): void {
         if (!this.clawOpen) return;
         this.stockClaw();
+        this.clawBox.develop();
         this.go('claw');
     }
+    private get clawBox() {
+        return this.world.hall.games.claw;
+    }
     private stockClaw(): void {
-        const items = lacking(this.game.save, 'claw');
-        if (this.claw) this.claw.stock(items);
-        else this.claw = new Claw(items, new Rng(Date.now()));
-        this.world.hall.games.stock(this.claw, (item) => this.print(item));
+        if (!this.claw) {
+            this.claw = new Claw(this.clawRng);
+            this.claw.fill(goods(this.game.save, this.clawRng));
+            this.clawBox.attach(this.claw, (item) => this.boxArt(item));
+        }
+        this.clawBox.count(this.game.save.clawPaid, this.game.clawSure);
     }
-    /** 投幣。保證夾到的那一次，爪子特別牢 */
-    payClaw(): void {
-        const sure = this.game.clawLeft === 1;
+    private readonly clawRng = new Rng(Date.now());
+    /** 盒子上印的照片；餌料、飲料沒有照片 */
+    private boxArt(item: Good): Promise<string> | null {
+        const { skin } = goodOf(item);
+        return skin ? this.print(skin) : null;
+    }
+    aside(on: boolean): void {
+        this.clawAside.value = this.world.clawAside = on;
+    }
+    /** 請老闆把盒子擺回去 */
+    tidyClaw(): void {
         const { claw } = this;
-        if (!claw || claw.busy || !claw.boxes.length) return;
-        if (this.paid(this.game.payClaw(), 'coin')) claw.start(sure);
+        if (!claw || claw.busy) return;
+        claw.fill(claw.boxes.map(({ item, size }) => ({ item, size })));
+        this.audio.play('stow');
     }
-    /** 盒子掉進洞裡了 */
-    clawed(item: Skin): void {
-        this.game.clawed(item);
-        this.stockClaw();
+    /** 投幣。投滿了就不用再付，強爪夾到出貨為止 */
+    payClaw(rest = false): void {
+        const { claw, game } = this;
+        if (!claw || claw.busy) return;
+        if (game.clawLeft && !this.paid(game.payClaw(rest), 'coin')) return;
+        this.clawBox.count(game.save.clawPaid, game.clawSure);
+        claw.start(!game.clawLeft);
+    }
+    /** 盒子掉進洞裡了。獎品夾走就空著；全部夾完，上面掉下來一整批餌料和飲料，之後夾走一盒補一盒 */
+    clawed(items: readonly Good[]): void {
+        const { game, clawRng } = this;
+        const claw = this.claw!;
+        for (const item of items) game.clawed(item);
+        if (!claw.boxes.length) for (const { item, size } of goods(game.save, clawRng)) claw.add(item, size);
+        else for (const item of items) if (isSnack(item)) {
+            const size = item.startsWith('drink:') ? 'big' : 'small';
+            claw.add(snackFor(game.save, size, clawRng), size);
+        }
+        this.clawBox.count(game.save.clawPaid, game.clawSure);
         this.hand();
     }
     leaveClaw(): void {
+        this.aside(false);
         this.go('seats');
     }
     toChore(): void {
@@ -1443,6 +1476,7 @@ export class Session {
     }
     /** 拉開鐵門之前先把每一類照片拍過一張，畫法準備好了後面才不會頓。榜上的人都要先拍：捏一個人要花一點時間，進店以後才做會頓 */
     async prepare(): Promise<void> {
+        this.stockClaw();
         await this.world.warmUp();
         const { renderer, env } = this.world;
         await Promise.allSettled([
@@ -1454,8 +1488,6 @@ export class Session {
         // 剛洗好的大頭照也要在鐵門後面畫過一次
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         this.ready.value = true;
-        // 盒子上的照片一張一張慢慢洗，走過去的時候已經好了
-        if (this.clawOpen) this.stockClaw();
     }
 }
 

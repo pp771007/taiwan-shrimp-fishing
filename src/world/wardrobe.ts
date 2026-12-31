@@ -3,6 +3,7 @@ import { AS_MADE, coverOf, DYES, HAIR_COLORS, PALE_SHIRTS, SHIRTS, SKINS, WARM_S
 import { apron, BODY, belt, dots, fishingVest, highCollar, hood, jersey, neckband, overalls, placket, shirtCollar, shrimpPrint, tankNeck, varsity, waders, zip } from './clothes.ts';
 import { biker, hanbok, lanshan, mix, poncho, puffer, sukajan, TAU, wrap, glow, yukata, type Worn } from './costumes.ts';
 import { aodai, prawnHood, prawnsuit, qipao, suit, tang } from './finery.ts';
+import { bearHood, bearsuit, bunnyHat, dinoHood, dinosuit, duckHat, frogHat, sharkJacket, TUCKED } from './critters.ts';
 import { hair, hidesEars, lock } from './hair.ts';
 import { bambooHat, beanie, beret, bucketHat, cap, crown, gat, headcloth, helmet, lionHat, noHat, pomeloHat, prawnHat, schoolHat, sombrero, toque, winBand, zongziHat, type Hat } from './hats.ts';
 import { Batch, lerp, smooth01 } from './kit.ts';
@@ -16,7 +17,7 @@ const HAT: Record<HatId, (c?: string) => Hat> = {
     none: () => noHat, cap: (c = '#d43f34') => cap(c, c === '#d43f34' ? '#a3261f' : shade(c), false, '#fff6dc'), back: (c = '#2f6fd0') => cap(c, '#f4efe2', true), bucket: (c) => (c ? bucketHat(c, shade(c)) : bucketHat()),
     bamboo: () => bambooHat, towel: (c) => (c ? headcloth(c, mix(c, '#000000', 0.12)) : headcloth()), school: () => schoolHat, band: (c) => (c ? winBand(c, c === '#d8362c' ? '#ffffff' : '#e02a1c') : winBand()),
     helmet: (c = '#f4efe2') => helmet(c, c === '#d8362c' ? '#fffaf0' : '#d43f34'), beanie: (c = '#b3202a') => beanie(c, '#fbf3df'), beret: (c = '#b3202a') => beret(c),
-    crown: () => crown, prawn: () => prawnHat, toque: () => toque, gat: () => gat, sombrero: () => sombrero, lion: () => lionHat, zongzi: () => zongziHat, pomelo: () => pomeloHat,
+    crown: () => crown, prawn: () => prawnHat, toque: () => toque, gat: () => gat, sombrero: () => sombrero, lion: () => lionHat, zongzi: () => zongziHat, pomelo: () => pomeloHat, frog: () => frogHat, duck: () => duckHat, bunny: () => bunnyHat,
 };
 
 export function beard(b: Batch, skull: Skull, id: BeardId, c: string): void {
@@ -152,6 +153,9 @@ function clothes(b: Batch, look: Look, c: string): Worn {
         case 'aodai': return aodai(b, look, c);
         case 'tang': return tang(b, look, c);
         case 'prawnsuit': return prawnsuit(b);
+        case 'bearsuit': return bearsuit(b);
+        case 'dinosuit': return dinosuit(b);
+        case 'shark': return sharkJacket(b, look, c);
         default:
             neckband(b, trim);
             return { top: c, sleeve: 'short' };
@@ -171,14 +175,16 @@ const CLOTHES = kept((l) => [l.top, l.topColor, l.skin].join(), (look) => {
     const cloth = new Batch();
     return { cloth, wear: clothes(cloth, look, SHIRTS[look.topColor]!) };
 });
+/** 布偶裝連在一起的帽子，蝦子的另外趴一隻在頭上 */
+const HOODS: Partial<Record<Look['top'], (b: Batch) => void>> = { prawnsuit: (b) => { prawnHood(b); prawnHat.put(b, new Skull('round')); }, bearsuit: bearHood, dinosuit: dinoHood };
 /** 頭髮、帽子、鬍子、眼鏡。眼鏡跟著眼睛的位置走 */
-const HEADWEAR = kept((l) => [l.shape, l.skin, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat') !== null, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), (look) => {
+const HEADWEAR = kept((l) => [l.shape, l.skin, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat')?.item.id, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), (look) => {
     // 布偶裝連帽子一起
-    const suited = coverOf(look, 'hat') !== null;
-    const [b, skull, c, hat]: [Batch, Skull, string, Hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[suited ? 'prawn' : look.hat](look.hatColor === AS_MADE ? undefined : DYES[look.hatColor])];
-    hair(b, skull, suited && look.hair !== 'none' ? 'short' : look.hair, c, hat.press, SKINS[look.skin]!);
-    if (suited) prawnHood(b);
-    hat.put(b, skull);
+    const hooded = coverOf(look, 'hat') && HOODS[look.top];
+    const [b, skull, c, hat]: [Batch, Skull, string, Hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[hooded ? 'prawn' : look.hat](look.hatColor === AS_MADE ? undefined : DYES[look.hatColor])];
+    hair(b, skull, hooded && look.hair !== 'none' ? 'short' : look.hair, c, hooded ? TUCKED : hat.press, SKINS[look.skin]!);
+    if (hooded) hooded(b);
+    else hat.put(b, skull);
     beard(b, skull, look.beard, c);
     if (look.glasses !== 'none') glasses(b, skull, look, { ...SPECS[look.glasses], ...(look.glassesColor !== AS_MADE && look.glasses !== 'flame' && { color: DYES[look.glassesColor]! }) });
     return b;

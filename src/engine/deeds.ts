@@ -11,13 +11,15 @@ import { SEATS } from './pool.ts';
 export const FLAIR = {
     float: [{ id: 'plain', name: '原本的浮標' }, { id: 'classic', name: '紅白浮標' }, { id: 'prawn', name: '迷你蝦浮標' }, { id: 'marble', name: '彈珠汽水浮標' }, { id: 'glow', name: '螢光棒浮標' }],
     paint: [{ id: 'plain', name: '原本的顏色' }, { id: 'candy', name: '糖果竿' }, { id: 'four', name: '四色竿' }, { id: 'gold', name: '黃金竿' }, { id: 'bamboo', name: '手工竹竿' }, { id: 'weave', name: '編線竿' }, { id: 'marble', name: '潑漆竿' }],
+    /** 掛在握把前面的小吊飾 */
+    charm: [{ id: 'plain', name: '不掛' }, { id: 'prawn', name: '蝦子吊飾' }, { id: 'boba', name: '珍奶吊飾' }, { id: 'flipflop', name: '藍白拖吊飾' }, { id: 'bear', name: '黑熊吊飾' }, { id: 'dumpling', name: '小籠包吊飾' }, { id: 'lantern', name: '天燈吊飾' }, { id: 'bento', name: '便當吊飾' }, { id: 'bell', name: '平安鈴吊飾' }],
     watch: [{ id: 'plain', name: '原本的錶' }, { id: 'tv', name: '小電視錶' }, { id: 'moon', name: '月亮夜光錶' }],
     title: [{ id: 'plain', name: '' }, { id: 'streak', name: '竿竿中' }, { id: 'seats', name: '全場都坐過' }, { id: 'noodle', name: '炒米粉師傅' }],
 } as const;
 export type FlairKind = keyof typeof FLAIR;
 export type FlairId<K extends FlairKind = FlairKind> = (typeof FLAIR)[K][number]['id'];
 export type Flair = { [K in FlairKind]: FlairId<K> };
-export const PLAIN_FLAIR: Flair = { float: 'plain', paint: 'plain', watch: 'plain', title: 'plain' };
+export const PLAIN_FLAIR: Flair = { float: 'plain', paint: 'plain', charm: 'plain', watch: 'plain', title: 'plain' };
 export const FLAIR_KINDS = Object.keys(FLAIR) as FlairKind[];
 
 export type Reward = { [K in FlairKind]: { kind: K; id: FlairId<K> } }[FlairKind] | { kind: 'hat'; id: HatId } | { kind: 'glasses'; id: GlassesId };

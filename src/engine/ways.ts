@@ -1,7 +1,9 @@
 /** 不用錢買的衣服、髮型、竿子花色從哪裡來：集點卡、夾娃娃機、拿蝦跟客人換、過節。都只換樣子，不影響釣蝦 */
-import { CARD_FROM_MS, CLAW_FROM_CAUGHT, FEAST_FROM_MS, TRADE_FROM_CAUGHT, type SpeciesId } from './balance.ts';
-import type { FlairKind, Skin } from './deeds.ts';
+import { BAITS, CARD_FROM_MS, CLAW_FROM_CAUGHT, DRINKS, FEAST_FROM_MS, SNACK, TRADE_FROM_CAUGHT, type BaitId, type DrinkId, type SpeciesId } from './balance.ts';
+import type { Rng } from './rng.ts';
+import { FLAIR, type FlairKind, type Skin } from './deeds.ts';
 import type { NpcId, Save } from './game.ts';
+import type { Size as ClawSize } from './claw.ts';
 import { CLOSET, WEAR_KINDS, type Way, type Wear } from './look.ts';
 
 /** 玩到一個程度才開放的 */
@@ -16,9 +18,10 @@ const PAINTS: Partial<Record<Way, string>> = { claw: 'marble', card: 'weave', tr
 export const thingsOf = (way: Way): Skin[] => [
     ...WEAR_KINDS.flatMap((kind) => (CLOSET[kind] as readonly Wear[]).filter((x) => x.way === way).map((x): Skin => ({ kind, id: x.id }))),
     ...(PAINTS[way] ? [{ kind: 'paint', id: PAINTS[way] } as const] : []),
+    ...(way === 'claw' ? FLAIR.charm.slice(1).map(({ id }): Skin => ({ kind: 'charm', id })) : []),
 ];
 /** 這個樣子從哪裡來；不是從這幾個地方來的是 `undefined` */
-export const wayOf = (kind: FlairKind, id: string): Way | undefined => (kind === 'paint' ? (Object.keys(PAINTS) as Way[]).find((w) => PAINTS[w] === id) : undefined);
+export const wayOf = (kind: FlairKind, id: string): Way | undefined => (kind === 'charm' ? (id === 'plain' ? undefined : 'claw') : kind === 'paint' ? (Object.keys(PAINTS) as Way[]).find((w) => PAINTS[w] === id) : undefined);
 export const ALL_THINGS: readonly Skin[] = (['card', 'claw', 'trade', 'newyear', 'dragonboat', 'moon'] as const).flatMap(thingsOf);
 export const isThing = (kind: unknown, id: unknown): Skin | undefined => ALL_THINGS.find((t) => t.kind === kind && t.id === id);
 
@@ -58,4 +61,33 @@ export const TRADES: readonly Trade[] = [
 export function offers(save: Save): Trade[] {
     const left = lacking(save, 'trade').map(skinKey);
     return TRADES.filter((t) => save.dex[t.want] && left.includes(skinKey(t.get)));
+}
+
+/** 夾娃娃機裡的一盒：衣服、花色、吊飾記成 `skinKey`，全部夾完以後換成 `bait:liver`、`drink:tea` */
+export type Good = string;
+/** 掛在竿子上、戴在手腳上的是小盒，衣服、頭上的是大盒 */
+const SMALL: readonly Skin['kind'][] = ['charm', 'paint', 'glasses', 'gloves', 'socks'];
+export const boxOf = (skin: Skin): ClawSize => (SMALL.includes(skin.kind) ? 'small' : 'big');
+export type Snack = { bait: BaitId; n: number } | { drink: DrinkId; n: number };
+export function goodOf(good: Good): { snack?: Snack; skin?: Skin } {
+    const [kind, id] = good.split(':') as [string, string];
+    if (kind === 'bait') return { snack: { bait: id as BaitId, n: SNACK.baits[id as BaitId]! } };
+    if (kind === 'drink') return { snack: { drink: id as DrinkId, n: SNACK.cans } };
+    return { skin: { kind, id } as Skin };
+}
+export const isSnack = (good: unknown): good is Good => typeof good === 'string' && (Object.keys(SNACK.baits).some((id) => good === `bait:${id}`) || DRINKS.some(({ id }) => good === `drink:${id}`));
+/** 獎品都夾完了，裡面是餌料跟飲料 */
+export const snacksIn = (save: Save): boolean => !lacking(save, 'claw').length;
+/** 餌料擺幾盒、飲料擺幾盒 */
+const SHELF = { small: 8, big: 7 } as const;
+/** 補哪一盒：小盒是現在買得到的餌，大盒是飲料 */
+export function snackFor(save: Save, size: ClawSize, rng: Rng): Good {
+    if (size === 'big') return `drink:${rng.pick(DRINKS).id}`;
+    return `bait:${rng.pick(BAITS.filter((b) => SNACK.baits[b.id] && b.fromRank <= save.rank)).id}`;
+}
+/** 一打開裡面有什麼：還沒夾到的獎品全部都在，夾走的空著不補；都沒了才是餌料跟飲料 */
+export function goods(save: Save, rng: Rng): { item: Good; size: ClawSize }[] {
+    const left = lacking(save, 'claw');
+    if (left.length) return left.map((s) => ({ item: skinKey(s), size: boxOf(s) }));
+    return (['small', 'big'] as const).flatMap((size) => Array.from({ length: SHELF[size] }, () => ({ item: snackFor(save, size, rng), size })));
 }

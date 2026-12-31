@@ -133,6 +133,17 @@ const SOCKS: Record<Exclude<SocksId, 'none'>, (c: string, pale: boolean) => NonN
     } }),
     // 泡泡襪：一層一層堆在腳踝
     loose: (c) => ({ top: 0.58, r: 0.014, dye: (t) => mix(c, '#000000', 0.09 * (1 + Math.sin(t * 95))) }),
+    // 鯊魚咬著小腿：襪口是一圈牙齒、紅紅的嘴，底下兩隻眼睛、白肚子
+    shark: (c) => ({ top: 0.53, r: 0.0085, dye: (t, a) => {
+        const saw = Math.abs((((a / TAU) * 9) % 1 + 1) % 1 - 0.5) * 2;
+        if (t < 0.6) return (t - 0.53) / 0.07 < saw * 0.8 + 0.1 ? '#fffdf5' : '#e23b4a';
+        const [x, y] = [Math.abs(near(a, FRONT)), t - 0.685];
+        const eye = Math.hypot((x - 0.85) * 0.05, y);
+        if (eye < 0.011) return '#17110f';
+        if (eye < 0.021) return '#ffffff';
+        if (x > 1.25 && x < 1.75 && Math.abs(y - 0.06 - (x - 1.5) * 0.02) < 0.028 && ((x * 6) % 1) < 0.32) return mix(c, '#000000', 0.45);
+        return x > 2.35 ? '#eef3f6' : c;
+    } }),
     prawn: (c) => ({ top: 0.55, r: 0.0045, dye: (t, a) => {
         if (t < 0.585) return '#ff6a3c';
         // 一隻一隻彎著的小蝦子

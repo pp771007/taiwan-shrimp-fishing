@@ -2,11 +2,11 @@
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { THANKS } from '../app/lines.ts';
-import { CARD, CLAW, RIVALS, drinkOf } from '../engine/balance.ts';
+import { CARD, CLAW, RIVALS, baitOf, drinkOf } from '../engine/balance.ts';
 import { deedOf, type Skin } from '../engine/deeds.ts';
 import { lootOf, type Prize } from '../engine/game.ts';
 import { prizeOf } from '../engine/look.ts';
-import { FEASTS, TRADES, skinKey, type FeastId, type WayId } from '../engine/ways.ts';
+import { FEASTS, TRADES, goodOf, skinKey, type FeastId, type WayId } from '../engine/ways.ts';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
 import Trophy from './Trophy.vue';
@@ -18,14 +18,15 @@ const props = defineProps<{ prize: Prize }>();
 const s = useSession();
 const p = props.prize;
 const { coins, drinks } = lootOf(p);
-const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', ribbon: '彩帶上綁著', duel: '贏來的' };
+const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', ribbon: '彩帶上綁著', duel: '贏來的', snack: '夾到了' };
 const why = SMALL[p.kind];
+const snack = p.kind === 'snack' ? goodOf(p.good).snack! : undefined;
 const rival = p.kind === 'rank' ? RIVALS[p.rank - 1]! : null;
 const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
 /** 新開放的地方：去哪裡、做什麼 */
 const NEW: Record<WayId, { icon: string; name: string; text: string[] }> = {
     card: { icon: 'card', name: '送你集點卡', text: ['買一小時蓋一格，', `集滿 ${CARD.full} 格挑一件`] },
-    claw: { icon: 'claw', name: '夾娃娃機開放', text: ['就在店裡，', `一次 ${CLAW.price}`] },
+    claw: { icon: 'claw', name: '夾娃娃機開放', text: ['就在店裡，', `一次 ${CLAW.price}，保夾 ${CLAW.sure}`] },
     trade: { icon: 'swap', name: '有人想跟你換蝦', text: ['到櫃台', '看誰要什麼蝦'] },
 };
 const ways = p.kind === 'open' ? p.ways.map((w) => NEW[w]) : [];
@@ -91,6 +92,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
             <div class="goods">
                 <p v-if="coins" class="coins"><Icon name="coin" data-fly="coin" /><Price :n="coins" /></p>
                 <div v-for="d in drinks" :key="d" class="can"><Icon :name="`drink:${d}`" :data-fly="`drink:${d}`" /><b>{{ drinkOf(d).name }}</b><p><Words :text="drinkOf(d).effect" /></p></div>
+                <div v-if="snack" class="can"><template v-if="'bait' in snack"><Icon :name="`bait:${snack.bait}`" /><b>{{ baitOf(snack.bait).name }}</b><p>{{ snack.n }} 份</p></template><template v-else><Icon :name="`drink:${snack.drink}`" :data-fly="`drink:${snack.drink}`" /><b>{{ drinkOf(snack.drink).name }}</b><p>{{ snack.n }} 罐</p></template></div>
             </div>
             <button class="btn red big wide" @click="claim">領取</button>
         </div>

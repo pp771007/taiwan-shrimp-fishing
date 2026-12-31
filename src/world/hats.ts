@@ -21,7 +21,7 @@ interface Sit {
 /** 帽圍以上壓平，以下可以蓬出來 */
 const under = ({ up, tilt }: Sit): Press => (y, z) => FLATTENED + Math.max(0, up + z * Math.sin(tilt) - y * Math.cos(tilt)) * 3;
 /** 戴上去：`draw` 裡面的座標以帽圍的中心為原點、帽子的正上方是 +y */
-const hat = (sit: Sit, draw: (b: Batch, skull: Skull) => void): Hat => ({
+export const hat = (sit: Sit, draw: (b: Batch, skull: Skull) => void): Hat => ({
     press: under(sit),
     put(b, skull) {
         b.origin({ y: sit.up * Math.cos(sit.tilt), z: -sit.up * Math.sin(sit.tilt), rx: -sit.tilt });
@@ -40,7 +40,7 @@ function chinStrap(b: Batch, skull: Skull, color: string, r: number): void {
     });
     b.add(tube(points, r, 44, 7), color);
 }
-const lit = (_x: number, y: number) => 0.93 + y * 0.55;
+export const lit = (_x: number, y: number) => 0.93 + y * 0.55;
 const BRIM_UNDER = 0.74;
 
 /** 前面那片帽簷：兩邊往下彎，底下暗一點。`r`：帽圍的半徑 */

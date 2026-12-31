@@ -447,6 +447,9 @@ export class World {
     }
 
     /** 換造型。沒報過名的還沒有人 */
+    /** 夾娃娃機探頭看旁邊那片玻璃 */
+    clawAside = false;
+
     setMe(look: Look | null): void {
         if (JSON.stringify(look) === JSON.stringify(this.look)) return;
         this.look = look && { ...look };
@@ -536,7 +539,7 @@ export class World {
         if (view === 'seats') this.stroll.enter(this.view === 'look' || this.view === 'grill' || this.view === 'claw' ? 'here' : (this.view === 'fish' && this.sat) || 'counter');
         else this.stroll.leave();
         this.view = view;
-        this.hall.games.playing(view === 'claw');
+        this.hall.games.claw.playing(view === 'claw');
         this.remeasure();
         // 要跟老闆講話，他就得在櫃台
         if (view === 'counter' || view === 'title') this.pour.stop();
@@ -1128,8 +1131,10 @@ export class World {
             this.want.fov = tall ? Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(this.height / (2 * far * perM)))) : 44;
         } else if (this.view === 'claw') {
             // 從斜上方看進玻璃裡，前後才分得出來。整台的寬度要放得進畫面
-            pos.set(CLAW_AT.x, FLOOR_Y + 1.7, CLAW_AT.z - (tall ? 1.75 : 1.5));
-            look.set(CLAW_AT.x, FLOOR_Y + (tall ? 0.9 : 1.08), CLAW_AT.z);
+            const [far, high, low] = [tall ? 1.75 : 1.5, FLOOR_Y + 1.62, FLOOR_Y + (tall ? 1.1 : 1.14)];
+            if (this.clawAside) pos.set(CLAW_AT.x - far, high, CLAW_AT.z);
+            else pos.set(CLAW_AT.x, high, CLAW_AT.z - far);
+            look.set(CLAW_AT.x, low, CLAW_AT.z);
             const wide = THREE.MathUtils.radToDeg(2 * Math.atan((CLAW_HALF_M / (1.75 - 0.4)) * (this.height / this.width)));
             this.want.fov = tall ? Math.min(76, Math.max(46, wide)) : 46;
         } else this.seatCamera(tall);
