@@ -53,17 +53,19 @@ export function finish(kind: Finish): THREE.Material {
 
 /** 深色的東西乘再多倍還是黑的，亮的地方要另外加一點光 */
 const GLINT = 0.11;
-const tint = new THREE.Color();
+/** 一步最多算這麼多個點：大裙子有兩萬多個點，一口氣算完慢的手機會頓 */
+export const POINTS_A_STEP = 1500;
 type Shade = (x: number, y: number, z: number) => number;
-function colorsOf(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: Shade): THREE.BufferAttribute {
+function* coloring(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: Shade): Work<THREE.BufferAttribute> {
     const pos = geo.attributes.position!;
     const colors = new Float32Array(pos.count * 3);
     /** 每個點自己帶的深淺 */
     const own = geo.attributes.shade;
     /** 每個點自己帶的顏色（布上的花樣） */
     const dye = geo.attributes.dye;
-    tint.set(color);
+    const tint = new THREE.Color(color);
     for (let i = 0; i < pos.count; i++) {
+        if (i && i % POINTS_A_STEP === 0) yield;
         const k = own ? own.getX(i) : shade ? shade(pos.getX(i), pos.getY(i), pos.getZ(i)) : 1;
         const lift = own ? Math.max(0, k - 1) * GLINT : 0;
         if (dye) tint.setRGB(dye.getX(i), dye.getY(i), dye.getZ(i));
@@ -73,21 +75,23 @@ function colorsOf(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, s
     }
     return new THREE.BufferAttribute(colors, 3);
 }
-export const paint = (geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: Shade) => geo.setAttribute('color', colorsOf(geo, color, shade));
+export const paint = (geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, shade?: Shade) => geo.setAttribute('color', rush(coloring(geo, color, shade)));
 
-const facing = new THREE.Matrix3();
 const indexFor = (points: number, length: number) => (points > 65535 ? new Uint32Array(length) : new Uint16Array(length));
 /**
  * 一個零件：上好色、擺到 `where`，只留位置、朝向、顏色。
  * 幾片共用的點只存一次，不照三角形拆開：拆開的話捏一個人要多花好幾倍時間，顯示卡也要多算好幾倍的點
  */
-export function piece(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, where: THREE.Matrix4, shade?: Shade): THREE.BufferGeometry {
+export const piece = (...how: Parameters<typeof cutting>) => rush(cutting(...how));
+/** 跟 `piece` 一樣，可以分好幾格做 */
+function* cutting(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, where: THREE.Matrix4, shade?: Shade): Work<THREE.BufferGeometry> {
     const { count } = geo.attributes.position!;
     const [p, n] = [geo.attributes.position!.array, geo.attributes.normal!.array];
     const [pos, normal] = [new Float32Array(count * 3), new Float32Array(count * 3)];
     const m = where.elements;
-    const f = facing.getNormalMatrix(where).elements;
+    const f = new THREE.Matrix3().getNormalMatrix(where).elements;
     for (let i = 0; i < count * 3; i += 3) {
+        if (i && i % (POINTS_A_STEP * 3) === 0) yield;
         const [x, y, z] = [p[i]!, p[i + 1]!, p[i + 2]!];
         pos[i] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
         pos[i + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
@@ -101,6 +105,7 @@ export function piece(geo: THREE.BufferGeometry, color: THREE.ColorRepresentatio
         normal[i + 1] = ny / long;
         normal[i + 2] = nz / long;
     }
+    yield;
     const index = indexFor(count, geo.index?.count ?? count);
     if (geo.index) index.set(geo.index.array);
     else for (let i = 0; i < count; i++) index[i] = i;
@@ -109,7 +114,7 @@ export function piece(geo: THREE.BufferGeometry, color: THREE.ColorRepresentatio
     return made
         .setAttribute('position', new THREE.BufferAttribute(pos, 3))
         .setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-        .setAttribute('color', colorsOf(geo, color, shade))
+        .setAttribute('color', yield* coloring(geo, color, shade))
         .setIndex(new THREE.BufferAttribute(index, 1));
 }
 /** 好幾個 `piece` 併成一個 */
@@ -208,11 +213,11 @@ export class Batch {
         const where = placed(p).premultiply(this.base);
         if (geo instanceof THREE.BufferGeometry) this.put(piece(geo, color, where, shade), kind);
         else {
-            const put = (made: THREE.BufferGeometry) => this.put(piece(made, color, where, shade), kind);
+            const put = (made: THREE.BufferGeometry) => this.put(made, kind);
             this.later((function* () {
                 const made = typeof geo === 'function' ? geo() : yield* geo;
                 yield;
-                put(made);
+                put(yield* cutting(made, color, where, shade));
             })());
         }
         return this;
