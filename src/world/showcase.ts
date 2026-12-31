@@ -5,7 +5,7 @@ import type { FlairId } from '../engine/deeds.ts';
 import { charmModel } from './charms.ts';
 import { floatModel } from './floats.ts';
 import { watchSample } from './hand.ts';
-import { finish, framed, snapshot, studio } from './kit.ts';
+import { finish, framed, snapshot, studio, type Work } from './kit.ts';
 import { rodSample } from './tackle.ts';
 
 export type Shown = { kind: 'float'; id: FlairId<'float'> } | { kind: 'paint'; id: FlairId<'paint'>; rod: RodId } | { kind: 'charm'; id: Exclude<FlairId<'charm'>, 'plain'> } | { kind: 'watch'; id: FlairId<'watch'> };
@@ -36,10 +36,11 @@ function model(what: Shown): THREE.Object3D {
     }
 }
 
-export function showcase(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, what: Shown, size = 200): Promise<string> {
+export function* showcase(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, what: Shown, size = 200): Work<Promise<string>> {
     const scene = studio(env);
     const it = model(what);
     scene.add(it);
+    yield;
     it.updateWorldMatrix(true, true);
     const url = snapshot(renderer, scene, framed(new THREE.Box3().setFromObject(it, true)), size);
     it.traverse((o) => {

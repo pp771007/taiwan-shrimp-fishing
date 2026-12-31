@@ -194,6 +194,8 @@ export function advance<T>(work: Work<T>): { value: T } | null {
 export class Batch {
     private parts = new Map<Finish, THREE.BufferGeometry[]>();
     private base = new THREE.Matrix4();
+    /** 還沒做的 */
+    private readonly due: Work[] = [];
 
     /** 之後加的零件都以這裡為原點 */
     origin(p: Place = {}): this {
@@ -201,16 +203,38 @@ export class Batch {
         return this;
     }
 
-    add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: Shade): this {
-        const g = piece(geo, color, placed(p).premultiply(this.base), shade);
+    /** `geo` 是做法的話先記著，`bake` 的時候才做：形狀複雜的都這樣寫，才分得開 */
+    add(geo: THREE.BufferGeometry | (() => THREE.BufferGeometry) | Work<THREE.BufferGeometry>, color: THREE.ColorRepresentation, p: Place = {}, kind: Finish = 'matte', shade?: Shade): this {
+        const where = placed(p).premultiply(this.base);
+        if (geo instanceof THREE.BufferGeometry) this.put(piece(geo, color, where, shade), kind);
+        else {
+            const put = (made: THREE.BufferGeometry) => this.put(piece(made, color, where, shade), kind);
+            this.later((function* () {
+                const made = typeof geo === 'function' ? geo() : yield* geo;
+                yield;
+                put(made);
+            })());
+        }
+        return this;
+    }
+    private put(g: THREE.BufferGeometry, kind: Finish): void {
         const list = this.parts.get(kind);
         if (list) list.push(g);
         else this.parts.set(kind, [g]);
+    }
+    /** 很花時間的零件：先記著，`bake` 的時候才做 */
+    later(work: Work): this {
+        this.due.push(work);
         return this;
+    }
+    /** 把記著的做完，可以分好幾格做。沒叫的話 `build` 會一口氣做完 */
+    *bake(): Work {
+        for (let work; (work = this.due.shift()); yield) yield* work;
     }
 
     /** 同樣的東西擺很多個：形狀只算一次，其他的整組複製過來 */
     stamp(model: Batch, p: Place): this {
+        rush(model.bake());
         for (const [kind, list] of model.parts) {
             if (list.length > 1) list.splice(0, list.length, joined(list));
             const g = list[0]!.clone().applyMatrix4(placed(p));
@@ -223,11 +247,13 @@ export class Batch {
 
     /** 把別人做好的零件整批拿來用。零件不會再改，所以不用複製 */
     take(other: Batch): this {
+        rush(other.bake());
         for (const [kind, list] of other.parts) this.parts.set(kind, [...(this.parts.get(kind) ?? []), ...list]);
         return this;
     }
 
     build(shadow = true): THREE.Group {
+        rush(this.bake());
         const group = new THREE.Group();
         for (const [kind, list] of this.parts) {
             const mesh = new THREE.Mesh(joined(list), finish(kind));

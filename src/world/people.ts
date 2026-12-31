@@ -363,6 +363,7 @@ export class Person {
         if (only !== 'head') swaps.push(yield* this.trunk(o, parts.body));
         o.dress(parts, only);
         for (const half of only ? [only] : (['head', 'body'] as const)) {
+            yield* parts[half].bake();
             const made = parts[half].build();
             swaps.push(() => {
                 const old = this.models[half];
@@ -426,6 +427,7 @@ export class Person {
             const hand: [number, number, number] = stance === 'walk' ? [s * 0.222, 0.06, 0.05] : id === 'boss' ? DESK_HAND(s) : stance === 'stand' ? [s * 0.12, 0.105, 0.225] : s > 0 ? [0.045, 0.165, 0.27] : [-0.04, 0.13, 0.215];
             armOf(arms, o, s, shoulder, elbow, hand);
             if (stance === 'sit') continue;
+            yield* arms.bake();
             const arm = arms.build();
             arm.position.set(-shoulder[0], -shoulder[1], -shoulder[2]);
             const i = s < 0 ? 0 : 1;

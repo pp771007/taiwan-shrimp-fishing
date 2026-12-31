@@ -90,7 +90,7 @@ export interface Bodies {
 /** 鏡腳：從鏡框外緣貼著臉繞到耳朵上。推到頭頂上的，尾端一樣勾在耳朵 */
 const temples = (b: Batch, color: string, from: number, y: number, z: number, k: number) => {
     const ear = Math.min(y + 0.012, 0.035);
-    for (const s of [-1, 1]) b.add(tube([[s * from, y + 0.006, z - 0.005], [s * 0.147 * k, (y + ear) / 2 + 0.006, 0.1], [s * 0.171 * k, ear, 0.012]], 0.005, 14, 6), color, {}, 'plastic');
+    for (const s of [-1, 1]) b.add(() => tube([[s * from, y + 0.006, z - 0.005], [s * 0.147 * k, (y + ear) / 2 + 0.006, 0.1], [s * 0.171 * k, ear, 0.012]], 0.005, 14, 6), color, {}, 'plastic');
 };
 /** 方框：四個角是圓的 */
 const frame = (w: number, h: number, r: number) => {
@@ -132,5 +132,5 @@ export function glasses(b: Batch, skull: Skull, f: Features, { color, lens, squa
         if (lens && shape) b.add(lensOf(shape).rotateY(shape === 'pilot' && s < 0 ? Math.PI : 0), lens, at, 'plastic');
         else if (lens) b.add(square ? box(0.078, 0.057, 0.005, 0.0024) : cyl(0.04, 0.04, 0.005, 24), lens, square ? at : { ...at, rx: Math.PI / 2 }, 'plastic');
     }
-    b.add(tube([[-x + 0.037, y + 0.007, z + 0.008], [0, y + 0.0115, z + 0.013], [x - 0.037, y + 0.007, z + 0.008]], 0.0048, 10, 6), color, {}, 'plastic');
+    b.add(() => tube([[-x + 0.037, y + 0.007, z + 0.008], [0, y + 0.0115, z + 0.013], [x - 0.037, y + 0.007, z + 0.008]], 0.0048, 10, 6), color, {}, 'plastic');
 }

@@ -79,7 +79,7 @@ function clothes(b: Batch, look: Look, c: string): Worn {
             zip(b, '#cfd4d6');
             highCollar(b, c);
             // 復古運動外套：胸前一條寬的撞色，袖子兩條邊
-            b.add(BODY.sewn((u, v) => [u * TAU, lerp(0.196, 0.256, v)], 0.0032, { cols: 48, rows: 4 }), trim);
+            b.add(() => BODY.sewn((u, v) => [u * TAU, lerp(0.196, 0.256, v)], 0.0032, { cols: 48, rows: 4 }), trim);
             belt(b, 0.174, 0.009, trim);
             belt(b, 0.014, 0.03, mix(c, '#000000', 0.22), 'matte', 0.005);
             return { top: c, sleeve: 'long', cut: { to: 0.94, r: (t) => (t > 0.88 ? 0.0405 : 0.047), dye: (t, a) => (t > 0.88 ? mix(c, '#000000', 0.22) : Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.2 || Math.abs(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - 0.42) < 0.09 ? trim : c), lining: c, cap: c, joint: 0.056, fine: [60, 40] } };
@@ -122,7 +122,7 @@ function clothes(b: Batch, look: Look, c: string): Worn {
             b.add(wrap(0.386, 0.012, () => 0.004, (a, y) => tartan((a / TAU) * 11, y * 10.5, c, dark, thin), 220, 86), c, {}, 'matte', glow);
             shirtCollar(b, c);
             placket(b, c, '#ffffff', 0.03, 0.362, 5);
-            for (const s of [-1, 1]) b.add(BODY.patch(s * 0.072, 0.262, 0.052, 0.056, 0.004, 0.003), mix(c, dark, 0.35));
+            for (const s of [-1, 1]) b.add(() => BODY.patch(s * 0.072, 0.262, 0.052, 0.056, 0.004, 0.003), mix(c, dark, 0.35));
             return { top: c, sleeve: 'long', cut: { ...printed((t, a) => (t > 0.86 ? mix(c, dark, 0.35) : tartan((a / TAU) * 3.4, t * 7.2, c, dark, thin)), c, [60, 80], 0.92), r: (t) => (t > 0.86 ? 0.0415 : 0.047) } };
         }
         case 'hoodie':
@@ -176,8 +176,9 @@ function kept<T>(keyOf: (look: Look) => string, make: (look: Look) => Work<T>) {
 }
 const clothesFor = kept((l) => [l.top, l.topColor, l.skin].join(), function* (look) {
     const cloth = new Batch();
-    yield;
-    return { cloth, wear: clothes(cloth, look, SHIRTS[look.topColor]!) };
+    const wear = clothes(cloth, look, SHIRTS[look.topColor]!);
+    yield* cloth.bake();
+    return { cloth, wear };
 });
 /** 布偶裝連在一起的帽子，蝦子的另外趴一隻在頭上 */
 const HOODS: Partial<Record<Look['top'], (b: Batch) => void>> = { prawnsuit: (b) => { prawnHood(b); prawnHat.put(b, new Skull('round')); }, bearsuit: bearHood, dinosuit: dinoHood };
@@ -187,12 +188,13 @@ const headwearFor = kept((l) => [l.shape, l.skin, l.hair, l.hairColor, l.hat, l.
     const hooded = coverOf(look, 'hat') && HOODS[look.top];
     const [b, skull, c, hat]: [Batch, Skull, string, Hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[hooded ? 'prawn' : look.hat](look.hatColor === AS_MADE ? undefined : DYES[look.hatColor])];
     hair(b, skull, hooded && look.hair !== 'none' ? 'short' : look.hair, c, hooded ? TUCKED : hat.press, SKINS[look.skin]!);
-    yield;
+    yield* b.bake();
     if (hooded) hooded(b);
     else hat.put(b, skull);
     yield;
     beard(b, skull, look.beard, c);
     if (look.glasses !== 'none') glasses(b, skull, look, { ...SPECS[look.glasses], ...(look.glassesColor !== AS_MADE && look.glasses !== 'flame' && { color: DYES[look.glassesColor]! }) });
+    yield* b.bake();
     return b;
 });
 const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true }, pilot: { color: '#c9a24a', lens: '#2f3a34', shape: 'pilot' }, heart: { color: '#ff4d7d', lens: '#7a1230', shape: 'heart' }, flame: { color: '#ff5a1c', lens: '#2b120c', square: true, flames: '#ffd23f' } } as const satisfies Record<string, Parameters<typeof glasses>[3]>;

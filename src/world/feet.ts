@@ -1,8 +1,8 @@
 /** 鞋子，跟光腳穿的藍白拖 */
 import * as THREE from 'three';
 import type { ShoesId } from '../engine/look.ts';
-import { cloth, mix, TAU } from './costumes.ts';
-import { ball, box, cyl, lerp, smooth01, tube, type Batch } from './kit.ts';
+import { mix, TAU, weave } from './costumes.ts';
+import { ball, box, cyl, lerp, smooth01, tube, type Batch, type Work } from './kit.ts';
 import type { Lower, Outfit } from './outfit.ts';
 
 /** 拖鞋底離地多高的地方是鞋墊 */
@@ -89,7 +89,7 @@ export interface Shod {
     shoes: Outfit['shoes'] | Lower['shoes'];
     skin: string;
     sock?: string | null;
-    shaft?: ((r: (t: number) => number, color: string, to?: number) => THREE.BufferGeometry) | undefined;
+    shaft?: ((r: (t: number) => number, color: string, to?: number) => Work<THREE.BufferGeometry>) | undefined;
 }
 
 /** 鞋底的輪廓：腳跟窄、前面圓。`a`：0 是腳尖 */
@@ -101,7 +101,7 @@ const rimOf = (w: number, l: number) => (a: number): readonly [x: number, z: num
 const lastOf = (toe: number, mid: number) => (k: number) => (k > 0 ? lerp(mid, toe, smooth01(k * 1.25)) : lerp(mid, mid * 0.94, smooth01(-k)));
 type ShoeDye = (side: number, k: number, up: number) => string;
 /** 鞋面：順著輪廓圍一圈往上收。`dye`：`side` 往外側是正的、`k` 腳跟 -1 到腳尖 1、`up` 鞋底 0 到最上面 1 */
-function upper(side: number, w: number, l: number, h: (k: number) => number, dye: ShoeDye, y = 0): THREE.BufferGeometry {
+function upper(side: number, w: number, l: number, h: (k: number) => number, dye: ShoeDye, y = 0): Work<THREE.BufferGeometry> {
     const rim = rimOf(w, l);
     const spot = (u: number, v: number) => {
         const a = v * (Math.PI / 2);
@@ -109,7 +109,7 @@ function upper(side: number, w: number, l: number, h: (k: number) => number, dye
         const [x, z] = rim(u * TAU);
         return { x: x * keep, z: z * keep, up: Math.sin(a) ** 0.85 };
     };
-    return cloth((u, v) => {
+    return weave((u, v) => {
         const { x, z, up } = spot(u, v);
         return new THREE.Vector3(x, y + h((z / l) * 2) * up * (1 - 0.25 * (x / (w / 2)) ** 2 * up), z);
     }, (u, v) => { const { x, z, up } = spot(u, v); return dye((x / (w / 2)) * side, (z / l) * 2, up); }, 56, 22, true, true);
@@ -159,7 +159,7 @@ const SHOES: Record<Exclude<ShoesId, 'slippers'>, Cobbler> = {
         b.add(box(0.098, 0.013, 0.215, 0.006), wood, at(0.028));
         for (const z of [-0.045, 0.04]) b.add(box(0.096, 0.024, 0.02, 0.003), '#a8713a', at(0.011, z));
         b.add(bare(side), o.sock ?? o.skin, { ...at(0.034), s: at().s * 0.96 }, 'skin');
-        for (const s of [-1, 1]) b.add(tube([[s * 0.044, 0.036, -0.012], [s * 0.034, 0.082, 0.012], [s * 0.012, 0.075, 0.044], [-0.012 * side, 0.052, 0.066]], 0.0068, 18, 8), c, at());
+        for (const s of [-1, 1]) b.add(() => tube([[s * 0.044, 0.036, -0.012], [s * 0.034, 0.082, 0.012], [s * 0.012, 0.075, 0.044], [-0.012 * side, 0.052, 0.066]], 0.0068, 18, 8), c, at());
         b.add(ball(0.009, 10), mix(c, '#ffffff', 0.3), at(0.058, 0.064, -0.012 * side));
     },
     leather(b, c, side, _o, at) {
@@ -227,7 +227,7 @@ const collar = (r: number, h: number) => cyl(r, r * 1.04, h, 24, true);
 function laces(b: Batch, at: Parameters<Cobbler>[4], color: string, lift = 0, n = 4): void {
     for (let i = 0; i < n; i++) {
         const z = 0.052 - i * 0.0165;
-        b.add(tube([[-0.02, -0.004, 0], [0, 0.002, 0.002], [0.02, -0.004, 0]], 0.0034, 8, 6), color, { ...at(0.06 + lift + i * 0.0055, z), rx: 0.3 });
+        b.add(() => tube([[-0.02, -0.004, 0], [0, 0.002, 0.002], [0.02, -0.004, 0]], 0.0034, 8, 6), color, { ...at(0.06 + lift + i * 0.0055, z), rx: 0.3 });
     }
 }
 
