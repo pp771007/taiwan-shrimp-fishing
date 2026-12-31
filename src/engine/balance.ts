@@ -89,6 +89,13 @@ export function sizeRank(id: SpeciesId, g: number): number {
     return SIZES.filter((s) => (g - min) / (max - min) >= s.from).length;
 }
 
+/** 這一種要幾克才蓋得到第幾個章（從 0 數） */
+export function sizeFrom(id: SpeciesId, i: number): number {
+    const [min, max] = speciesOf(id).grams;
+    // 先收掉小數誤差，剛好整數的才不會多算一克
+    return Math.ceil(Number((min + (max - min) * SIZES[i]!.from).toFixed(6)));
+}
+
 // ------ 釣餌
 
 export type BaitId = 'dry' | 'liver' | 'greenTail' | 'pork' | 'gut' | 'shrimpMeat';
@@ -209,6 +216,9 @@ export const DRINKS: readonly Drink[] = [
     { id: 'ramune', name: '彈珠汽水', effect: ['比較容易', '一次兩隻'], weight: 10 },
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
+
+/** 釣過這麼多隻，會釣了，店裡的人才來找你比 */
+export const DUEL_FROM_CAUGHT = 10;
 
 /** 身上的錢到過這麼多，烤蝦台就一直開著，花掉也不關 */
 export const GRILL_FROM_COINS = 3000;

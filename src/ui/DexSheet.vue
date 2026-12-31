@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameBits, sizeRank, type ColorId, type Species, type SpeciesId } from '../engine/balance.ts';
+import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameBits, sizeFrom, sizeRank, type ColorId, type Species, type SpeciesId } from '../engine/balance.ts';
 import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Paper from './Paper.vue';
@@ -48,25 +48,29 @@ const dip = (id: SpeciesId, c: ColorId) => {
             <img :src="s.photo(x.id, inked[x.id])" :alt="x.name" />
             <h3><Words :text="nameBits({ species: x.id, color: inked[x.id] })" /></h3>
             <div v-if="colorsOf(x).length" class="inks">
-                <button v-for="c in colorsOf(x)" :key="c.id" class="ink" :class="[c.id, { on: inked[x.id] === c.id }]" :disabled="!has(x, c.id)" @click="dip(x.id, c.id)"><i />{{ has(x, c.id) ? c.name : '？' }}</button>
+                <button v-for="c in colorsOf(x)" :key="c.id" class="ink" :class="[`ink-${c.id}`, { on: inked[x.id] === c.id }]" :disabled="!has(x, c.id)" @click="dip(x.id, c.id)"><i />{{ c.name }}</button>
             </div>
             <p><Words :text="x.note" /></p>
             <p class="pen">最重 {{ g.save.dex[x.id]!.bestG }} 克（{{ jin(g.save.dex[x.id]!.bestG) }}）</p>
-            <p class="stamps"><i v-for="(z, i) in SIZES" :key="z.name" class="seal flat" :class="{ not: i >= size(x) }">{{ z.name }}</i></p>
+            <p class="stamps"><span v-for="(z, i) in SIZES" :key="z.name"><i class="seal flat" :class="{ not: i >= size(x) }">{{ z.name }}</i><small v-if="i >= size(x)">{{ sizeFrom(x.id, i) }} 克</small></span></p>
             <p class="pen">釣過 {{ g.save.dex[x.id]!.count }} 隻</p>
             <p class="pen">回蝦一斤 {{ x.pricePerJin * (inked[x.id] ? colorOf(inked[x.id]!).worth : 1) }}</p>
         </div></div>
         </Pages>
         </template>
-        <div v-else class="grid">
+        <template v-else>
+        <!-- 鎖著的寫第幾名才有：先講自己第幾名，點了看榜 -->
+        <button v-if="SPECIES.some((x) => x.id !== 'king' && wayTo(x))" class="btn small mine" @click="s.sheet.value = 'board'"><Icon name="podium" />你現在第 {{ placeOf(g.save.rank) }} 名 ›</button>
+        <div class="grid">
             <button v-for="x in SPECIES" :key="x.id" class="one" :disabled="!g.save.dex[x.id]" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
                 <img :src="s.photo(x.id)" alt="" />
                 <i v-if="size(x)" class="seal flat">{{ SIZES[size(x) - 1]!.name }}</i>
                 <span v-if="g.save.dex[x.id]">{{ x.name }}</span>
-                <span v-if="g.save.dex[x.id] && colorsOf(x).length" class="dots"><i v-for="c in colorsOf(x)" :key="c.id" :class="[c.id, { not: !has(x, c.id) }]" /></span>
+                <span v-if="g.save.dex[x.id] && colorsOf(x).length" class="dots"><i v-for="c in colorsOf(x)" :key="c.id" :class="[`ink-${c.id}`, { not: !has(x, c.id) }]" /></span>
                 <span v-if="!g.save.dex[x.id]" class="dim"><template v-if="wayTo(x)"><Icon name="lock" />{{ wayTo(x) }}</template><template v-else>？</template></span>
             </button>
         </div>
+        </template>
     </Paper>
 </template>
 
@@ -91,10 +95,9 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .dots { display: flex; gap: 6px; padding-top: 1px; }
 .dots i, .ink i { width: 13px; height: 13px; border: 1.6px solid var(--ink); border-radius: 50%; background: var(--c); }
 .dots .not { border-color: #a9a593; border-style: dashed; background: none; }
-.white { --c: #fff; }
-.pink { --c: #ff86ad; }
-.black { --c: #17141f; }
-.gold { --c: linear-gradient(120deg, #f7b500, #fff0a8 50%, #f0a400); }
+/* 貼在照片上面的一張小紙 */
+.mine { display: flex; align-items: center; gap: 6px; margin: 2px auto 12px; }
+.mine .icon { width: 26px; height: 26px; }
 .all { flex: none; align-self: flex-start; }
 .all .icon { width: 22px; height: 22px; }
 /* 貼成一排的照片，左右兩張各露一點邊：看得出來旁邊還有 */
@@ -107,6 +110,8 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .ink:disabled { color: var(--dim); }
 .ink:disabled i { border-style: dashed; background: none; }
 .stamps { display: flex; justify-content: center; gap: 10px; padding: 5px 0; }
+.stamps span { display: grid; justify-items: center; align-content: start; gap: 3px; }
+.stamps small { color: var(--dim); font-size: 15px; }
 .stamps .seal { position: static; font-size: 20px; }
 .stamps .not { border-color: #b7b2a0; border-style: dashed; color: #8b8674; }
 .big img { width: 100%; max-height: 38vh; aspect-ratio: 1.3; margin-bottom: 8px; background: linear-gradient(#bfe3dc, #4f9a8d); object-fit: contain; }

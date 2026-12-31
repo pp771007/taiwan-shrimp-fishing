@@ -2,9 +2,10 @@
  * 成就：做到什麼、拿到什麼。獎品只換樣子，不影響釣蝦，也不送錢。
  * 進度都從存檔裡本來就有的次數算，以前做到的一打開就算得到
  */
-import { COLORS, DRINKS, SIZES, sizeRank, type SpeciesId } from './balance.ts';
+import { COLORS, DRINKS, DUEL_FROM_CAUGHT, GRILL_FROM_COINS, RIVALS, SIZES, sizeFrom, sizeRank, speciesOf, type SpeciesId } from './balance.ts';
 import type { Save } from './game.ts';
 import type { GlassesId, HatId, WearKind } from './look.ts';
+import { SEATS } from './pool.ts';
 
 /** 換樣子的東西。每一種的第一個是本來的樣子 */
 export const FLAIR = {
@@ -25,30 +26,52 @@ export type FlairSkin = { kind: FlairKind; id: string };
 export type Skin = FlairSkin | { kind: WearKind; id: string };
 export const isFlair = (s: Skin): s is FlairSkin => s.kind in FLAIR;
 
+/** 要湊齊的其中一樣。`icon`、`color`：畫面上用什麼圖、什麼色點 */
+export interface Part {
+    name: string;
+    got: boolean;
+    icon?: string;
+    color?: string;
+}
 export interface Deed {
     id: string;
     /** 要做到什麼 */
     how: string;
     goal: number;
     have: (save: Save) => number;
+    /** 要湊的是不同的幾樣東西：每一樣都列出來，不能只寫 3 / 5 */
+    parts?: (save: Save) => readonly Part[];
+    /** 光看 `how` 還不知道怎麼做的時候，補一句 */
+    tip?: (save: Save) => string | null;
     reward: Reward;
     /** 做到之前不講是什麼 */
     hidden?: true;
 }
 const giants = ({ dex }: Save) => (Object.keys(dex) as SpeciesId[]).filter((id) => sizeRank(id, dex[id]!.bestG) === SIZES.length).length;
-const colors = ({ dex }: Save) => new Set(Object.values(dex).flatMap((e) => e.colors ?? [])).size;
+/** 還差最少就能蓋「巨無霸」的是哪一種 */
+const nearGiant = ({ dex }: Save) => {
+    const [near] = (Object.keys(dex) as SpeciesId[]).map((id) => ({ id, lack: sizeFrom(id, SIZES.length - 1) - dex[id]!.bestG })).sort((a, b) => a.lack - b.lack);
+    return near ? `最接近的是${speciesOf(near.id).name}，再重 ${near.lack} 克` : '每一種蝦裡特別重的';
+};
+const colorParts = ({ dex }: Save): Part[] => {
+    const got = new Set(Object.values(dex).flatMap((e) => e.colors ?? []));
+    return COLORS.map(({ id, name }) => ({ name, got: got.has(id), color: id }));
+};
+const drinkParts = ({ tasted }: Save): Part[] => DRINKS.map(({ id, name }) => ({ name, got: tasted.includes(id), icon: `drink:${id}` }));
+const seatParts = ({ sat }: Save): Part[] => SEATS.map(({ id }) => ({ name: String(id + 1), got: sat.includes(id) }));
+const gotOf = (parts: (save: Save) => readonly Part[]) => ({ parts, have: (save: Save) => parts(save).filter((p) => p.got).length });
 
 const LIST = [
     { id: 'first', how: '釣到第一隻蝦', goal: 1, have: (s) => s.stats.caught, reward: { kind: 'float', id: 'classic' } },
-    { id: 'streak', how: '連中 10 竿', goal: 10, have: (s) => s.stats.bestStreak, reward: { kind: 'title', id: 'streak' } },
-    { id: 'giant', how: '釣到「巨無霸」', goal: 1, have: giants, reward: { kind: 'float', id: 'prawn' } },
-    { id: 'doubles', how: '雙弓 5 次', goal: 5, have: (s) => s.stats.doubles, reward: { kind: 'paint', id: 'candy' } },
-    { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, have: (s) => s.tasted.length, reward: { kind: 'float', id: 'marble' } },
-    { id: 'duels', how: '贏隔壁 3 場', goal: 3, have: (s) => s.stats.duels, reward: { kind: 'glasses', id: 'flame' } },
-    { id: 'feast', how: '三隻蝦都烤得漂亮', goal: 1, have: (s) => s.stats.feasts, reward: { kind: 'hat', id: 'toque' } },
-    { id: 'seats', how: '在 10 個位子釣到蝦', goal: 10, have: (s) => s.sat.length, reward: { kind: 'title', id: 'seats' } },
-    { id: 'colors', how: '四種變色蝦都釣到', goal: COLORS.length, have: colors, reward: { kind: 'paint', id: 'four' } },
-    { id: 'champion', how: '拿到蝦王賽冠軍', goal: 1, have: (s) => Number(s.champion), reward: { kind: 'paint', id: 'gold' } },
+    { id: 'streak', how: '連中 10 竿', goal: 10, have: (s) => s.stats.bestStreak, tip: () => '中間落空就從頭算', reward: { kind: 'title', id: 'streak' } },
+    { id: 'giant', how: '釣到「巨無霸」', goal: 1, have: giants, tip: nearGiant, reward: { kind: 'float', id: 'prawn' } },
+    { id: 'doubles', how: '雙弓 5 次', goal: 5, have: (s) => s.stats.doubles, tip: (s) => (s.stats.doubles ? null : '一竿釣到兩隻就是雙弓'), reward: { kind: 'paint', id: 'candy' } },
+    { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, ...gotOf(drinkParts), tip: () => '雙弓、彩帶蝦、贏隔壁都會送', reward: { kind: 'float', id: 'marble' } },
+    { id: 'duels', how: '贏隔壁 3 場', goal: 3, have: (s) => s.stats.duels, tip: (s) => (s.stats.caught < DUEL_FROM_CAUGHT ? `釣到 ${DUEL_FROM_CAUGHT} 隻，就有人找你比` : null), reward: { kind: 'glasses', id: 'flame' } },
+    { id: 'feast', how: '三隻蝦都烤得漂亮', goal: 1, have: (s) => s.stats.feasts, tip: (s) => (s.grillOpen ? null : `存到 ${GRILL_FROM_COINS.toLocaleString('en-US')} 才能烤蝦`), reward: { kind: 'hat', id: 'toque' } },
+    { id: 'seats', how: '在 10 個位子釣到蝦', goal: 10, ...gotOf(seatParts), reward: { kind: 'title', id: 'seats' } },
+    { id: 'colors', how: '四種變色蝦都釣到', goal: COLORS.length, ...gotOf(colorParts), reward: { kind: 'paint', id: 'four' } },
+    { id: 'champion', how: '拿到蝦王賽冠軍', goal: 1, have: (s) => Number(s.champion), tip: (s) => (s.rank < RIVALS.length ? '高手榜第 1 名才能報名' : null), reward: { kind: 'paint', id: 'gold' } },
     { id: 'dark', how: '停電時釣到蝦', goal: 1, have: (s) => s.stats.dark, reward: { kind: 'float', id: 'glow' }, hidden: true },
     { id: 'remote', how: '把遙控器還給老闆', goal: 1, have: (s) => Number(s.remote === 'returned'), reward: { kind: 'watch', id: 'tv' }, hidden: true },
     { id: 'night', how: '半夜 12 點後釣到蝦', goal: 1, have: (s) => s.stats.night, reward: { kind: 'watch', id: 'moon' }, hidden: true },
