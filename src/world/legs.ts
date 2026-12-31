@@ -1,7 +1,7 @@
 /** 腰以下：褲子、裙子、襪子。款式照真人實拍的照片做，出處在 docs/research.md */
 import * as THREE from 'three';
 import { DYES, PALE_SHIRTS, type BottomId, type Look, type SocksId } from '../engine/look.ts';
-import { cloth, lap, mix, near, skirtOf, sleeve, TAU } from './costumes.ts';
+import { along, lap, mix, near, skirtOf, sleeve, TAU, weave } from './costumes.ts';
 import { foot } from './feet.ts';
 import { ball, lerp, smooth01, tube, type Batch } from './kit.ts';
 import type { Cut, Lower, Outfit, Skirt, Tint } from './outfit.ts';
@@ -14,7 +14,16 @@ const skinny = (t: number) => (t < 0.5 ? lerp(0.056, 0.045, t * 2) : lerp(0.045,
 const FRONT = -Math.PI / 2;
 
 /** 固定的亂數：同一個格子永遠一樣 */
-const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const dice = new Map<number, number>();
+const hash = (x: number, y: number) => {
+    const at = x * 4096 + y;
+    let v = dice.get(at);
+    if (v === undefined) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        dice.set(at, (v = s - Math.floor(s)));
+    }
+    return v;
+};
 const rgb = new Map<string, readonly [number, number, number]>();
 const partsOf = (c: string) => {
     let v = rgb.get(c);
@@ -39,8 +48,9 @@ export function blossom(x: number, y: number, ground: string, petals: readonly s
         if (keep && !keep(cx + 0.5, cy + 0.5)) continue;
         const px = x - (cx + 0.5 + (hash(cx, cy) - 0.5) * 0.3 + (cy % 2 ? 0.25 : -0.25));
         const py = y - (cy + 0.5 + (hash(cy, cx) - 0.5) * 0.3);
-        const [d, a] = [Math.hypot(px, py), Math.atan2(py, px)];
+        const d = Math.sqrt(px * px + py * py);
         if (d > 0.62) continue;
+        const a = Math.atan2(py, px);
         if (!pass) {
             over(leaf, (0.3 * (1 - (d - 0.3) * 3) - Math.abs(near(a, (cx + cy) * 1.3))) * d / soft + 0.5);
             continue;
@@ -112,7 +122,7 @@ const BOTTOMS: Record<BottomId, (c: string, pale: boolean, look: Look) => Legs> 
     }], trim: (b) => {
         // 腰前面掛一個皮毛小包，三撮穗子
         b.add(ball(0.042, 16).scale(1, 1.12, 0.42), '#3a2a20', { y: -0.082, z: 0.178, rx: -0.12 });
-        b.add(tube([[-0.034, -0.052, 0.186], [0, -0.04, 0.194], [0.034, -0.052, 0.186]], 0.0085, 12, 7), '#cfd4d6', {}, 'metal');
+        b.add(() => tube([[-0.034, -0.052, 0.186], [0, -0.04, 0.194], [0.034, -0.052, 0.186]], 0.0085, 12, 7), '#cfd4d6', {}, 'metal');
         for (const x of [-0.018, 0, 0.018]) b.add(ball(0.0085, 9).scale(0.8, 2.1, 0.8), '#f3efe2', { x, y: -0.104, z: 0.198 });
     } }),
 };
@@ -172,21 +182,22 @@ function leg(b: Batch, o: Outfit, { pants, socks, shoes }: Lower, side: number, 
     if (bare < 0.97) {
         const from = Math.max(0, bare);
         b.add(limb(line, side, from, 1, skinny, o.skin), o.skin, {}, 'skin');
-        if (from > 0) b.add(tube(section(from, from + 0.02, 2).map((p) => p.toArray()), 0.02, 2, 8), o.skin, {}, 'skin');
+        if (from > 0) b.add(() => tube(section(from, from + 0.02, 2).map((p) => p.toArray()), 0.02, 2, 8), o.skin, {}, 'skin');
     }
     if (socks) b.add(limb(line, side, socks.top, 1, (t) => skinny(t) + socks.r * (socks.r > 0.01 ? 0.7 + 0.5 * Math.sin(t * 95) : 1), '#fff', socks.dye, 72, socks.r > 0.01 ? 60 : 80), '#fff');
     if (cut) sleeve(b, line, side, { ...cut, dye: cut.dye && ((t, a) => { const c = cut.dye!(t, a); return c === 'skin' ? o.skin : c; }) }, o.trousers);
     foot(b, { shoes, skin: o.skin, sock: socks ? mix(socks.dye(1, 0), '#000', 0) : null, shaft: tall < 1 ? (r, color, to = 1) => limb(line, side, tall, to, r, color) : undefined }, side, size, at, long);
 }
 /** 腿上的一段：`from` 到 `to` 有多粗 */
-const limb = (line: THREE.Curve<THREE.Vector3>, side: number, from: number, to: number, r: (t: number) => number, color: string, dye?: (t: number, a: number) => Tint, cols = 18, rows = 22) => cloth((u, v) => {
-    const t = lerp(from, to, v);
-    const way = line.getTangent(t);
-    const out = new THREE.Vector3(side, 0, 0).projectOnPlane(way).normalize();
-    const up = new THREE.Vector3().crossVectors(way, out).multiplyScalar(-side);
-    const a = u * TAU;
-    return line.getPoint(t).addScaledVector(out, Math.cos(a) * r(t)).addScaledVector(up, Math.sin(a) * r(t));
-}, (u, v) => dye?.(lerp(from, to, v), u * TAU) ?? color, cols, rows, true, side < 0);
+const limb = (line: THREE.Curve<THREE.Vector3>, side: number, from: number, to: number, r: (t: number) => number, color: string, dye?: (t: number, a: number) => Tint, cols = 18, rows = 22) => {
+    const ring = along(line, side, 0);
+    return weave((u, v) => {
+        const t = lerp(from, to, v);
+        const { p, out, up } = ring(t);
+        const a = u * TAU;
+        return p.clone().addScaledVector(out, Math.cos(a) * r(t)).addScaledVector(up, Math.sin(a) * r(t));
+    }, (u, v) => dye?.(lerp(from, to, v), u * TAU) ?? color, cols, rows, true, side < 0);
+};
 
 /** 褲頭到胯下：上面是圓的腰，往下收進兩條褲管裡面。花樣照底下那條褲管的哪一面接上去 */
 export function hips(b: Batch, o: Outfit, sit: boolean): void {
@@ -201,7 +212,7 @@ export function hips(b: Batch, o: Outfit, sit: boolean): void {
         const pow = lerp(1, 0.62, k);
         return new THREE.Vector3(Math.sign(s) * Math.abs(s) ** pow * lerp(0.15, 0.136, k) * end, lerp(0.05, low, Math.min(1, v / 0.97)), Math.sign(c) * Math.abs(c) ** pow * lerp(0.127, sit ? 0.09 : 0.056, k) * end);
     };
-    b.add(cloth(at, (u, v) => {
+    b.add(weave(at, (u, v) => {
         if (!pants.dye) return o.trousers;
         const p = at(u, v);
         const c = pants.dye(v * 0.27 - 0.06, -Math.sign(p.z || 1) * Math.acos(Math.max(-1, Math.min(1, (Math.abs(p.x) - 0.078) / 0.068))));

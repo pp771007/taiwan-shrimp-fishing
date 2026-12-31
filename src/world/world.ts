@@ -135,8 +135,9 @@ const LAP_S = 1.2;
 /** 剛調完那一下一定會頓，不算 */
 const RETUNE_S = 0.4;
 const HICCUP_S = 0.05;
-/** 暫停的時候隔多久補畫一張 */
+/** 暫停的時候隔多久補畫一張、按過東西之後補多久 */
 const REST_S = 0.5;
+const STALE_S = 1.2;
 /** 電腦螢幕最多降到四分之三，再低字就糊了 */
 const LEAST_SHARP = 0.75;
 /** 烤台上那盞燈；湊近烤的時候要調暗，不然蝦子全白掉 */
@@ -254,6 +255,8 @@ export class World {
     private time = 0;
     /** 暫停後多久沒畫了 */
     private rest = 0;
+    /** 還要補畫幾秒 */
+    private stale = 0;
     /** 畫布剛被清掉，要馬上補畫 */
     private blank = true;
     private power = 1;
@@ -954,13 +957,19 @@ export class World {
         return { x: THREE.MathUtils.clamp(at.x - GRILL.x, -0.3, 0.3), z: THREE.MathUtils.clamp(at.z - GRILL.z, -0.25, 0.42) };
     }
 
+    /** 按了東西，暫停著也要補畫 */
+    touched(): void {
+        this.stale = STALE_S;
+    }
+
     // ------ 每一格
 
     render(dt: number, moving: boolean): void {
-        // 暫停：時間不走，就不用一直重畫。偶爾還是補一張，換了餌、換了竿子才看得到。鏡頭走到一半、紙花還在飄就讓它跑完
+        // 暫停：時間不走，就不用重畫：歇著的顯示卡突然要畫一整張會頓一下。按過東西才補幾張，換了餌、換了竿子才看得到。鏡頭走到一半、紙花還在飄就讓它跑完
         if (!moving && !this.hop && !this.confetti.flying) {
             this.rest += dt;
-            if (!this.blank && this.rest < REST_S) return;
+            this.stale -= dt;
+            if (!this.blank && (this.rest < REST_S || (this.stale <= 0 && this.room <= this.ratio))) return;
             dt = 0;
             // 停著沒在畫，這時候把畫布換小不會頓
             if (this.room > this.ratio) this.resize();

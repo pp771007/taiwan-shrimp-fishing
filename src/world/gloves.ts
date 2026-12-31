@@ -1,7 +1,7 @@
 /** 手套。店裡看到的手是一顆球，所以手套也是：包住球、手腕上一圈 */
 import * as THREE from 'three';
 import type { GlovesId } from '../engine/look.ts';
-import { cloth, mix, TAU } from './costumes.ts';
+import { mix, TAU, weave } from './costumes.ts';
 import { ball, type Batch } from './kit.ts';
 
 /** `line`：手臂那條線，1 是手掌；`tip`：手指往哪裡 */
@@ -11,7 +11,7 @@ export function glove(b: Batch, id: GlovesId, color: string, skin: string, line:
     const at = { x: hand.x, y: hand.y, z: hand.z };
     const face = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), way);
     /** 手腕上的一截：從 `from` 到手掌，多粗 */
-    const cuff = (from: number, r: (t: number) => number, dye: (t: number) => string, kind?: 'plastic') => b.add(cloth((u, v) => {
+    const cuff = (from: number, r: (t: number) => number, dye: (t: number) => string, kind?: 'plastic') => b.add(weave((u, v) => {
         const t = from + (0.98 - from) * v;
         const a = u * TAU;
         return new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(r(v)).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), line.getTangent(t))).add(line.getPoint(t));

@@ -26,6 +26,8 @@ const rise = (i: number, last: number) => RISE[Math.min(i, last - i, 2)]!;
 export class Round {
     private readonly line: Outline;
     private readonly flat: number;
+    /** 上一次問的高度：一圈的點都一樣高，不用每個點重找 */
+    private seen = { y: NaN, r: 0, lean: 0 };
 
     /** `outline` 從下往上寫，中間會修順；`flat`：前後比左右扁多少 */
     constructor(outline: Outline, flat = 1) {
@@ -35,12 +37,13 @@ export class Round {
     }
 
     /** 這個高度的半徑，和往上一點會寬多少 */
-    private slice(y: number): { r: number; lean: number } {
+    private slice(y: number): { y: number; r: number; lean: number } {
+        if (y === this.seen.y) return this.seen;
         const { line } = this;
         const i = Math.min(line.length - 1, Math.max(1, line.findIndex(([, h]) => h >= y) + (y > line.at(-1)![1] ? line.length : 0)));
         const [r0, y0] = line[i - 1]!;
         const [r1, y1] = line[i]!;
-        return { r: lerp(r0, r1, Math.min(1, Math.max(0, (y - y0) / (y1 - y0)))), lean: (r1 - r0) / (y1 - y0) };
+        return this.seen = { y, r: lerp(r0, r1, Math.min(1, Math.max(0, (y - y0) / (y1 - y0)))), lean: (r1 - r0) / (y1 - y0) };
     }
     private normal(side: number, lean: number): THREE.Vector3 {
         return new THREE.Vector3(Math.sin(side), -lean, Math.cos(side) / this.flat).normalize();

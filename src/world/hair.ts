@@ -1,7 +1,7 @@
 /** 頭髮：從髮旋往外梳成一束一束的殼，髮尾收尖；馬尾、辮子是一根一根的髮束。頭的中心是原點、臉朝 +z */
 import * as THREE from 'three';
 import type { HairId } from '../engine/look.ts';
-import { ball, lerp, ring, scatter, smooth01, type Batch } from './kit.ts';
+import { ball, lerp, ring, scatter, smooth01, type Batch, type Work } from './kit.ts';
 import { R, type Skull } from './skull.ts';
 
 type P3 = readonly [number, number, number];
@@ -104,7 +104,8 @@ const shavedAt = ([high, low]: readonly [number, number], dir: THREE.Vector3): n
     return smooth01((Math.acos(dir.y) - high - 0.72 * smooth01((theta - 1.75) / 0.9)) / (low - high)) * smooth01((theta - 0.72) / 0.3);
 };
 
-function shell(b: Batch, skull: Skull, c: Cut, color: string, press: Press): void {
+const shell = (b: Batch, ...how: [skull: Skull, c: Cut, color: string, press: Press]) => b.later(combed(b, ...how));
+function* combed(b: Batch, skull: Skull, c: Cut, color: string, press: Press): Work {
     const rnd = scatter(c.seed ?? 7);
     const way = comb(skull, c);
     const { edge = 0.05, groove = 0.05, rise = 0, bald = 0, streak = 1, span, fade } = c;
@@ -120,6 +121,7 @@ function shell(b: Batch, skull: Skull, c: Cut, color: string, press: Press): voi
     const [ink, bare] = [new THREE.Color(color), new THREE.Color(c.skin ?? color)];
     const mixed = new THREE.Color();
     for (let i = 0; i < cols; i++) {
+        yield;
         const n = Math.floor(i / PER) % c.clumps;
         const lap = !span && i === cols - 1 ? 1 : 0;
         const u = span && i === cols - 1 ? 1 : (i % PER) / PER;
@@ -214,7 +216,8 @@ interface Tufts {
     seed?: number;
 }
 /** 疊在上面的一層：一撮一撮順著同樣的方向走，長短、起點都不一樣，才有層次 */
-function tufts(b: Batch, skull: Skull, c: Cut, color: string, press: Press, { n, from = 0, to = Math.PI, start, stop, w, lift, kick = 0, bend = 0, turns = 1, sharp = 1, seed = 1 }: Tufts): void {
+const tufts = (b: Batch, ...how: [skull: Skull, c: Cut, color: string, press: Press, tufts: Tufts]) => b.later(tufted(b, ...how));
+function* tufted(b: Batch, skull: Skull, c: Cut, color: string, press: Press, { n, from = 0, to = Math.PI, start, stop, w, lift, kick = 0, bend = 0, turns = 1, sharp = 1, seed = 1 }: Tufts): Work {
     const rnd = scatter(seed * 97 + 11);
     const way = comb(skull, c);
     const seg = 12 + Math.round(turns * 5 * Math.sign(bend));
@@ -222,6 +225,7 @@ function tufts(b: Batch, skull: Skull, c: Cut, color: string, press: Press, { n,
     const { edge = 0.05, rise = 0 } = c;
     const [here, ahead, wide, out] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 0; i < n; i++) {
+        yield;
         const half = i % 2 ? 1 : -1;
         const a0 = half * lerp(from, to, (Math.floor(i / 2) + rnd() * 0.9) / Math.ceil(n / 2));
         const { end, free } = way.reach(a0);
@@ -422,54 +426,57 @@ function curls(b: Batch, skull: Skull, color: string, press: Press, loose: boole
     const rnd = scatter(5);
     const total = loose ? 200 : 330;
     const [hold, axis, across, up] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    for (let i = 0; i < total; i++) {
-        const y = 1 - (i / total) * 1.74;
-        const theta = ((i * 2.39996) % TURN) - Math.PI;
-        const phi = Math.acos(y);
-        const facing = Math.max(0, 1 - Math.abs(theta) / 1.05);
-        const low = loose ? lerp(1.18, 1.3, facing) + 0.6 * smooth01((Math.abs(theta) - 1.75) / 0.9) : hemAt(line, theta) - 0.03;
-        if (phi > low) continue;
-        const out = loose ? 1.13 + rnd() * 0.07 : 1.07 + rnd() * 0.04;
-        const [x, h, z] = on(theta + (rnd() - 0.5) * 0.12, phi, out);
-        const [r, thick, turns] = loose ? [0.0145 + rnd() * 0.005, 0.0115, 1.05 + rnd() * 0.4] : [0.0105 + rnd() * 0.003, 0.0084, 1.3 + rnd() * 0.4];
-        if (Math.min(press(h + r + (loose ? 0.055 : 0.008), z), press(h - r, z)) < 1.1) continue;
-        up.set(x, h, z).normalize();
-        // 往下、往旁邊隨便倒，捲子才不會排成一排
-        axis.set(rnd() - 0.5, -0.9, rnd() - 0.5).addScaledVector(up, 0.55 * rnd()).projectOnPlane(up).normalize();
-        across.crossVectors(up, axis);
-        const start = rnd() * TURN;
-        const long = loose ? 0.036 : 0.02;
-        const path = Array.from({ length: 13 }, (_, k): THREE.Vector3 => {
-            const t = k / 12;
-            const a = start + t * turns * TURN;
-            const wide = r * (1 - 0.35 * t);
-            return hold.set(x, h, z).addScaledVector(axis, (t - 0.4) * long).addScaledVector(across, Math.cos(a) * wide).addScaledVector(up, Math.sin(a) * wide * 0.8 + (loose ? 0.004 : 0)).clone();
-        });
-        const tone = 0.84 + rnd() * 0.22;
-        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), loose ? 17 : 13, thick, 6);
-        const at = g.attributes.position!;
-        const strand = new Float32Array(at.count * 2);
-        const shade = new Float32Array(at.count);
-        const seg = loose ? 17 : 13;
-        const c = new THREE.Vector3();
-        const curve = (g.parameters.path as THREE.CatmullRomCurve3);
-        for (let k = 0; k <= seg; k++) {
-            curve.getPointAt(k / seg, c);
-            const fat = lerp(1, 0.32, smooth01((k / seg - 0.55) / 0.45)) * lerp(0.5, 1, smooth01((k / seg) * 5));
-            for (let j = 0; j <= 6; j++) {
-                const n = k * 7 + j;
-                hold.fromBufferAttribute(at, n).sub(c).multiplyScalar(fat).add(c);
-                at.setXYZ(n, hold.x, hold.y, hold.z);
-                // 在裡面的暗、露在外面的亮
-                shade[n] = tone * (0.72 + 0.5 * smooth01((hold.length() / R - out + 0.09) / 0.22));
-                strand[n * 2] = 7 + i * 31 + j * 2.6;
-                strand[n * 2 + 1] = k * 0.1;
+    b.later((function* () {
+        for (let i = 0; i < total; i++) {
+            yield;
+            const y = 1 - (i / total) * 1.74;
+            const theta = ((i * 2.39996) % TURN) - Math.PI;
+            const phi = Math.acos(y);
+            const facing = Math.max(0, 1 - Math.abs(theta) / 1.05);
+            const low = loose ? lerp(1.18, 1.3, facing) + 0.6 * smooth01((Math.abs(theta) - 1.75) / 0.9) : hemAt(line, theta) - 0.03;
+            if (phi > low) continue;
+            const out = loose ? 1.13 + rnd() * 0.07 : 1.07 + rnd() * 0.04;
+            const [x, h, z] = on(theta + (rnd() - 0.5) * 0.12, phi, out);
+            const [r, thick, turns] = loose ? [0.0145 + rnd() * 0.005, 0.0115, 1.05 + rnd() * 0.4] : [0.0105 + rnd() * 0.003, 0.0084, 1.3 + rnd() * 0.4];
+            if (Math.min(press(h + r + (loose ? 0.055 : 0.008), z), press(h - r, z)) < 1.1) continue;
+            up.set(x, h, z).normalize();
+            // 往下、往旁邊隨便倒，捲子才不會排成一排
+            axis.set(rnd() - 0.5, -0.9, rnd() - 0.5).addScaledVector(up, 0.55 * rnd()).projectOnPlane(up).normalize();
+            across.crossVectors(up, axis);
+            const start = rnd() * TURN;
+            const long = loose ? 0.036 : 0.02;
+            const path = Array.from({ length: 13 }, (_, k): THREE.Vector3 => {
+                const t = k / 12;
+                const a = start + t * turns * TURN;
+                const wide = r * (1 - 0.35 * t);
+                return hold.set(x, h, z).addScaledVector(axis, (t - 0.4) * long).addScaledVector(across, Math.cos(a) * wide).addScaledVector(up, Math.sin(a) * wide * 0.8 + (loose ? 0.004 : 0)).clone();
+            });
+            const tone = 0.84 + rnd() * 0.22;
+            const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), loose ? 17 : 13, thick, 6);
+            const at = g.attributes.position!;
+            const strand = new Float32Array(at.count * 2);
+            const shade = new Float32Array(at.count);
+            const seg = loose ? 17 : 13;
+            const c = new THREE.Vector3();
+            const curve = (g.parameters.path as THREE.CatmullRomCurve3);
+            for (let k = 0; k <= seg; k++) {
+                curve.getPointAt(k / seg, c);
+                const fat = lerp(1, 0.32, smooth01((k / seg - 0.55) / 0.45)) * lerp(0.5, 1, smooth01((k / seg) * 5));
+                for (let j = 0; j <= 6; j++) {
+                    const n = k * 7 + j;
+                    hold.fromBufferAttribute(at, n).sub(c).multiplyScalar(fat).add(c);
+                    at.setXYZ(n, hold.x, hold.y, hold.z);
+                    // 在裡面的暗、露在外面的亮
+                    shade[n] = tone * (0.72 + 0.5 * smooth01((hold.length() / R - out + 0.09) / 0.22));
+                    strand[n * 2] = 7 + i * 31 + j * 2.6;
+                    strand[n * 2 + 1] = k * 0.1;
+                }
             }
+            g.setAttribute('shade', new THREE.BufferAttribute(shade, 1)).setAttribute('strand', new THREE.BufferAttribute(strand, 2));
+            g.computeVertexNormals();
+            b.add(g, color, {}, 'hair');
         }
-        g.setAttribute('shade', new THREE.BufferAttribute(shade, 1)).setAttribute('strand', new THREE.BufferAttribute(strand, 2));
-        g.computeVertexNormals();
-        b.add(g, color, {}, 'hair');
-    }
+    })());
 }
 /** 刺蝟頭：一根一根抓起來的，髮根粗、尖端細，往後面和兩邊散開 */
 function spikes(b: Batch, color: string, press: Press): void {
@@ -494,17 +501,20 @@ function afro(b: Batch, skull: Skull, color: string, covered: boolean): void {
     shell(b, skull, { hem: [0.98, 1.14, 1.9, 2.3, 2.45], puff: size - 1, edge: size - 1.12, clumps: 16, tip: 0, groove: 0, streak: 0.1, whorl: [0.2, 0] }, `#${new THREE.Color(color).multiplyScalar(0.55).getHexString()}`, FREE);
     const rnd = scatter(31);
     const n = 330;
-    for (let i = 0; i < n; i++) {
-        const y = 1 - ((i + 0.5) / n) * 2;
-        const [theta, phi] = [((i * 2.39996) % TURN) - Math.PI, Math.acos(y)];
-        const hem = lerp(1.02, 2.5, smooth01((Math.abs(theta) - 0.72) / 0.6));
-        if (phi > hem) continue;
-        // 靠近髮際的貼著頭，才會圓圓地收進去
-        const out = lerp(1.1, size, smooth01((hem - phi) / 0.45 + 0.25)) + (rnd() - 0.5) * 0.05;
-        const [px, py, pz] = on(theta, phi, out);
-        const r = 0.031 + rnd() * 0.007;
-        b.add(ball(r, 9), color, { x: px, y: py + 0.008, z: pz - 0.012, rx: rnd() * 6, rz: rnd() * 6, s: [1, 0.86, 1] }, 'hair', (x, h, z) => 0.92 + 0.2 * Math.sin((x + h * 1.3 + z * 0.7) * 260));
-    }
+    b.later((function* () {
+        for (let i = 0; i < n; i++) {
+            yield;
+            const y = 1 - ((i + 0.5) / n) * 2;
+            const [theta, phi] = [((i * 2.39996) % TURN) - Math.PI, Math.acos(y)];
+            const hem = lerp(1.02, 2.5, smooth01((Math.abs(theta) - 0.72) / 0.6));
+            if (phi > hem) continue;
+            // 靠近髮際的貼著頭，才會圓圓地收進去
+            const out = lerp(1.1, size, smooth01((hem - phi) / 0.45 + 0.25)) + (rnd() - 0.5) * 0.05;
+            const [px, py, pz] = on(theta, phi, out);
+            const r = 0.031 + rnd() * 0.007;
+            b.add(ball(r, 9), color, { x: px, y: py + 0.008, z: pz - 0.012, rx: rnd() * 6, rz: rnd() * 6, s: [1, 0.86, 1] }, 'hair', (x, h, z) => 0.92 + 0.2 * Math.sin((x + h * 1.3 + z * 0.7) * 260));
+        }
+    })());
 }
 /** 龐克頭：兩側推到貼頭皮，中間一排從額頭立到後頸，髮尾挑染 */
 function mohawk(b: Batch, skull: Skull, color: string, covered: boolean): void {
@@ -541,29 +551,32 @@ function hime(b: Batch, skull: Skull, color: string, press: Press): void {
 /** 拳擊辮：兩條貼著頭皮從額頭編到後頸，再垂到胸前 */
 function cornrow(b: Batch, skull: Skull, color: string, press: Press): void {
     shell(b, skull, { ...TIED, hem: [0.95, 1.08, 1.34, 2.12, 2.36], puff: 0.03, edge: 0.02, clumps: 34, groove: 0.02, whorl: [0.9, 0], part: [0, 0.07, 0.1] }, color, press);
-    for (const s of [-1, 1]) {
-        const path: P3[] = [on(s * 0.42, 0.9, 1.03), on(s * 0.95, 0.62, 1.07), on(s * 1.75, 0.8, 1.07), on(s * 2.3, 1.3, 1.07), on(s * 2.45, 1.85, 1.06), [s * 0.13, -0.125, -0.05], [s * 0.158, -0.165, 0.03], [s * 0.128, -0.215, 0.115], [s * 0.108, -0.3, 0.152]];
-        const line = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
-        const n = 34;
-        const up = new THREE.Vector3();
-        for (let i = 0; i < n; i++) {
-            const t = i / (n - 1);
-            const p = line.getPointAt(t);
-            if (press(p.y, p.z) < 1.1 && p.length() < R * 1.2) continue;
-            const way = line.getTangentAt(t);
-            up.copy(p).normalize();
-            const side = new THREE.Vector3().crossVectors(way, up).normalize();
-            const k = (t < 0.1 ? lerp(0.6, 1, t / 0.1) : 1) * lerp(1, 0.78, t);
-            const turn = new THREE.Matrix4().makeBasis(side, way, new THREE.Vector3().crossVectors(side, way));
-            for (const w of [-1, 1]) {
-                const g = ball(0.0165 * k, 10).scale(0.8, 1.35, 0.85).rotateZ(w * 0.72).translate(w * 0.0115 * k, (w > 0 ? 0.006 : 0), 0.004).applyMatrix4(turn).translate(p.x, p.y, p.z);
-                b.add(g, color, {}, 'hair', () => 0.94 + 0.12 * (i % 2));
+    b.later((function* () {
+        for (const s of [-1, 1]) {
+            const path: P3[] = [on(s * 0.42, 0.9, 1.03), on(s * 0.95, 0.62, 1.07), on(s * 1.75, 0.8, 1.07), on(s * 2.3, 1.3, 1.07), on(s * 2.45, 1.85, 1.06), [s * 0.13, -0.125, -0.05], [s * 0.158, -0.165, 0.03], [s * 0.128, -0.215, 0.115], [s * 0.108, -0.3, 0.152]];
+            const line = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
+            const n = 34;
+            const up = new THREE.Vector3();
+            for (let i = 0; i < n; i++) {
+                yield;
+                const t = i / (n - 1);
+                const p = line.getPointAt(t);
+                if (press(p.y, p.z) < 1.1 && p.length() < R * 1.2) continue;
+                const way = line.getTangentAt(t);
+                up.copy(p).normalize();
+                const side = new THREE.Vector3().crossVectors(way, up).normalize();
+                const k = (t < 0.1 ? lerp(0.6, 1, t / 0.1) : 1) * lerp(1, 0.78, t);
+                const turn = new THREE.Matrix4().makeBasis(side, way, new THREE.Vector3().crossVectors(side, way));
+                for (const w of [-1, 1]) {
+                    const g = ball(0.0165 * k, 10).scale(0.8, 1.35, 0.85).rotateZ(w * 0.72).translate(w * 0.0115 * k, (w > 0 ? 0.006 : 0), 0.004).applyMatrix4(turn).translate(p.x, p.y, p.z);
+                    b.add(g, color, {}, 'hair', () => 0.94 + 0.12 * (i % 2));
+                }
             }
+            const e = path.at(-1)!;
+            tie(b, '#ffd23f', e[0], e[1] - 0.004, e[2], 0.0125, Math.PI / 2);
+            for (const w of [-1, 0, 1]) lock(b, [[e[0], e[1], e[2]], [e[0] + w * 0.008, e[1] - 0.02, e[2] + 0.002], [e[0] + w * 0.007, e[1] - 0.045, e[2]]], 0.0105, color, { root: 0.7, fat: 0.4 });
         }
-        const e = path.at(-1)!;
-        tie(b, '#ffd23f', e[0], e[1] - 0.004, e[2], 0.0125, Math.PI / 2);
-        for (const w of [-1, 0, 1]) lock(b, [[e[0], e[1], e[2]], [e[0] + w * 0.008, e[1] - 0.02, e[2] + 0.002], [e[0] + w * 0.007, e[1] - 0.045, e[2]]], 0.0105, color, { root: 0.7, fat: 0.4 });
-    }
+    })());
 }
 
 /** 雷鬼辮：一根一根搓得圓圓的，前面往後撥，垂到肩膀，幾根套著珠子 */

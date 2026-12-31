@@ -15,7 +15,7 @@ export interface ClawMachine {
     /** 裡面的盒子跟爪子照 `claw` 走。`picture`：盒子上印的照片 */
     attach: (claw: Claw<string>, picture: (item: string) => Promise<string> | null) => void;
     /** 走到機台前面了，盒子上的照片一張一張印上去 */
-    develop: () => void;
+    develop: (renderer: THREE.WebGLRenderer) => void;
     /** 有人在玩：爪子照他按的走，不自己跑 */
     playing: (on: boolean) => void;
     /** 投了多少、保夾多少，紅字那一塊 */
@@ -277,14 +277,17 @@ function crates() {
     const [at, where, turn, size] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
     return {
         mesh,
-        /** 照片洗好了，印上去 */
-        develop(picture: (item: string) => Promise<string> | null) {
+        /** 照片洗好了，印上去。整張紙重傳一次會頓，只傳那一格 */
+        develop(renderer: THREE.WebGLRenderer, picture: (item: string) => Promise<string> | null) {
             for (const [item, nth] of cells) void picture(item)?.then(async (url) => {
                 const photo = new Image();
                 photo.src = url;
                 await photo.decode();
                 label(pen, nth, item, photo);
-                map.needsUpdate = true;
+                const [x, y] = [nth % SHEET, Math.floor(nth / SHEET)];
+                const patch = canvasTexture(FACE_PX, FACE_PX, (g) => g.drawImage(pen.canvas, -x * FACE_PX, -y * FACE_PX));
+                renderer.copyTextureToTexture(patch, map, null, new THREE.Vector2(x * FACE_PX, (SHEET - 1 - y) * FACE_PX));
+                patch.dispose();
             }).catch(() => {});
         },
         settle(boxes: readonly Box<string>[]) {
@@ -493,7 +496,7 @@ export function clawMachine(): ClawMachine {
             print = picture;
             pile.settle(claw.boxes);
         },
-        develop: () => pile.develop(print),
+        develop: (renderer) => pile.develop(renderer, print),
         playing: (on) => (played = on),
         count(paid, sure) {
             face(paid, sure);

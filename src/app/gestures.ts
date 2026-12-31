@@ -120,6 +120,8 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     });
     stage.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    for (const kind of ['click', 'input']) window.addEventListener(kind, () => world.touched(), true);
+
     /** 剛用 Tab 選到一個按鈕，接下來那一下是要按它，不是要下竿 */
     let picking = false;
     window.addEventListener('keydown', (e) => {
