@@ -350,6 +350,7 @@ export class Claw<T = unknown> {
     private touching(i: number, slack: number): Box | null {
         const tip = this.tip(i);
         for (const box of this.boxes) {
+            if (tip.distanceTo(box.body.position) > box.body.boundingRadius + PRONG.tip + slack) continue;
             const p = box.body.pointToLocalFrame(tip);
             const { half } = SIZES[box.size];
             const over = [Math.abs(p.x) - half.x, Math.abs(p.y) - half.y, Math.abs(p.z) - half.z] as const;
@@ -366,10 +367,11 @@ export class Claw<T = unknown> {
     private blocked(i: number): boolean {
         const a = turned(i);
         const inward = new Vec3(-Math.sin(a), 0, -Math.cos(a));
+        // 擋板也要算：硬收會卡在擋板裡，爪子拉不上來
+        const close = [...this.boxes.map((b) => b.body), ...this.solids].filter((b) => b.position.distanceTo(this.hub.position) < b.boundingRadius + this.hub.boundingRadius);
         return BEADS.some((_, k) => {
             const at = this.hub.pointToWorldFrame(this.hub.shapeOffsets[i * BEADS.length + k + 1]!);
-            // 擋板也要算：硬收會卡在擋板裡，爪子拉不上來
-            return [...this.boxes.map((b) => b.body), ...this.solids].some((body) => {
+            return close.some((body) => {
                 const half = (body.shapes[0] as Block).halfExtents;
                 if (at.distanceTo(body.position) > Math.hypot(half.x, half.y, half.z) + ARM_R) return false;
                 const p = body.pointToLocalFrame(at);
