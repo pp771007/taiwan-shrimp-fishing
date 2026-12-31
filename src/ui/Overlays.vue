@@ -34,7 +34,9 @@ const follow = () => {
     const at = world.speaker(b.who);
     const w = el.offsetWidth;
     const x = at?.x ?? window.innerWidth / 2;
-    const left = Math.min(window.innerWidth - w - MARGIN, Math.max(MARGIN, x - w / 2));
+    // 橫著拿的時候，換蝦那張紙在右邊，話不要蓋在上面
+    const swap = window.innerWidth > window.innerHeight ? document.querySelector('.swap')?.getBoundingClientRect().left : undefined;
+    const left = Math.min((swap ?? window.innerWidth) - w - MARGIN, Math.max(MARGIN, x - w / 2));
     // 頭頂沒位置就放到下巴底下，尾巴朝上，不然會變成水在講話
     const above = (at?.y ?? 160) - el.offsetHeight - 14;
     // 橫的畫面上面很矮，但牌子只在兩邊：中間沒擋到就可以貼到最上面

@@ -2,7 +2,7 @@
 import { computed, onUnmounted, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { CARD, TICKETS, nameBits } from '../engine/balance.ts';
-import { isOpen, lacking, offers } from '../engine/ways.ts';
+import { isOpen, lacking } from '../engine/ways.ts';
 import { edition } from '../pwa.ts';
 import Words from './Words.vue';
 import Coins from './Coins.vue';
@@ -30,7 +30,6 @@ const cut = computed(() => {
 /** 集點卡：集滿了就亮起來；全部換完就收掉 */
 const card = computed(() => (isOpen(g.value.save, 'card') && lacking(g.value.save, 'card').length ? Math.min(CARD.full, g.value.save.stamps) : null));
 /** 客人想拿東西來換蝦。網子裡的已經夠了就亮起來 */
-const wanted = computed(() => (isOpen(g.value.save, 'trade') ? offers(g.value.save) : []));
 const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.price - t.price;
 </script>
 
@@ -88,7 +87,6 @@ const saves = (t: { hours: number; price: number }) => t.hours * TICKETS[0]!.pri
                 <button class="cell" @click="s.toLook()"><Icon name="shirt" /><span class="tape">造型</span></button>
                 <button v-if="g.canCompete" class="cell hot" @click="s.sheet.value = 'match'"><Icon name="trophy" /><span class="tape">蝦王賽</span></button>
                 <button v-if="card !== null" class="cell" :class="{ hot: card === CARD.full }" @click="s.sheet.value = 'card'"><Icon name="card" /><span class="tape">集點 {{ card }}/{{ CARD.full }}</span></button>
-                <button v-if="wanted.length" class="cell" :class="{ hot: wanted.some((t) => g.has(t) >= t.count) }" @click="s.sheet.value = 'trade'"><Icon name="swap" /><span class="tape">拿蝦換</span></button>
             </nav>
         </div></div>
     </div>

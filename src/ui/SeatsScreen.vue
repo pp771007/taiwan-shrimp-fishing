@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import { NPC_NAMES } from '../app/lines.ts';
-import { GRILL_FROM_COINS } from '../engine/balance.ts';
-import { WAITS } from '../engine/ways.ts';
+import { GRILL_FROM_COINS, speciesOf } from '../engine/balance.ts';
+import type { NpcId } from '../engine/game.ts';
+import { WAITS, isOpen, offers } from '../engine/ways.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
 import type { Place } from '../world/stroll.ts';
 import Icon from './Icon.vue';
+import SkinPic from './SkinPic.vue';
+import { BLANK } from '../world/kit.ts';
 import WalkPad from './WalkPad.vue';
 import Words from './Words.vue';
-import { money, myTitle } from './text.ts';
+import { money, myTitle, skinName } from './text.ts';
 
 /** 自己在店裡走，走到空椅子旁邊就坐得下去 */
 const s = useSession();
@@ -22,10 +25,21 @@ const picked = ref<number | null>(rehearsal ? 0 : null);
 const place = ref<Place | null>(null);
 const DO: Record<Place, string> = { mirror: '換造型', grill: '烤蝦', board: '看榜', counter: '到櫃台', claw: '夾娃娃' };
 const walking = ref(false);
+/** 坐在店裡、想跟你換蝦的人。走到旁邊才換得到 */
+const traders = computed(() => (isOpen(g.value.save, 'trade') ? offers(g.value.save) : []).flatMap((deal) => {
+    const npc = g.value.npcs.find((n) => n.id === deal.who);
+    return npc ? [{ deal, who: deal.who, want: deal.want, count: deal.count, seat: npc.seat, have: g.value.has(deal), photo: s.photo(deal.want) }] : [];
+}));
+const hosts = computed(() => traders.value.map((t) => ({ ...t, photo: t.photo === BLANK ? null : t.photo })));
+watch(hosts, (list) => void world.stroll.setTraders(list).catch(() => {}), { immediate: true });
+const guest = ref<NpcId | null>(null);
+const deal = computed(() => traders.value.find((t) => t.who === guest.value));
+watch(() => deal.value?.who ?? null, (who) => s.meet(who));
 const fame = useTemplateRef<HTMLElement>('fame');
 const look = () => {
     const { near } = world.stroll;
-    place.value = typeof near === 'string' ? near : null;
+    place.value = near !== null && near in DO ? (near as Place) : null;
+    guest.value = typeof near === 'string' && !place.value ? (near as NpcId) : null;
     picked.value = typeof near === 'number' ? near : null;
     walking.value = world.stroll.walked > LEARNED_M;
     if (!fame.value) return;
@@ -38,6 +52,7 @@ onFrame.add(look);
 const act = () => {
     if (picked.value !== null) s.sit(picked.value);
     else if (place.value) s.visit(place.value);
+    else if (deal.value && deal.value.have >= deal.value.count) s.trade(deal.value.deal);
 };
 /** 左手還推著搖桿的時候，瀏覽器不替第二根手指產生「點一下」 */
 const second = (e: PointerEvent, press: () => void) => {
@@ -80,6 +95,15 @@ const traits = computed(() => {
                 <div class="which"><b class="sign">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tape">{{ t }}</span></div>
                 <button class="btn red big wide" @click="act" @pointerup="second($event, act)">坐這裡</button>
             </div>
+            <div v-else-if="deal" :key="deal.who" class="paper foot swap">
+                <div class="goods">
+                    <span><img :src="deal.photo" alt="" />{{ speciesOf(deal.want).name }} {{ Math.min(deal.have, deal.count) }}/{{ deal.count }}</span>
+                    <i aria-hidden="true">›</i>
+                    <span><SkinPic :skin="deal.deal.get" />{{ skinName(deal.deal.get) }}</span>
+                </div>
+                <button v-if="deal.have >= deal.count" class="btn red big wide" @click="act" @pointerup="second($event, act)">換</button>
+                <p v-else>還差 {{ deal.count - deal.have }} 隻</p>
+            </div>
             <div v-else-if="place === 'grill' && !g.save.grillOpen" class="paper foot"><p>存到 <Icon name="coin" />{{ money(GRILL_FROM_COINS) }}<br />就能烤蝦</p></div>
             <div v-else-if="place === 'grill' && !g.save.net.length" class="paper foot"><p><Words text="釣到蝦，再來烤。" /></p></div>
             <div v-else-if="place === 'claw' && !s.clawOpen" class="paper foot"><p><Words :text="[`再釣 ${WAITS.claw(g.save)} 隻蝦`, '就能夾']" /></p></div>
@@ -87,7 +111,7 @@ const traits = computed(() => {
             <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子坐下" /></p></div>
         </Transition>
         <!-- 看不到畫面的人不用走過去 -->
-        <div class="sr"><button v-for="x in free" :key="x.id" @click="s.sit(x.id)">坐 {{ x.id + 1 }} 號</button></div>
+        <div class="sr"><button v-for="x in free" :key="x.id" @click="s.sit(x.id)">坐 {{ x.id + 1 }} 號</button><button v-for="t in traders.filter((x) => x.have >= x.count)" :key="t.who" @click="s.trade(t.deal)">給{{ NPC_NAMES[t.who] }} {{ t.count }} 隻{{ speciesOf(t.want).name }}，換{{ skinName(t.deal.get) }}</button></div>
     </div>
 </template>
 
@@ -106,6 +130,12 @@ const traits = computed(() => {
 /* 錢幣跟字一樣高 */
 .foot p .icon { display: inline-block; width: 1.2em; height: 1.2em; margin-right: 2px; vertical-align: -0.24em; }
 .foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
+.goods { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; margin-bottom: 10px; color: var(--navy); font-size: 16px; line-height: 1.25; text-align: center; }
+.goods span { display: grid; justify-items: center; gap: 3px; }
+.goods img { width: 62px; height: 46px; object-fit: contain; }
+.goods :deep(.pic) { --pic: 50px; object-fit: cover; }
+.swap { padding: 16px 14px 14px; }
+.goods i { font-size: 28px; font-style: normal; }
 .which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
 .which b { --o: #fffbe0; margin-right: 6px; color: var(--red); font-size: 36px; line-height: 1.1; }
 @media (min-aspect-ratio: 1/1) {

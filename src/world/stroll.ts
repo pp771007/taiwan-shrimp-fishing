@@ -1,5 +1,7 @@
 /** 選位子：自己在店裡走。搖桿或點地上走路，拖著轉鏡頭，兩指（滾輪）拉近拉遠，走到空椅子旁邊就能坐 */
 import * as THREE from 'three';
+import type { SpeciesId } from '../engine/balance.ts';
+import type { NpcId } from '../engine/game.ts';
 import type { Look } from '../engine/look.ts';
 import { SEATS, type Seat } from '../engine/pool.ts';
 import { LENS_M, START, clear, retreat, route, standBehind, type Spot } from './floor.ts';
@@ -53,8 +55,20 @@ const PLACE_REACH_M = 0.8;
 const FOV = { tall: 78, wide: 56 };
 /** 號碼牌：多大、離椅面多高 */
 const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
+/** 想換蝦的人頭上那一塊：多大、浮在椅面上面多高、圖畫多細 */
+const ASK = { w: 0.44, h: 0.44, up: 1.12, px: 176 };
 const MARK_S = { drop: 0.18, fade: 0.18, least: 0.45 };
 
+/** 坐在店裡、想拿東西跟你換蝦的人 */
+export interface Trader {
+    who: NpcId;
+    want: SpeciesId;
+    seat: Seat;
+    have: number;
+    count: number;
+    /** 那種蝦的照片。還沒洗好是 `null` */
+    photo: string | null;
+}
 /** 椅子以外走得到、有事可做的地方 */
 export type Place = 'mirror' | 'grill' | 'board' | 'counter' | 'claw';
 interface Stop {
@@ -242,6 +256,39 @@ const tagShape = (cell: number): THREE.BufferGeometry => {
     return geo;
 };
 
+/** 想的事情冒在頭上：白底是還不夠，綠底是可以換了 */
+function drawAsk(g: CanvasRenderingContext2D, { have, count }: Trader, photo: CanvasImageSource & { width: number; height: number }): void {
+    const { px } = ASK;
+    const ready = have >= count;
+    g.clearRect(0, 0, px, px);
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.roundRect(6, 6, px - 12, px - 34, 26);
+    g.moveTo(px / 2 - 15, px - 29);
+    g.lineTo(px / 2, px - 6);
+    g.lineTo(px / 2 + 15, px - 29);
+    g.fillStyle = ready ? '#2f9e44' : '#ffffff';
+    g.strokeStyle = '#2b2320';
+    g.lineWidth = 8;
+    g.stroke();
+    g.fill();
+    const k = Math.min((px - 32) / photo.width, 78 / photo.height);
+    g.drawImage(photo, (px - photo.width * k) / 2, 16 + (78 - photo.height * k) / 2, photo.width * k, photo.height * k);
+    g.font = `40px ${FONT.sign}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = ready ? '#ffffff' : '#16264d';
+    g.fillText(`${Math.min(have, count)}/${count}`, px / 2, 119);
+}
+
+interface Ask {
+    who: NpcId;
+    seat: Seat;
+    at: THREE.Vector3;
+    mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    shown: string;
+}
+
 interface Tag {
     /** 幾號椅子，或是哪個地方 */
     id: number | Place;
@@ -256,7 +303,7 @@ export class Stroll {
     /** 走過多遠（公尺）。會走了就不用再教 */
     walked = 0;
     /** 走到哪一張空椅子旁邊 */
-    near: number | Place | null = null;
+    near: number | Place | NpcId | null = null;
     onStep: () => void = () => {};
     /** 點了那個地方，走到了 */
     onArrive: (place: Place) => void = () => {};
@@ -278,7 +325,9 @@ export class Stroll {
     private readonly stick = { x: 0, y: 0 };
     private way: Spot[] = [];
     /** 要走去哪張椅子、哪個地方 */
-    private goal: number | Place | null = null;
+    private goal: number | Place | NpcId | null = null;
+    private asks: Ask[] = [];
+    private readonly askShape = new THREE.PlaneGeometry(ASK.w, ASK.h);
 
     private yaw = 0;
     private pitch = HOME_PITCH;
@@ -389,9 +438,49 @@ export class Stroll {
         Object.assign(this.stick, { x, y });
     }
 
-    /** 走到那張椅子後面，或是那個地方前面 */
-    goTo(id: number | Place): void {
-        this.go(typeof id === 'number' ? standBehind(SEATS[id]!) : PLACES.find((p) => p.id === id)!.stand);
+    /** 店裡現在有誰想換蝦。照片洗好了才把牌子掛出來 */
+    async setTraders(list: readonly Trader[]): Promise<void> {
+        for (const a of this.asks.filter((x) => !list.some((t) => t.who === x.who))) this.drop(a);
+        await Promise.all(list.map(async (t) => {
+            let ask = this.asks.find((a) => a.who === t.who);
+            if (!ask) {
+                const { px } = ASK;
+                const mat = new THREE.MeshBasicMaterial({ map: canvasTexture(px, px, () => {}), transparent: true, alphaTest: 0.4, toneMapped: false, side: THREE.DoubleSide });
+                ask = { who: t.who, seat: t.seat, at: new THREE.Vector3(), mesh: new THREE.Mesh(this.askShape, mat), shown: '' };
+                ask.mesh.visible = false;
+                this.asks.push(ask);
+                this.signs.add(ask.mesh);
+            }
+            ask.seat = t.seat;
+            ask.at.set(t.seat.x, STOOL_Y + ASK.up, t.seat.z);
+            const key = `${t.have}/${t.count}`;
+            if (!t.photo || ask.shown === key) return;
+            const img = new Image();
+            img.src = t.photo;
+            await img.decode();
+            if (!this.asks.includes(ask)) return;
+            const map = ask.mesh.material.map as THREE.CanvasTexture<HTMLCanvasElement>;
+            drawAsk(map.image.getContext('2d')!, t, img);
+            map.needsUpdate = true;
+            ask.shown = key;
+        }));
+    }
+    private drop(a: Ask): void {
+        this.asks = this.asks.filter((x) => x !== a);
+        a.mesh.removeFromParent();
+        a.mesh.material.map!.dispose();
+        a.mesh.material.dispose();
+        if (this.near === a.who) this.near = null;
+        if (this.goal === a.who) this.goal = null;
+    }
+
+    private spotOf(id: number | Place | NpcId): Spot {
+        const seat = typeof id === 'number' ? SEATS[id] : this.asks.find((a) => a.who === id)?.seat;
+        return seat ? standBehind(seat) : PLACES.find((p) => p.id === id)!.stand;
+    }
+    /** 走到那張椅子、那個人後面，或是那個地方前面 */
+    goTo(id: number | Place | NpcId): void {
+        this.go(this.spotOf(id));
         this.goal = id;
     }
     /** 點地上走過去；點到擋住的地方就走到它旁邊 */
@@ -409,8 +498,8 @@ export class Stroll {
     }
 
     /** 哪一塊牌子在哪裡（世界座標） */
-    get spots(): readonly { id: number | Place; at: THREE.Vector3 }[] {
-        return this.tags;
+    get spots(): readonly { id: number | Place | NpcId; at: THREE.Vector3 }[] {
+        return [...this.tags, ...this.asks.filter((a) => a.shown).map(({ who, at }) => ({ id: who, at }))];
     }
 
     tick(dt: number, t: number, taken: (id: number) => boolean, camera: THREE.Camera): void {
@@ -446,6 +535,13 @@ export class Stroll {
             mesh.position.y += Math.sin(t * 2.6 + i) * 0.018 + (mesh.scale.x - 1) * TAG.h * 0.5;
             mesh.quaternion.copy(camera.quaternion);
         });
+        this.asks.forEach(({ who, at, mesh, shown }, i) => {
+            // 走到旁邊他就開口了，話框會接在頭上
+            mesh.visible = shown !== '' && who !== this.near;
+            mesh.position.copy(at);
+            mesh.position.y += Math.sin(t * 2.2 + i * 1.9) * 0.022;
+            mesh.quaternion.copy(camera.quaternion);
+        });
         this.fadeMark(dt);
     }
 
@@ -469,15 +565,16 @@ export class Stroll {
         this.yaw += this.swing * dt;
     }
 
-    private closest(taken: (id: number) => boolean): number | Place | null {
+    private closest(taken: (id: number) => boolean): number | Place | NpcId | null {
         // 點了椅子走過去的路上會經過別張，到了才算
         if (this.way.length) return null;
-        let best: { id: number | Place | null; far: number } = { id: null, far: 1 };
-        const look = (id: number | Place, to: Spot, reach: number) => {
+        let best: { id: number | Place | NpcId | null; far: number } = { id: null, far: 1 };
+        const look = (id: number | Place | NpcId, to: Spot, reach: number) => {
             const far = Math.hypot(to.x - this.at.x, to.z - this.at.z) / reach;
             if (far < best.far) best = { id, far };
         };
         for (const s of SEATS) if (!taken(s.id)) look(s.id, s, REACH_M);
+        for (const { who, seat } of this.asks) look(who, seat, REACH_M);
         for (const { id, stand, wide = 0, reach = PLACE_REACH_M } of PLACES) look(id, { x: Math.max(stand.x - wide, Math.min(stand.x + wide, this.at.x)), z: stand.z }, reach);
         return best.id;
     }
@@ -512,9 +609,10 @@ export class Stroll {
             this.goal = null;
             this.markLeft = Math.max(MARK_S.fade, MARK_S.least - this.markAge);
             if (goal === null) continue;
-            this.wantFace = typeof goal === 'number' ? SEATS[goal]!.yaw + Math.PI : PLACES.find((p) => p.id === goal)!.front ? 0 : Math.PI;
+            const place = PLACES.find((p) => p.id === goal);
+            this.wantFace = place ? (place.front ? 0 : Math.PI) : (typeof goal === 'number' ? SEATS[goal]! : this.asks.find((a) => a.who === goal)!.seat).yaw + Math.PI;
             // 等這一格畫完再換畫面，不然最後一格店裡會少了自己
-            if (typeof goal !== 'number') queueMicrotask(() => this.onArrive(goal));
+            if (place) queueMicrotask(() => this.onArrive(place.id));
         }
     }
 

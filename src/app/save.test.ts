@@ -46,8 +46,8 @@ describe('帶走與放入存檔', () => {
         const { skin, topColor, hair } = newSave().me.look;
         const old = cleanSave({ ...newSave(), me: { name: '阿蝦', look: { skin, topColor, hair, top: 'jacket' } }, ways: undefined, stamps: undefined, clawPaid: undefined })!;
         expect(old.me.look).toMatchObject({ top: 'jacket', bottom: 'track', bottomColor: topColor, socks: 'none', shoes: 'slippers', gloves: 'none' });
-        expect(old).toMatchObject({ ways: [], stamps: 0, clawPaid: 0 });
-        const kept = { closet: ['hat:sombrero', 'paint:bamboo'], ways: ['card', 'claw'], stamps: 4, clawPaid: 120, prizes: [{ kind: 'open', ways: ['trade'] }, { kind: 'thing', from: 'moon', things: [{ kind: 'hat', id: 'pomelo' }] }] };
+        expect(old).toMatchObject({ ways: [], stamps: 0, clawPaid: 0, clawPlays: 0 });
+        const kept = { closet: ['hat:sombrero', 'paint:bamboo'], ways: ['card', 'claw'], stamps: 4, clawPaid: 120, clawPlays: 3, prizes: [{ kind: 'open', ways: ['trade'] }, { kind: 'thing', from: 'moon', things: [{ kind: 'hat', id: 'pomelo' }] }] };
         const now = cleanSave({ ...newSave(), ...kept, flair: { paint: 'bamboo' }, prizes: [...kept.prizes, { kind: 'thing', from: 'claw', things: [{ kind: 'hat', id: 'crown' }] }, { kind: 'open', ways: ['x'] }] })!;
         expect(now).toMatchObject(kept);
         expect(now.prizes).toHaveLength(2);

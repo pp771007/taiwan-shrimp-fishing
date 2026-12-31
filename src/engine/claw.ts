@@ -4,7 +4,7 @@
  * 投滿保夾的那一盒是強爪，夾到洞口才放。
  * 座標是機台裡面的公尺：x 往右、z 往外、y 從店裡地板算起，洞口在左前方
  */
-import { Body, Box as Block, ContactMaterial, Material, Plane, Quaternion, SAPBroadphase, Sphere, Vec3, World } from 'cannon-es';
+import { Body, Box as Block, ContactMaterial, Material, NaiveBroadphase, Plane, Quaternion, Sphere, Vec3, World } from 'cannon-es';
 import { clamp, type Rng } from './rng.ts';
 
 /** 檯面多高、天車的軌道多高、裡面一半多寬多深 */
@@ -26,6 +26,15 @@ export type Size = keyof typeof SIZES;
 
 /** 爪子：爪尖離中間多遠、多低（合起來的時候），全開往外張幾度 */
 export const PRONG = { foot: 0.034, drop: 0.138, elbow: 0.08, knee: 0.084, open: 0.62, tip: 0.01 } as const;
+/** 一支爪子從根部彎到爪尖，合起來的時候經過哪些地方：[離中間多遠, 多高]。畫的跟撞的是同一條 */
+export const ARM = [[0.02, 0.004], [PRONG.elbow * 0.78, -0.02], [PRONG.elbow, -PRONG.knee * 0.62], [PRONG.elbow * 0.94, -PRONG.knee], [PRONG.foot, -PRONG.drop]] as const;
+const ARM_R = 0.0075;
+/** 整支都是實心的：沿著它排一串小球，隔得比盒子的邊還密，盒子才不會從中間穿過去。最後一顆是爪尖 */
+const BEADS = ARM.slice(1).flatMap(([out, y], i) => {
+    const [out0, y0] = ARM[i]!;
+    const n = Math.ceil(Math.hypot(out - out0, y - y0) / 0.013);
+    return Array.from({ length: n }, (_, k) => [out0 + ((out - out0) * (k + 1)) / n, y0 + ((y - y0) * (k + 1)) / n] as const);
+});
 const HUB_KG = 0.45;
 /** 繩子收到頂的長度（天車到爪子） */
 const TOP_L = 0.17;
@@ -39,6 +48,8 @@ const G = 9.8;
 const DROP_Y = 1.36;
 /** 盒子掉到這麼低就是進洞了 */
 const FALLEN_Y = BED_Y - 0.12;
+/** 盒子靠牆靠到這麼近（盒子中間的位置），爪子張開會先頂到玻璃，強爪也抓不起來 */
+const WALLED = { x: 0.305, z: 0.275 };
 
 export interface Box<T = unknown> {
     item: T;
@@ -80,8 +91,10 @@ export class Claw<T = unknown> {
     private readonly vel = { x: 0, z: 0 };
     /** 搖桿現在推到哪裡 */
     stick = { x: 0, z: 0 };
-    private readonly stuff = { box: new Material('box'), claw: new Material('claw'), bed: new Material('bed') };
+    private readonly stuff = { box: new Material('box'), claw: new Material('claw'), bed: new Material('bed'), glass: new Material('glass') };
     private grips: Grip[] = [];
+    /** 檯面跟洞口的擋板 */
+    private readonly solids: Body[] = [];
     private t = 0;
     private left = 0;
     private out: ClawEvent[] = [];
@@ -89,19 +102,26 @@ export class Claw<T = unknown> {
 
     constructor(private readonly rng: Rng) {
         const { world, stuff } = this;
-        world.broadphase = new SAPBroadphase(world);
+        world.broadphase = new NaiveBroadphase();
+        world.broadphase.useBoundingBoxes = true;
         (world.solver as unknown as { iterations: number }).iterations = 24;
         world.defaultContactMaterial.friction = 0.4;
         const touch = (a: Material, b: Material, friction: number) => world.addContactMaterial(new ContactMaterial(a, b, { friction, restitution: 0.08, contactEquationStiffness: 2e6, contactEquationRelaxation: 4 }));
         touch(stuff.box, stuff.box, 0.32);
         touch(stuff.box, stuff.bed, 0.42);
         touch(stuff.box, stuff.claw, 0.3);
-        touch(stuff.bed, stuff.claw, 0.1);
+        // 合起來的爪子會夾住洞口的擋板，有摩擦就拔不起來
+        touch(stuff.bed, stuff.claw, 0);
+        touch(stuff.box, stuff.glass, 0.42);
+        // 爪子張開會碰到洞口前面的玻璃。有摩擦的話會黏在上面，天車走遠了才鬆開，整支彈出去
+        touch(stuff.glass, stuff.claw, 0);
 
         // 檯面：洞口旁邊兩塊；洞口兩邊的擋板；四面玻璃
         const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
             const b = new Body({ mass: 0, material: stuff.bed, shape: new Block(new Vec3((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2)) });
+            this.solids.push(b);
             b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+            b.aabbNeedsUpdate = true;
             world.addBody(b);
         };
         const [hx, hz] = [HOLE.x + HOLE.half, HOLE.z - HOLE.half];
@@ -110,17 +130,17 @@ export class Claw<T = unknown> {
         slab(hx, hx + 0.008, BED_Y - 0.1, BED_Y + HOLE.lip, hz, INSIDE.z);
         slab(-INSIDE.x, hx + 0.008, BED_Y - 0.1, BED_Y + HOLE.lip, hz - 0.008, hz);
         for (const [x, z, turn] of [[-INSIDE.x, 0, 1], [INSIDE.x, 0, -1], [0, -INSIDE.z, 0], [0, INSIDE.z, 2]] as const) {
-            const wall = new Body({ mass: 0, material: stuff.bed, shape: new Plane() });
+            const wall = new Body({ mass: 0, material: stuff.glass, shape: new Plane() });
             wall.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), (turn * Math.PI) / 2);
             wall.position.set(x, 0, z);
+            wall.aabbNeedsUpdate = true;
             world.addBody(wall);
         }
 
         this.hub = new Body({ mass: HUB_KG, material: stuff.claw, fixedRotation: true, allowSleep: false, linearDamping: 0.45 });
         this.hub.addShape(new Sphere(0.032));
         for (let i = 0; i < 3; i++) {
-            this.hub.addShape(new Sphere(0.01));
-            this.hub.addShape(new Sphere(PRONG.tip));
+            BEADS.forEach((_, k) => this.hub.addShape(new Sphere(k === BEADS.length - 1 ? PRONG.tip : ARM_R)));
         }
         this.hub.updateMassProperties();
         this.hub.position.set(HOLE.x, RAIL_Y - TOP_L, HOLE.z);
@@ -159,6 +179,8 @@ export class Claw<T = unknown> {
         const body = new Body({ mass: kg, material: this.stuff.box, shape: new Block(new Vec3(half.x, half.y, half.z)), linearDamping: 0.05, angularDamping: 0.12, allowSleep: true, sleepSpeedLimit: 0.05, sleepTimeLimit: 0.4 });
         body.position.set(x, y, z);
         body.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), turn);
+        // 一擺好就睡著的盒子，cannon 不會自己重算它佔的範圍，還以為它在原點，爪子就直接穿過去
+        body.aabbNeedsUpdate = true;
         this.world.addBody(body);
         this.boxes.push({ item, size, body });
         return body;
@@ -173,9 +195,18 @@ export class Claw<T = unknown> {
         this.put(item, size, x, DROP_Y + above * 0.14, z, this.rng.range(-0.3, 0.3));
     }
 
+    /** 貼著牆、爪子伸不進去的盒子，拿起來從上面放回好夾的地方。`all`：靠在洞口邊的平常留著，那是玩家辛苦弄過去的 */
+    rescue(all = false): void {
+        const lost = this.boxes.filter(({ body: { position: p } }) => (Math.abs(p.x) > WALLED.x || p.z > WALLED.z) && (all || p.x > HOLE.x + HOLE.half + 0.03 || p.z < HOLE.z - HOLE.half - 0.03));
+        for (const { body } of lost) this.world.removeBody(body);
+        this.boxes = this.boxes.filter((b) => !lost.includes(b));
+        for (const { item, size } of lost) this.add(item, size);
+    }
+
     start(strong: boolean): boolean {
         if (this.busy || !this.boxes.length) return false;
         this.phase = 'steer';
+        this.stick = { x: 0, z: 0 };
         this.strong = strong;
         this.t = 0;
         return true;
@@ -241,7 +272,9 @@ export class Claw<T = unknown> {
                 this.go('up', this.held ? 'lift' : undefined);
             }
         } else if (phase === 'up') {
-            this.rope = Math.max(TOP_L, this.rope - SPEED.up * dt);
+            // 勾到東西先輕輕拉著，拉不動才越拉越用力：一下子繃太緊，鬆開會整支彈上去
+            if (this.anchorGap() < 0.01 + Math.max(0, this.t - 1200) * 3e-5) this.rope = Math.max(TOP_L, this.rope - SPEED.up * dt);
+            if (this.t > 4000) this.grips = [];
             if (this.rope <= TOP_L) this.go(this.strong ? 'home' : 'loose');
         } else if (phase === 'loose') {
             if (this.grips.length) {
@@ -261,7 +294,11 @@ export class Claw<T = unknown> {
         } else if (phase === 'open') {
             this.grips = [];
             for (let i = 0; i < 3; i++) this.open[i] = Math.min(1, this.open[i]! + dt * 5);
-            if (this.t > MS.open) this.go('idle', 'done');
+            if (this.t > MS.open) {
+                // 投滿了還是夾不到，可能是剩下的都卡在牆邊
+                if (this.strong && !this.won.length) this.rescue(true);
+                this.go('idle', 'done');
+            }
         }
         this.bend();
         this.pull();
@@ -295,16 +332,16 @@ export class Claw<T = unknown> {
     private bend(): void {
         for (let i = 0; i < 3; i++) {
             const a = turned(i);
-            for (const [k, foot, drop] of [[1, PRONG.elbow, PRONG.knee], [2, PRONG.foot, PRONG.drop]] as const) {
-                const { out, y } = prongAt(this.open[i]!, foot, drop);
-                this.hub.shapeOffsets[i * 2 + k]!.set(Math.sin(a) * out, y, Math.cos(a) * out);
-            }
+            BEADS.forEach(([foot, down], k) => {
+                const { out, y } = prongAt(this.open[i]!, foot, -down);
+                this.hub.shapeOffsets[i * BEADS.length + k + 1]!.set(Math.sin(a) * out, y, Math.cos(a) * out);
+            });
         }
         this.hub.updateBoundingRadius();
         this.hub.aabbNeedsUpdate = true;
     }
     private tip(i: number): Vec3 {
-        return this.hub.pointToWorldFrame(this.hub.shapeOffsets[i * 2 + 2]!);
+        return this.hub.pointToWorldFrame(this.hub.shapeOffsets[(i + 1) * BEADS.length]!);
     }
     private lowest(): number {
         return Math.min(...[0, 1, 2].map((i) => this.tip(i).y)) - PRONG.tip;
@@ -313,6 +350,7 @@ export class Claw<T = unknown> {
     private touching(i: number, slack: number): Box | null {
         const tip = this.tip(i);
         for (const box of this.boxes) {
+            if (tip.distanceTo(box.body.position) > box.body.boundingRadius + PRONG.tip + slack) continue;
             const p = box.body.pointToLocalFrame(tip);
             const { half } = SIZES[box.size];
             const over = [Math.abs(p.x) - half.x, Math.abs(p.y) - half.y, Math.abs(p.z) - half.z] as const;
@@ -325,9 +363,29 @@ export class Claw<T = unknown> {
         }
         return null;
     }
+    /** 第 `i` 支再收就會壓進盒子裡：桿子中間頂到了也算 */
+    private blocked(i: number): boolean {
+        const a = turned(i);
+        const inward = new Vec3(-Math.sin(a), 0, -Math.cos(a));
+        // 擋板也要算：硬收會卡在擋板裡，爪子拉不上來
+        const close = [...this.boxes.map((b) => b.body), ...this.solids].filter((b) => b.position.distanceTo(this.hub.position) < b.boundingRadius + this.hub.boundingRadius);
+        return BEADS.some((_, k) => {
+            const at = this.hub.pointToWorldFrame(this.hub.shapeOffsets[i * BEADS.length + k + 1]!);
+            return close.some((body) => {
+                const half = (body.shapes[0] as Block).halfExtents;
+                if (at.distanceTo(body.position) > Math.hypot(half.x, half.y, half.z) + ARM_R) return false;
+                const p = body.pointToLocalFrame(at);
+                const near = new Vec3(clamp(p.x, -half.x, half.x), clamp(p.y, -half.y, half.y), clamp(p.z, -half.z, half.z));
+                const out = p.vsub(near);
+                const far = out.length();
+                if (far > ARM_R + 0.001) return false;
+                return far < 1e-6 || body.vectorToWorldFrame(out).dot(inward) < -0.35 * far;
+            });
+        });
+    }
     /** 收爪子：碰到盒子的那一支就停在那裡 */
     private close(dt: number): void {
-        for (let i = 0; i < 3; i++) if (!this.touching(i, 0.001)) this.open[i] = Math.max(0, this.open[i]! - (dt * 1000) / MS.shut);
+        for (let i = 0; i < 3; i++) if (!this.touching(i, 0.001) && !this.blocked(i)) this.open[i] = Math.max(0, this.open[i]! - (dt * 1000) / MS.shut);
     }
     /** 收完了，看哪幾支抓著同一盒：兩支以上拎得起來，一支只能拖 */
     private grab(): void {
