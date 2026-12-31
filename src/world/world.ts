@@ -384,9 +384,10 @@ export class World {
 
     /** 開店前先把所有材質編好（連坐下後才出現的手和竿子），第一次坐下才不會頓 */
     async warmUp(): Promise<void> {
-        // 實心、半透明各留一隻看不見的，編好的才不會被回收。公蝦常常第一隻就來，也先捏好
-        for (const id of ['female', 'male', 'soft'] as const) {
-            const spare = new Shrimp(id, 50);
+        // 實心、半透明各留一隻看不見的，編好的才不會被回收。公蝦常常第一隻就來，也先捏好；網子裡上次留下的，隨時會拿去烤
+        const early: Pick<Catch, 'species' | 'color'>[] = [{ species: 'female' }, { species: 'male' }, { species: 'soft' }, ...this.game.save.net];
+        for (const { species, color } of new Map(early.map((c) => [`${c.species}:${c.color ?? ''}`, c])).values()) {
+            const spare = new Shrimp(species, 50, color);
             spare.root.visible = false;
             this.scene.add(spare.root);
         }
