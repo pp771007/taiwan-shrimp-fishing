@@ -14,11 +14,17 @@ export function attachStroll(session: Session, stage: HTMLElement): void {
         return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
     };
 
+    /** 底下那張紙擋不住拖曳（右手拇指就在那裡），但點在紙上不算點地板 */
+    const onPaper = (x: number, y: number) => [...document.querySelectorAll('.seats .paper')].some((p) => {
+        const r = p.getBoundingClientRect();
+        return x > r.left && x < r.right && y > r.top && y < r.bottom;
+    });
+
     stage.addEventListener('pointerdown', (e) => {
         if (!here() || e.button > 0) return;
         stage.setPointerCapture(e.pointerId);
         fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        press = fingers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+        press = fingers.size === 1 && !onPaper(e.clientX, e.clientY) ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
         world.stroll.grab();
     });
     stage.addEventListener('pointermove', (e) => {
@@ -27,7 +33,7 @@ export function attachStroll(session: Session, stage: HTMLElement): void {
         const before = spread();
         const [dx, dy] = [e.clientX - finger.x, e.clientY - finger.y];
         Object.assign(finger, { x: e.clientX, y: e.clientY });
-        if (fingers.size === 1) world.stroll.turn(dx, dy, stage.clientHeight);
+        if (fingers.size === 1) world.stroll.turn(dx, dy, e.pointerType === 'mouse' ? 'mouse' : 'touch');
         else if (before && spread()) world.stroll.zoom(before / spread());
     });
     const up = (e: PointerEvent) => {
