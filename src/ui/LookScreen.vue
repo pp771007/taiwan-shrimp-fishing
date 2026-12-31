@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
-import { RIVALS } from '../engine/balance.ts';
-import { DEEDS } from '../engine/deeds.ts';
 import {
     BEARDS, BROWS, CLOSET, EYES, EYE_COLORS, GLASSES, HAIRS, HAIR_COLORS, HATS, MARKS, MOUTHS, NAME_MAX, NICKNAMES, NOSES, SHAPES, SHIRTS, SKINS, TOPS,
     cleanName, randomLook, type Look, type Wear, type WearKind,
@@ -15,7 +13,7 @@ import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Price from './Price.vue';
 import Words from './Words.vue';
-import { money, myTitle } from './text.ts';
+import { money, myTitle, wayToWear } from './text.ts';
 
 const s = useSession();
 const { g, world, onFrame } = s;
@@ -158,8 +156,7 @@ const trying = computed(() => (Object.keys(CLOSET) as WearKind[]).flatMap((kind)
     const item = (CLOSET[kind] as readonly Wear[]).find((x) => x.id === look[kind])!;
     return mine(kind, item) ? [] : [{ kind, item }];
 }));
-const prizeFrom = (prize: string) => (prize === 'champion' ? '拿到蝦王賽冠軍' : prize === 'king' ? '釣到鎮店蝦' : DEEDS.find((d) => d.id === prize)?.how ?? `贏過${RIVALS.find((r) => r.id === prize)!.name}`);
-const wayTo = (prize: string) => (g.value.due(prize) ? '獎還沒領，到櫃台領' : `${prizeFrom(prize)}就有`);
+const wayTo = (prize: string) => (g.value.due(prize) ? '獎還沒領，到櫃台領' : wayToWear(prize, g.value.save));
 const locked = computed(() => trying.value.find((t) => t.item.prize)?.item);
 const cost = computed(() => trying.value.reduce((sum, t) => sum + (t.item.price ?? 0), 0));
 const short = computed(() => cost.value - g.value.save.coins);
@@ -247,7 +244,7 @@ const keep = () => {
                 <footer>
                     <template v-if="trying.length">
                         <button class="btn" @click="undress">脫掉</button>
-                        <p v-if="locked" class="won"><Icon name="lock" />{{ wayTo(locked.prize!) }}</p>
+                        <p v-if="locked" class="won"><Icon name="lock" /><Words :text="wayTo(locked.prize!)" /></p>
                         <button v-else class="btn red big" :disabled="short > 0" @click="buy">買下<Price :n="-cost" /></button>
                         <p v-if="!locked && short > 0" class="short">差 {{ money(short) }}</p>
                     </template>

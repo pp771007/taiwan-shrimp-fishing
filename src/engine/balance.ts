@@ -89,6 +89,13 @@ export function sizeRank(id: SpeciesId, g: number): number {
     return SIZES.filter((s) => (g - min) / (max - min) >= s.from).length;
 }
 
+/** 這一種要幾克才蓋得到第幾個章（從 0 數） */
+export function sizeFrom(id: SpeciesId, i: number): number {
+    const [min, max] = speciesOf(id).grams;
+    // 先收掉小數誤差，剛好整數的才不會多算一克
+    return Math.ceil(Number((min + (max - min) * SIZES[i]!.from).toFixed(6)));
+}
+
 // ------ 釣餌
 
 export type BaitId = 'dry' | 'liver' | 'greenTail' | 'pork' | 'gut' | 'shrimpMeat';

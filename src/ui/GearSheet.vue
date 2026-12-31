@@ -5,6 +5,7 @@ import { BAITS, HOOKS, RIGS, RODS, type BaitId, type HookId, type RigId, type Ro
 import { DEEDS, FLAIR, type FlairSkin } from '../engine/deeds.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
+import Lack from './Lack.vue';
 import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import Price from './Price.vue';
@@ -49,7 +50,7 @@ const looksOf = (kind: Dress) => FLAIR[kind].map(({ id, name }) => {
     const skin: FlairSkin = { kind, id };
     const deed = DEEDS.find((d) => d.reward.kind === kind && d.reward.id === id);
     const has = !deed || g.value.earned.includes(deed.id);
-    return { skin, name, has, using: s.wearing(skin), secret: !has && deed.hidden, ...(!has && { how: deed.how, goal: deed.goal, now: Math.min(deed.goal, deed.have(g.value.save)) }) };
+    return { skin, name, has, using: s.wearing(skin), secret: !has && deed.hidden, ...(!has && { deed }) };
 });
 const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint') }));
 const locked = (r: Row) => !r.has && r.fromRank > g.value.save.rank;
@@ -76,11 +77,11 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
                 <template v-if="r.secret"><b class="pack secret" role="img" aria-label="還有一個不說">？</b></template>
                 <template v-else>
                     <SkinPic :skin="r.skin" />
-                    <div class="grow"><h3>{{ r.name }}</h3><p v-if="r.how" class="dim">{{ r.how }}</p></div>
+                    <div class="grow"><h3>{{ r.name }}</h3><template v-if="r.deed"><p class="dim">{{ r.deed.how }}</p><Lack :deed="r.deed" /></template></div>
                     <div class="act">
                         <span v-if="r.using" class="now"><Icon name="check" />用這個</span>
                         <button v-else-if="r.has" class="btn small green" @click="s.don(r.skin, true)">換上</button>
-                        <p v-else class="dim lock" role="img" :aria-label="`還沒拿到，${r.now} / ${r.goal}`"><Icon name="lock" /><template v-if="r.goal! > 1">{{ r.now }} / {{ r.goal }}</template></p>
+                        <p v-else class="dim lock" role="img" aria-label="還沒拿到"><Icon name="lock" /></p>
                     </div>
                 </template>
             </div>

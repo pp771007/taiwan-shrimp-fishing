@@ -375,3 +375,9 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 38px; border: 1.5px
     .veil.low { place-items: stretch end; }
     .rise-enter-from, .rise-leave-to { transform: translateX(102%); }
 }
+
+/* 變色蝦的四種顏色：圖鑑和成就的色點用同一份 */
+.ink-white { --c: #fff; }
+.ink-pink { --c: #ff86ad; }
+.ink-black { --c: #17141f; }
+.ink-gold { --c: linear-gradient(120deg, #f7b500, #fff0a8 50%, #f0a400); }
