@@ -1,9 +1,8 @@
 /** 店門口的大頭貼機：挑造型時自己站在布幕前面。跟店裡是分開的一小景，不用陪著算整間店 */
 import * as THREE from 'three';
 import type { Look } from '../engine/look.ts';
-import { chase, matte, paint } from './kit.ts';
-import { Person, STEP_MS } from './people.ts';
-import { sew } from './wardrobe.ts';
+import { advance, chase, matte, paint, type Work } from './kit.ts';
+import { Person } from './people.ts';
 
 /** 站著的人頭頂多高 */
 const HEAD_TOP = 0.83;
@@ -41,8 +40,9 @@ export class Booth {
     /** 沒被面板蓋到的那一塊；人要站在它正中間 */
     readonly stage = { x: 0, y: 0, w: 1, h: 1 };
     private person: Person | null = null;
-    /** 身上這一套，和等著換上的。衣服先做好，下一格才穿，慢的手機才不會頓 */
+    /** 身上這一套、正在做的、做完接著要做的。一件分好幾格做，全部做好才穿上，慢的手機才不會頓 */
     private worn = '';
+    private making: { look: Look; smooth: boolean; work: Work } | null = null;
     private next: { look: Look; smooth: boolean } | null = null;
     /** 這一格剛換好 */
     private fresh = false;
@@ -71,11 +71,12 @@ export class Booth {
         const { person, away } = this;
         this.away = false;
         if (!person) this.make(look);
-        else if (this.worn !== JSON.stringify(look)) {
-            this.next = { look, smooth: smooth || away };
+        else {
+            const same = JSON.stringify(look) === (this.making ? JSON.stringify(this.making.look) : this.worn);
+            this.next = same ? null : { look, smooth: smooth || away };
             // 剛走進來，不要先看到上次試穿的樣子
-            if (away) person.root.visible = false;
-        } else this.next = null;
+            if (away) person.root.visible = !this.next && !this.making;
+        }
     }
     /** 開店前先捏好一個站著等，第一次走進來才不會頓 */
     make(look: Look): void {
@@ -86,18 +87,19 @@ export class Booth {
     }
     /** 正在換，或這一格剛換好 */
     get changing(): boolean {
-        return this.next !== null || this.fresh;
+        return this.next !== null || this.making !== null || this.fresh;
     }
     private change(person: Person): void {
         this.fresh = false;
-        if (!this.next) return;
-        const until = performance.now() + STEP_MS;
-        while (sew(this.next.look)) if (performance.now() > until) return;
-        const { look, smooth } = this.next;
-        this.next = null;
+        if (!this.making && this.next) {
+            this.making = { ...this.next, work: person.wearing(this.next.look) };
+            this.next = null;
+        }
+        if (!this.making || !advance(this.making.work)) return;
+        const { look, smooth } = this.making;
+        this.making = null;
         this.fresh = true;
-        person.wear(look);
-        person.root.visible = true;
+        if (!this.next) person.root.visible = true;
         this.worn = JSON.stringify(look);
         if (!smooth) this.bounce = 1;
     }

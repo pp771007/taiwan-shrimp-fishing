@@ -10,12 +10,12 @@ import { foot } from './feet.ts';
 import { glove } from './gloves.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
-import { Batch, Roll, ball, box, chase, cyl, lathe, pill, ring, snapshot, tube } from './kit.ts';
+import { Batch, Roll, advance, ball, box, chase, cyl, lathe, pill, ring, rush, snapshot, tube, type Work } from './kit.ts';
 import { hips, legSit, legWalk, legsStand, skirtsOn } from './legs.ts';
 import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
 import { Skull } from './skull.ts';
-import { beard, outfitOf, sew } from './wardrobe.ts';
+import { beard, sew } from './wardrobe.ts';
 
 export type PersonId = NpcId | 'boss' | 'accountant';
 
@@ -309,14 +309,14 @@ export class Person {
     constructor(who: PersonId | Look, private readonly stance: Stance = 'sit', private photo?: number, twin?: Person | null) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
         this.worn = typeof who === 'string' ? null : { ...who };
-        const o = typeof who === 'string' ? OUTFITS[who] : outfitOf(who);
+        const o = typeof who === 'string' ? OUTFITS[who] : rush(sew(who));
         this.phase = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
         const f = featuresOf(o.face);
         this.skull = new Skull(f.shape);
         this.skin = o.skin;
         this.head.position.y = 0.55;
         this.torso.add(this.head, this.arms, this.grip);
-        this.build(o, f);
+        rush(this.build(o, f))();
         this.face = this.mask(o, f, twin?.face);
 
         // 竿子與釣上來的那隻
@@ -351,35 +351,45 @@ export class Person {
         return face;
     }
 
-    /** 捏出頭和身體，換掉原來的。`only`：只做一半 */
-    private build(o: Outfit, f: Features, only?: Half): void {
-        const { skull } = this;
+    /** 捏出頭和身體，回一個「換上去」：全部捏好才一次換，中間不會看到半個人。`only`：只做一半 */
+    private *build(o: Outfit, f: Features, only?: Half, skull = this.skull): Work<() => void> {
+        const swaps: (() => void)[] = [];
         const parts: Bodies = { head: new Batch(), body: new Batch(), skull, f };
         if (only !== 'body') {
             parts.head.add(skull.mesh(), o.skin, {}, 'skin', (_x, y) => 0.97 + y * 0.25);
             if (!o.earless) ears(parts.head, skull, o.skin);
         }
-        if (only !== 'head') this.trunk(o, parts.body);
+        yield;
+        if (only !== 'head') swaps.push(yield* this.trunk(o, parts.body));
         o.dress(parts, only);
         for (const half of only ? [only] : (['head', 'body'] as const)) {
-            const old = this.models[half];
-            if (old) drop(old);
-            this[half === 'head' ? 'head' : 'torso'].add((this.models[half] = parts[half].build()));
+            const made = parts[half].build();
+            swaps.push(() => {
+                const old = this.models[half];
+                if (old) drop(old);
+                this[half === 'head' ? 'head' : 'torso'].add((this.models[half] = made));
+            });
+            yield;
         }
+        return () => swaps.forEach((swap) => swap());
     }
     /** 身體、手、腳 */
-    private trunk(o: Outfit, body: Batch): void {
+    private *trunk(o: Outfit, body: Batch): Work<() => void> {
         const { id, stance, photo } = this;
-        this.gait = o.skirts?.some((x) => x.narrow) ? 0.34 : 1;
+        const swaps = [() => void (this.gait = o.skirts?.some((x) => x.narrow) ? 0.34 : 1)];
         const size = sizeOf(o);
         body.add(BODY.shell(), o.top, {}, 'matte', lit);
         body.add(cyl(0.052, 0.058, 0.09, 18), o.skin, { y: 0.4 }, 'skin', () => 0.86);
+        yield;
         if (o.mine) hips(body, o, stance === 'sit');
         else body.add(lathe([[0, -0.05], [0.09, -0.05], [0.128, -0.041], [0.147, -0.018], [0.151, 0.01], [0.15, 0.05]], 30), o.trousers, { s: [1, 1, 0.84] });
+        yield;
         if (stance !== 'sit') o.mine?.trim?.(body);
+        yield;
         if (o.skirts) skirtsOn(body, o.skirts, stance === 'sit');
         // 店裡的人的照片只拍到腰，腿跟腳不用做
         for (const s of photo === undefined || o.mine ? [-1, 1] : []) {
+            yield;
             // 椅子前腳到池壁只有十七公分多，再高大的人鞋子也只能這麼長，不然會插進牆裡
             const long = Math.min(0.175, 0.172 / size.z);
             const toe = Math.min(0.29, 0.289 / size.z);
@@ -409,6 +419,7 @@ export class Person {
         // 手：袖子到哪裡、皮膚到哪裡
         const both = new Batch();
         for (const s of [-1, 1]) {
+            yield;
             const arms = stance === 'sit' ? both : new Batch();
             const shoulder: [number, number, number] = [s * 0.142, SHOULDER_Y, 0];
             const elbow: [number, number, number] = stance === 'walk' ? [s * 0.212, 0.185, 0] : stance === 'stand' ? [s * 0.215, 0.17, 0.05] : [s * 0.198, 0.165, 0.09];
@@ -421,8 +432,10 @@ export class Person {
             const again = this.limbs.arms[i];
             if (again) {
                 // 換衣服：關節留著，只換掛在上面的手
-                drop(again.children[0]!);
-                again.add(arm);
+                swaps.push(() => {
+                    drop(again.children[0]!);
+                    again.add(arm);
+                });
                 continue;
             }
             const pivot = new THREE.Group();
@@ -434,6 +447,8 @@ export class Person {
             (stance === 'stand' ? this.arms : this.torso).add(pivot);
         }
         if (stance === 'sit') this.arms.add(...both.build().children);
+        yield;
+        return () => swaps.forEach((swap) => swap());
     }
 
     private setFeatures(f: Features): void {
@@ -441,18 +456,18 @@ export class Person {
         this.head.add((this.nose = nose(this.skull, f, this.skin)));
         this.head.scale.set(0.88 + f.faceW * 0.24, 0.88 + f.faceH * 0.24, 1).multiply(this.headScale);
     }
-    /** 站著的玩家換造型：變了的那一塊才重做。`photo`：拍照的臉要改畫多細 */
-    wear(look: Look, photo = this.photo): void {
+    /** 站著的玩家換造型：變了的那一塊才重做。做到一半不做了也沒關係，最後一步才換上去。`photo`：拍照的臉要改畫多細 */
+    *wearing(look: Look, photo = this.photo): Work {
         const old = this.worn!;
-        const o = outfitOf(look);
+        const o = yield* sew(look);
         const f = featuresOf(look);
+        const skull = old.shape === look.shape ? this.skull : new Skull(f.shape);
+        const head = sameHead(old, look) ? null : yield* this.build(o, f, 'head', skull);
+        const body = same(old, look, HALVES.body) ? null : yield* this.build(o, f, 'body', skull);
         const sharp = photo === this.photo;
-        this.photo = photo;
-        this.worn = { ...look };
-        this.skin = o.skin;
-        if (old.shape !== look.shape) this.skull = new Skull(f.shape);
-        if (!sameHead(old, look)) this.build(o, f, 'head');
-        if (!same(old, look, HALVES.body)) this.build(o, f, 'body');
+        Object.assign(this, { photo, skull, skin: o.skin, worn: { ...look } });
+        head?.();
+        body?.();
         if (!sharp || !same(old, look, MASK)) {
             const { face } = this;
             this.face = this.mask(o, f);
@@ -634,26 +649,10 @@ const CROPS: Record<'face' | 'body' | 'hair' | 'cheek' | 'eyes' | 'nose' | 'lips
 };
 export type Crop = keyof typeof CROPS;
 
-/** 照相館：上一個人先留著，下一張也是玩家自己的話，換一下造型就能再拍 */
 let studio: THREE.Scene | null = null;
-let sitter: { person: Person; look: Look | null; px: number } | null = null;
-
 const pxOf = (size: number, crop: Crop) => Math.min(512, Math.round((size * 28) / CROPS[crop].fov));
-const seated = (who: PersonId | Look, px: number) => typeof who !== 'string' && sitter?.look === who && sitter.px === px;
-/** 請他坐好 */
-function seat(who: PersonId | Look, px: number): void {
-    const look = typeof who === 'string' ? null : who;
-    if (look && sitter?.look) {
-        sitter.person.wear(look, px);
-        Object.assign(sitter, { look, px });
-        return;
-    }
-    sitter?.person.dispose();
-    sitter = { person: new Person(who, 'stand', px), look, px };
-    sitter.person.tick(0.016, 0.2, false);
-}
-/** 對著坐好的人架好鏡頭，交給 `shoot` 拍 */
-function frame<T>(crop: Crop, turn: number, shoot: (scene: THREE.Scene, cam: THREE.Camera) => T): T {
+/** 對著 `person` 架好鏡頭，交給 `shoot` 拍 */
+function frame<T>(person: Person, crop: Crop, turn: number, shoot: (scene: THREE.Scene, cam: THREE.Camera) => T): T {
     if (!studio) {
         studio = new THREE.Scene();
         const key = new THREE.DirectionalLight('#fff4e0', 1.9);
@@ -661,40 +660,84 @@ function frame<T>(crop: Crop, turn: number, shoot: (scene: THREE.Scene, cam: THR
         studio.add(new THREE.HemisphereLight('#ffffff', '#d9c7ae', 2.4), key);
     }
     const { fov, down, turn: way, from = 0.27 } = CROPS[crop];
-    const { person } = sitter!;
     studio.add(person.root);
     person.root.rotation.y = way + turn;
     const at = person.top(new THREE.Vector3());
     const cam = new THREE.PerspectiveCamera(fov, 1, 0.1, 10);
     cam.position.set(0.35, at.y - from, 1.72);
     cam.lookAt(0, at.y - down, 0);
-    return shoot(studio, cam);
+    const shot = shoot(studio, cam);
+    studio.remove(person.root);
+    return shot;
+}
+function sitting(who: PersonId | Look, px: number): Person {
+    const person = new Person(who, 'stand', px);
+    person.tick(0.016, 0.2, false);
+    return person;
+}
+
+/** 照相館裡的自己：留著，下一張換一下造型就能再拍 */
+let me: { person: Person; look: Look; px: number } | null = null;
+const seated = (look: Look, px: number) => me?.look === look && me.px === px;
+/** 正在替自己換衣服的那一張。只有一個自己，所以一次一張；`ahead` 的先拍，別張等它拍完 */
+let turn: { ahead: boolean } | null = null;
+/** 換好 `look` 坐著等拍 */
+function* seat(mine: { ahead: boolean }, look: Look, px: number): Work {
+    while (!seated(look, px)) {
+        if (!mine.ahead && turn?.ahead) {
+            yield;
+            continue;
+        }
+        turn = mine;
+        if (!me) me = { person: sitting(look, px), look, px };
+        else {
+            const dressing = me.person.wearing(look, px);
+            while (turn === mine && !dressing.next().done) yield;
+            // 做到一半被插隊，從頭來
+            if (turn !== mine) continue;
+            Object.assign(me, { look, px });
+        }
+        yield;
+    }
 }
 
 /** 大頭照：榜單、對話泡泡用 */
-export function portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, size = 160, crop: Crop = 'face', turn = 0): Promise<string> {
-    seat(who, pxOf(size, crop));
-    return frame(crop, turn, (scene, cam) => snapshot(renderer, scene, cam, size));
+export function* portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, size = 160, crop: Crop = 'face'): Work<Promise<string>> {
+    const px = pxOf(size, crop);
+    const shoot = (person: Person) => frame(person, crop, 0, (scene, cam) => snapshot(renderer, scene, cam, size));
+    if (typeof who === 'string') {
+        const person = sitting(who, px);
+        const shot = shoot(person);
+        person.dispose();
+        return shot;
+    }
+    const mine = { ahead: true };
+    try {
+        yield* seat(mine, who, px);
+        return shoot(me!.person);
+    } finally {
+        if (turn === mine) turn = null;
+    }
 }
 
-/** 一格裡做超過這麼久（毫秒），剩下的留到下一格，慢的手機才不會頓 */
-export const STEP_MS = 4;
 /** 挑造型的那一整排照片。做衣服、捏人、拍照各算一步 */
 export class Album {
     private readonly roll: Roll;
+    private next: { look: Look; px: number; work: Work } | null = null;
     constructor(renderer: THREE.WebGLRenderer, private readonly size: number) {
         this.roll = new Roll(renderer, size);
     }
-    /** 做下一步，還有空就再做一步，拍好了回 `true`。同一張要拿同一個 `look` 一直叫到拍好 */
+    /** 做下一步，拍好了回 `true`。同一張要拿同一個 `look` 一直叫到拍好 */
     step(look: Look, crop: Crop, done: (url: string) => void, fail: () => void): boolean {
         const px = pxOf(this.size, crop);
-        const until = performance.now() + STEP_MS;
-        while (!seated(look, px)) {
-            if (!sew(look)) seat(look, px);
-            if (performance.now() > until) return false;
+        if (!seated(look, px)) {
+            if (this.next?.look !== look || this.next.px !== px) this.next = { look, px, work: seat({ ahead: false }, look, px) };
+            if (advance(this.next.work)) this.next = null;
+            return false;
         }
+        this.next = null;
         if (!this.roll.ready) return false;
-        frame(crop, 0, (scene, cam) => this.roll.take(scene, cam, { done, fail }));
+        frame(me!.person, crop, 0, (scene, cam) => this.roll.take(scene, cam, { done, fail }));
         return true;
     }
     tick(dt: number): void {

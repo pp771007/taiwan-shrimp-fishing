@@ -169,6 +169,27 @@ export function placed(p: Place): THREE.Matrix4 {
     );
 }
 
+/** 做到一半可以先停下來的工作：每個 `yield` 都可以留到下一格再做 */
+export type Work<T = void> = Generator<void, T, void>;
+/** 一口氣做完 */
+export function rush<T>(work: Work<T>): T {
+    for (;;) {
+        const { done, value } = work.next();
+        if (done) return value;
+    }
+}
+/** 一格裡做超過這麼久（毫秒），剩下的留到下一格，慢的手機才不會頓 */
+const STEP_MS = 4;
+/** 做這一格的份。做完了回結果，還沒回 `null` */
+export function advance<T>(work: Work<T>): { value: T } | null {
+    const until = performance.now() + STEP_MS;
+    do {
+        const { done, value } = work.next();
+        if (done) return { value };
+    } while (performance.now() < until);
+    return null;
+}
+
 /** 一堆零件 → 每種材質一個網格 */
 export class Batch {
     private parts = new Map<Finish, THREE.BufferGeometry[]>();

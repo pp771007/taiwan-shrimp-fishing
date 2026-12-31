@@ -6,7 +6,7 @@ import { aodai, prawnHood, prawnsuit, qipao, suit, tang } from './finery.ts';
 import { bearHood, bearsuit, bunnyHat, dinoHood, dinosuit, duckHat, frogHat, sharkJacket, TUCKED } from './critters.ts';
 import { hair, hidesEars, lock } from './hair.ts';
 import { bambooHat, beanie, beret, bucketHat, cap, crown, gat, headcloth, helmet, lionHat, noHat, pomeloHat, prawnHat, schoolHat, sombrero, toque, winBand, zongziHat, type Hat } from './hats.ts';
-import { Batch, lerp, smooth01 } from './kit.ts';
+import { Batch, lerp, rush, smooth01, type Work } from './kit.ts';
 import { blossom, bottomOf, socksOf, tartan } from './legs.ts';
 import { glasses, type Bodies, type Cut, type Half, type Lower, type Outfit } from './outfit.ts';
 import { Skull } from './skull.ts';
@@ -163,44 +163,44 @@ function clothes(b: Batch, look: Look, c: string): Worn {
 }
 
 /** 最後做的那一份留著。自己、照片裡的自己穿的常常一樣，花的、迷彩的一件要貼上百片，不要重做 */
-function kept<T>(keyOf: (look: Look) => string, make: (look: Look) => T) {
+function kept<T>(keyOf: (look: Look) => string, make: (look: Look) => Work<T>) {
     let last: { key: string; made: T } | null = null;
-    const has = (look: Look) => last?.key === keyOf(look);
-    return {
-        has,
-        of: (look: Look): T => (has(look) ? last! : (last = { key: keyOf(look), made: make(look) })).made,
+    return function* (look: Look): Work<T> {
+        const key = keyOf(look);
+        if (last?.key === key) return last.made;
+        const made = yield* make(look);
+        last = { key, made };
+        yield;
+        return made;
     };
 }
-const CLOTHES = kept((l) => [l.top, l.topColor, l.skin].join(), (look) => {
+const clothesFor = kept((l) => [l.top, l.topColor, l.skin].join(), function* (look) {
     const cloth = new Batch();
+    yield;
     return { cloth, wear: clothes(cloth, look, SHIRTS[look.topColor]!) };
 });
 /** 布偶裝連在一起的帽子，蝦子的另外趴一隻在頭上 */
 const HOODS: Partial<Record<Look['top'], (b: Batch) => void>> = { prawnsuit: (b) => { prawnHood(b); prawnHat.put(b, new Skull('round')); }, bearsuit: bearHood, dinosuit: dinoHood };
 /** 頭髮、帽子、鬍子、眼鏡。眼鏡跟著眼睛的位置走 */
-const HEADWEAR = kept((l) => [l.shape, l.skin, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat')?.item.id, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), (look) => {
+const headwearFor = kept((l) => [l.shape, l.skin, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat')?.item.id, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), function* (look) {
     // 布偶裝連帽子一起
     const hooded = coverOf(look, 'hat') && HOODS[look.top];
     const [b, skull, c, hat]: [Batch, Skull, string, Hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[hooded ? 'prawn' : look.hat](look.hatColor === AS_MADE ? undefined : DYES[look.hatColor])];
     hair(b, skull, hooded && look.hair !== 'none' ? 'short' : look.hair, c, hooded ? TUCKED : hat.press, SKINS[look.skin]!);
+    yield;
     if (hooded) hooded(b);
     else hat.put(b, skull);
+    yield;
     beard(b, skull, look.beard, c);
     if (look.glasses !== 'none') glasses(b, skull, look, { ...SPECS[look.glasses], ...(look.glassesColor !== AS_MADE && look.glasses !== 'flame' && { color: DYES[look.glassesColor]! }) });
     return b;
 });
-/** 身上、頭上的東西先做好，一次做一樣。都做好了回 `false` */
-export function sew(look: Look): boolean {
-    const due = [CLOTHES, HEADWEAR].find((x) => !x.has(look));
-    due?.of(look);
-    return due !== undefined;
-}
-
 const SPECS = { round: { color: '#8a5a2a' }, square: { color: '#20222a', square: true }, shades: { color: '#17181d', lens: '#17181d', square: true }, pilot: { color: '#c9a24a', lens: '#2f3a34', shape: 'pilot' }, heart: { color: '#ff4d7d', lens: '#7a1230', shape: 'heart' }, flame: { color: '#ff5a1c', lens: '#2b120c', square: true, flames: '#ffd23f' } } as const satisfies Record<string, Parameters<typeof glasses>[3]>;
 
-export function outfitOf(look: Look): Outfit {
+export function* sew(look: Look): Work<Outfit> {
     const c = HAIR_COLORS[look.hairColor]!;
-    const { cloth, wear } = CLOTHES.of(look);
+    const { cloth, wear } = yield* clothesFor(look);
+    const headwear = yield* headwearFor(look);
     const { pants, shoes, gloves, skirts = [], ...top } = wear;
     const legs = pants === undefined ? bottomOf(look) : { pants };
     const below = 'skirts' in legs ? legs.skirts ?? [] : [];
@@ -216,13 +216,13 @@ export function outfitOf(look: Look): Outfit {
         face: look,
         dress({ head, body }: Bodies, only?: Half) {
             if (only !== 'head') body.take(cloth);
-            if (only !== 'body') head.take(HEADWEAR.of(look));
+            if (only !== 'body') head.take(headwear);
         },
     };
 }
 /** 釣蝦的時候看得到的那隻手：手套、袖子跟身上這一套一樣 */
 export function grasp(look: Look): { skin: string; glove: Lower['gloves']; sleeve: { from: number; color: string } | null } {
-    const o = outfitOf(look);
+    const o = rush(sew(look));
     const to = o.cut?.to ?? (o.sleeve === 'long' ? 0.94 : 0);
     const color = o.cut?.dye ? mix(o.cut.dye(to - 0.01, 0.4), '#000000', 0) : o.cuff ?? o.sleeveColor ?? o.top;
     return { skin: o.skin, glove: o.mine!.gloves, sleeve: to > 0.6 ? { from: 0.028 + (0.94 - to) * 0.3, color } : null };

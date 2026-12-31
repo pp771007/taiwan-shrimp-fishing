@@ -21,7 +21,7 @@ import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
 import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
-import { Darkroom } from './darkroom.ts';
+import { Darkroom, type Shoot } from './darkroom.ts';
 import { BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
@@ -1330,7 +1330,7 @@ export class Session {
     private toClaw(): void {
         if (!this.clawOpen) return;
         this.stockClaw();
-        this.clawBox.develop();
+        this.clawBox.develop(this.world.renderer);
         this.go('claw');
     }
     private get clawBox() {
@@ -1443,7 +1443,7 @@ export class Session {
         void this.darkroom.wash(key, shoot);
         return this.darkroom.prints.get(key) ?? BLANK;
     }
-    private fitting(kind: WearKind, id: string): [string, () => Promise<string>] {
+    private fitting(kind: WearKind, id: string): [string, Shoot] {
         const { me, before } = this.game.save;
         const look = put(kind === 'socks' || kind === 'shoes' ? rolledUp(me.look) : me.look, kind, id, before);
         const crop = wearOf(kind, id)?.covers ? 'whole' : SHOT_OF[kind];
@@ -1482,7 +1482,8 @@ export class Session {
         await Promise.allSettled([
             ...honors(this.game.save).flatMap((r) => r.faces).map((id) => this.pose(id, true)),
             ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
-            ...([{ kind: 'float', id: 'classic' }, { kind: 'watch', id: 'tv' }] as const).map((what) => this.display(what, true)),
+            this.pose('me', true),
+            ...([{ kind: 'float', id: 'classic' }, { kind: 'watch', id: 'tv' }, { kind: 'paint', id: 'marble' }] as const).map((what) => this.display(what, true)),
         ]);
         await this.syncRoll();
         // 剛洗好的大頭照也要在鐵門後面畫過一次
