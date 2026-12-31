@@ -1,6 +1,6 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, CARD, CLAW, DRINKS, DRINK_MS, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, CARD, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
@@ -274,8 +274,6 @@ const DUEL_CHANCE = 0.75;
 const DUEL_EVERY: Partial<Record<NpcId, readonly [number, number]>> = {
     kid: [11_000, 21_000], her: [10_700, 20_500], him: [9_700, 18_500], rider: [7_500, 14_500], uncle: [6_500, 12_500], pro: [6_700, 12_100],
 };
-/** 會釣了才來找你 */
-const DUEL_FROM_CAUGHT = 10;
 /** 你排到第幾，誰會覺得可以跟你比 */
 const DUEL_BY_RANK: readonly (readonly NpcId[])[] = [['kid'], ['kid', 'her'], ['her', 'him'], ['her', 'him'], ['rider', 'uncle'], ['rider', 'uncle', 'pro'], ['uncle', 'pro']];
 

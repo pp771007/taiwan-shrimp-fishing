@@ -64,7 +64,9 @@ const traits = computed(() => {
     const z = seat.z - Math.cos(seat.yaw) * 1.7;
     if (BUBBLES.some((b) => Math.hypot(b.x - x, b.z - z) < 1.15)) out.push('水泡旁');
     for (const n of g.value.npcs) if (Math.hypot(n.seat.x - seat.x, n.seat.z - seat.z) < 1.95) out.push(`${NPC_NAMES[n.id]}隔壁`);
-    return out.slice(0, 3);
+    // 還在湊「在 10 個位子釣到蝦」的人，要分得出哪張坐過了
+    if (!g.value.save.deeds.includes('seats') && g.value.save.sat.includes(seat.id)) out.push('釣到過');
+    return out;
 });
 </script>
 

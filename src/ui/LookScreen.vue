@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
-import { RIVALS } from '../engine/balance.ts';
-import { DEEDS } from '../engine/deeds.ts';
 import {
     AS_MADE, BEARDS, BOTTOMS, BROWS, CLOSET, DYES, EYES, EYE_COLORS, GLASSES, GLOVES, HAIRS, HAIR_COLORS, HATS, MARKS, MOUTHS, NAME_MAX, NICKNAMES, NOSES, SHAPES, SHIRTS, SHOES, SKINS, SOCKS, TOPS, WEAR_KINDS,
     cleanName, coverOf, dyeable, put, randomLook, rolledUp, wearOf, type Look, type Wear, type WearKind,
@@ -16,7 +14,7 @@ import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Price from './Price.vue';
 import Words from './Words.vue';
-import { money, myTitle, wayTo } from './text.ts';
+import { money, myTitle, wayTo, wayToWear } from './text.ts';
 
 const s = useSession();
 const { g, world, onFrame } = s;
@@ -186,12 +184,12 @@ const trying = computed(() => WEAR_KINDS.flatMap((kind) => {
     const item = wearOf(kind, look[kind])!;
     return mine(kind, item) || coverOf(look, kind) ? [] : [{ kind, item }];
 }));
-const prizeFrom = (prize: string) => (prize === 'champion' ? '拿到蝦王賽冠軍' : prize === 'king' ? '釣到鎮店蝦' : DEEDS.find((d) => d.id === prize)?.how ?? `贏過${RIVALS.find((r) => r.id === prize)!.name}`);
-const wayToWear = (prize: string) => (g.value.due(prize) ? '獎還沒領，到櫃台領' : `${prizeFrom(prize)}就有`);
 /** 身上有花錢買不到的：寫怎麼拿 */
 const locked = computed(() => {
     const t = trying.value.find(({ item }) => item.prize || item.way);
-    return t && (t.item.way ? wayTo(t.item.way, { kind: t.kind, id: t.item.id }) : wayToWear(t.item.prize!));
+    if (!t) return undefined;
+    const { prize, way, id } = t.item;
+    return way ? wayTo(way, { kind: t.kind, id }) : g.value.due(prize!) ? '獎還沒領，到櫃台領' : wayToWear(prize!, g.value.save);
 });
 const cost = computed(() => trying.value.reduce((sum, t) => sum + (t.item.price ?? 0), 0));
 const short = computed(() => cost.value - g.value.save.coins);
@@ -284,7 +282,7 @@ const keep = () => {
                 <footer>
                     <template v-if="trying.length">
                         <button class="btn" @click="undress">脫掉</button>
-                        <p v-if="locked" class="won"><Icon name="lock" />{{ locked }}</p>
+                        <p v-if="locked" class="won"><Icon name="lock" /><Words :text="locked" /></p>
                         <button v-else class="btn red big" :disabled="short > 0" @click="buy">買下<Price :n="-cost" /></button>
                         <p v-if="!locked && short > 0" class="short">差 {{ money(short) }}</p>
                     </template>

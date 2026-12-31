@@ -6,6 +6,7 @@ import { DEEDS, FLAIR, hasFlair, type FlairSkin } from '../engine/deeds.ts';
 import { isOpen, wayOf } from '../engine/ways.ts';
 import Coins from './Coins.vue';
 import Icon from './Icon.vue';
+import Lack from './Lack.vue';
 import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import Price from './Price.vue';
@@ -20,7 +21,6 @@ type Shelf = 'bait' | 'rod' | 'hook' | 'rig';
 type Dress = 'float' | 'paint';
 type Tab = Shelf | Dress;
 const TABS: { id: Tab; name: string }[] = [{ id: 'bait', name: '餌' }, { id: 'rod', name: '竿' }, { id: 'hook', name: '鉤' }, { id: 'rig', name: '釣組' }, { id: 'float', name: '浮標' }, { id: 'paint', name: '花色' }];
-const tab = ref<Tab>('bait');
 
 interface Row {
     id: string;
@@ -43,6 +43,9 @@ const rowsOf = (id: Shelf): Row[] => {
     return list.map((x) => ({ ...x, using: using === x.id, has: owned.includes(x.id) }));
 };
 const shelves = computed(() => new Map<Tab, Row[]>((['bait', 'rod', 'hook', 'rig'] as const).map((id) => [id, rowsOf(id)])));
+/** 整頁都還用不到的先不放：第一次打開只有餌跟竿，名次上去、拿到第一個獎品才多出來 */
+const tabs = computed(() => TABS.filter(({ id }) => (id === 'float' || id === 'paint' ? g.value.earned.length > 0 : shelves.value.get(id)!.some((r) => r.price > 0 && !locked(r)))));
+const tab = ref<Tab>('bait');
 /** 還沒拿到的寫怎麼拿；藏起來的只掛一個問號，樣子跟名字都不講 */
 const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
     const skin: FlairSkin = { kind, id };
@@ -50,8 +53,8 @@ const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
     const has = hasFlair(g.value.earned, kind, id, g.value.save.closet);
     const way = wayOf(kind, id);
     // 那個地方還沒開放，先不提
-    if (way) return has || isOpen(g.value.save, way) ? [{ skin, name, has, using: s.wearing(skin), secret: false, ...(!has && { how: wayTo(way, skin), goal: 1, now: 0 }) }] : [];
-    return [{ skin, name, has, using: s.wearing(skin), secret: !has && deed?.hidden, ...(!has && deed && { how: deed.how, goal: deed.goal, now: Math.min(deed.goal, deed.have(g.value.save)) }) }];
+    if (way && !has && !isOpen(g.value.save, way)) return [];
+    return [{ skin, name, has, using: s.wearing(skin), secret: !has && !!deed?.hidden, deed: has ? undefined : deed, how: way && !has ? wayTo(way, skin) : undefined }];
 });
 const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint') }));
 const locked = (r: Row) => !r.has && r.fromRank > g.value.save.rank;
@@ -69,20 +72,20 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
     <Paper class="tall" title="裝備" icon="rod" look="peg" paged>
         <template #end><Coins /></template>
         <div class="tabs" role="tablist">
-            <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="(tab = t.id), s.audio.play('tap')">{{ t.name }}</button>
+            <button v-for="t in tabs" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="(tab = t.id), s.audio.play('tap')">{{ t.name }}</button>
         </div>
 
-        <Pages v-slot="{ page: { id } }" v-model="tab" :pages="TABS">
+        <Pages v-slot="{ page: { id } }" v-model="tab" :pages="tabs">
         <div v-if="id === 'float' || id === 'paint'" class="body">
             <div v-for="r in looks[id]" :key="r.skin.id" class="line" :class="{ using: r.using }">
                 <template v-if="r.secret"><b class="pack secret" role="img" aria-label="還有一個不說">？</b></template>
                 <template v-else>
                     <SkinPic :skin="r.skin" />
-                    <div class="grow"><h3>{{ r.name }}</h3><p v-if="r.how" class="dim">{{ r.how }}</p></div>
+                    <div class="grow"><h3>{{ r.name }}</h3><template v-if="r.deed"><p class="dim">{{ r.deed.how }}</p><Lack :deed="r.deed" /></template><p v-else-if="r.how" class="dim"><Words :text="r.how" /></p></div>
                     <div class="act">
                         <span v-if="r.using" class="now"><Icon name="check" />用這個</span>
                         <button v-else-if="r.has" class="btn small green" @click="s.don(r.skin, true)">換上</button>
-                        <p v-else class="dim lock" role="img" :aria-label="`還沒拿到，${r.now} / ${r.goal}`"><Icon name="lock" /><template v-if="r.goal! > 1">{{ r.now }} / {{ r.goal }}</template></p>
+                        <p v-else class="dim lock" role="img" aria-label="還沒拿到"><Icon name="lock" /></p>
                     </div>
                 </template>
             </div>

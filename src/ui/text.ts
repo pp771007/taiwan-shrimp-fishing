@@ -1,6 +1,6 @@
 /** 畫面上的數字怎麼寫 */
 import { JIN_G, LIANG_PER_JIN, RIVALS, speciesOf } from '../engine/balance.ts';
-import { flairName, isFlair, type Skin } from '../engine/deeds.ts';
+import { DEEDS, flairName, isFlair, type Deed, type Skin } from '../engine/deeds.ts';
 import type { Save } from '../engine/game.ts';
 import { CLOSET, type Way, type Wear } from '../engine/look.ts';
 import { NPC_NAMES } from '../app/lines.ts';
@@ -40,6 +40,23 @@ export function wayTo(way: Way, skin: Skin): string {
         case 'dragonboat': return '端午節那幾天來玩就有';
         case 'moon': return '中秋節那幾天來玩就有';
     }
+}
+/** 還差什麼，寫成一句。湊幾樣的講是哪幾樣，數次數的講做到第幾次；一次就好的沒得講 */
+export function lackOf(d: Deed, save: Save): string {
+    const now = d.have(save);
+    const left = d.parts?.(save).filter((p) => !p.got) ?? [];
+    if (left.length && left.length === d.goal - now) return `還差${left.map((p) => p.name).join('、')}`;
+    return d.goal > 1 ? `${Math.min(d.goal, now)} / ${d.goal}` : '';
+}
+/** 贏來的衣服帽子怎麼拿，還差多少。藏起來的不說 */
+export function wayToWear(prize: string, save: Save): string {
+    if (prize === 'champion') return `${save.rank < RIVALS.length ? '高手榜第 1 名，再' : ''}拿到蝦王賽冠軍就有`;
+    if (prize === 'king') return `${save.champion ? '' : '先當蝦王賽冠軍，再'}釣到鎮店蝦就有`;
+    const rival = RIVALS.find((r) => r.id === prize);
+    if (rival) return `一小時釣 ${money(rival.hourG)} 克，贏過${rival.name}就有。你最多 ${money(save.best.g)} 克`;
+    const deed = DEEDS.find((d) => d.id === prize)!;
+    if (deed.hidden) return '？？？';
+    return [`${deed.how}就有`, lackOf(deed, save) || deed.tip?.(save)].filter(Boolean).join('，');
 }
 
 /** 榜上的人用誰的臉。阿哲與小雯是兩個人 */
