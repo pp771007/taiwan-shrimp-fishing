@@ -4,6 +4,8 @@ import { BUBBLES, POOL } from '../engine/pool.ts';
 import { CEILING_Y, LED, ROOM, SIGN, TUBES } from './layout.ts';
 
 const RIPPLES = 10;
+/** 漣漪一秒往外多遠（公尺） */
+const RING_PACE = 0.62;
 /** 整桶倒下去的地方：同時最多幾處、白沫多久散掉（秒） */
 const CHURNS = 2;
 const CHURN_S = 3.4;
@@ -41,7 +43,12 @@ float noise(vec2 p) {
 }
 // 兩層轉過角度的雜訊疊起來，才不會看出一格一格的
 const mat2 TURN = mat2(0.80, 0.60, -0.60, 0.80);
-float froth(vec2 p) { return noise(TURN * p) * 0.6 + noise(TURN * TURN * p * 1.83 + 7.1) * 0.4; }
+const mat2 TWICE = mat2(0.28, 0.96, -0.96, 0.28);
+float froth(vec2 p) { return noise(TURN * p) * 0.6 + noise(TWICE * p * 1.83 + 7.1) * 0.4; }
+
+// 打氣石的白沫、水裡的氣，跟水面的起伏一起算
+float foam = 0.0;
+float air = 0.0;
 
 vec2 slope(vec2 p) {
     vec2 s = vec2(0.0);
@@ -49,12 +56,14 @@ vec2 slope(vec2 p) {
     s += vec2(cos(p.x * 13.0 - uTime * 1.7 + p.y * 6.0), sin(p.y * 12.0 + uTime * 1.5 - p.x * 5.0)) * 0.007;
     for (int i = 0; i < ${RIPPLES}; i++) {
         vec4 r = uRipples[i];
-        if (r.w <= 0.0) continue;
+        // 還在的都排在前面
+        if (r.w <= 0.0) break;
         vec2 d = p - r.xy;
         float dist = length(d) + 1e-4;
-        float front = r.z * 0.62;
-        float ring = (dist - front) * 26.0;
-        float env = exp(-ring * ring * 0.028) * exp(-r.z * 1.5) * r.w / (1.0 + dist * 1.6);
+        float ring = (dist - r.z) * 26.0;
+        // 離那一圈遠的看不出來
+        if (abs(ring) > 18.0) continue;
+        float env = exp(-ring * ring * 0.028) * r.w / (1.0 + dist * 1.6);
         s += d / dist * cos(ring) * env;
     }
     for (int i = 0; i < ${CHURNS}; i++) {
@@ -73,7 +82,12 @@ vec2 slope(vec2 p) {
     for (int i = 0; i < ${BUBBLES.length}; i++) {
         vec3 b = uBubbles[i];
         vec2 d = p - b.xy;
-        float near = exp(-dot(d, d) * 5.5) * b.z;
+        float d2 = dot(d, d);
+        if (d2 > 1.5) continue;
+        float white = exp(-d2 * 6.5) * b.z;
+        air += white;
+        if (white > 0.02) foam += smoothstep(0.60, 0.80, froth(p * 25.0 + normalize(d + 1e-4) * -uTime * 2.6)) * white;
+        float near = exp(-d2 * 5.5) * b.z;
         if (near < 0.01) continue;
         vec2 q = p * 11.0 + vec2(uTime * 1.9, -uTime * 1.5);
         float n = froth(q);
@@ -87,13 +101,6 @@ vec2 slope(vec2 p) {
 /** 倒影：反射線打到天花板的燈、招牌、跑馬燈還是牆 */
 vec3 room(vec3 p, vec3 r) {
     float up = max(r.y, 0.02);
-    vec3 ceil = p + r * (${f(TUBES.y)} / up);
-    vec3 col = vec3(0.045, 0.075, 0.068);
-    float tubes = 0.0;
-    ${TUBES.z.map((z) => `tubes += smoothstep(0.17, 0.045, abs(ceil.z - ${f(z)}));`).join('\n    ')}
-    float gap = 0.0;
-    ${TUBES.x.map((x) => `gap += smoothstep(${f(TUBES.len / 2 + 0.05)}, ${f(TUBES.len / 2 - 0.05)}, abs(ceil.x - ${f(x)}));`).join('\n    ')}
-    tubes *= min(gap, 1.0);
     float tz = (${f(ROOM.z)} - p.z * sign(r.z)) / max(abs(r.z), 1e-3);
     float tx = (${f(ROOM.x)} - p.x * sign(r.x)) / max(abs(r.x), 1e-3);
     float tc = ${f(CEILING_Y)} / up;
@@ -106,6 +113,13 @@ vec3 room(vec3 p, vec3 r) {
     }
     if (tz < tx && r.z > 0.0) lit += vec3(0.95, 0.25, 0.75) * smoothstep(0.5, 0.3, abs(hit.x - 3.6)) * step(hit.y, 1.3) * 0.8;
     if (t < tc) return (wall * uLight + lit * mix(0.12, 1.0, uLight));
+    vec3 ceil = p + r * (${f(TUBES.y)} / up);
+    vec3 col = vec3(0.045, 0.075, 0.068);
+    float tubes = 0.0;
+    ${TUBES.z.map((z) => `tubes += smoothstep(0.17, 0.045, abs(ceil.z - ${f(z)}));`).join('\n    ')}
+    float gap = 0.0;
+    ${TUBES.x.map((x) => `gap += smoothstep(${f(TUBES.len / 2 + 0.05)}, ${f(TUBES.len / 2 - 0.05)}, abs(ceil.x - ${f(x)}));`).join('\n    ')}
+    tubes *= min(gap, 1.0);
     return col * uLight + vec3(1.75, 2.0, 1.9) * tubes * uLight;
 }
 
@@ -115,6 +129,7 @@ float neon(vec3 p, vec3 r) {
     vec3 hit = p + r * ((-${f(ROOM.z)} - p.z) / r.z);
     float wide = smoothstep(${f(SIGN.w / 2 + 0.6)}, ${f(SIGN.w / 2 - 1.1)}, abs(hit.x));
     float tall = smoothstep(${f(LED.y - 0.5)}, ${f(LED.y + 0.3)}, hit.y) * smoothstep(${f(SIGN.y + SIGN.h / 2 + 0.7)}, ${f(SIGN.y)}, hit.y);
+    if (wide * tall <= 0.0) return 0.0;
     float dash = noise(vec2(p.x * 2.2 + uTime * 0.12, p.z * 13.0 - uTime * 0.45)) * 0.65 + noise(vec2(p.x * 5.0 - uTime * 0.2, p.z * 27.0)) * 0.35;
     return wide * tall * smoothstep(0.50, 0.68, dash);
 }
@@ -132,18 +147,6 @@ void main() {
     float cloud = noise(p * 1.5 + vec2(uTime * 0.05, -uTime * 0.04)) * 0.6 + noise(p * 4.0 - uTime * 0.07) * 0.4;
     vec3 murk = mix(vec3(0.040, 0.150, 0.098), vec3(0.098, 0.265, 0.155), cloud);
     murk = mix(murk, vec3(0.20, 0.03, 0.02), uOmen * 0.55);
-    float foam = 0.0;
-    float air = 0.0;
-    for (int i = 0; i < ${BUBBLES.length}; i++) {
-        vec3 b = uBubbles[i];
-        vec2 d = p - b.xy;
-        float near = exp(-dot(d, d) * 6.5) * b.z;
-        air += near;
-        if (near > 0.02) {
-            vec2 q = p * 25.0 + normalize(d + 1e-4) * -uTime * 2.6;
-            foam += smoothstep(0.60, 0.80, froth(q)) * near;
-        }
-    }
     for (int i = 0; i < ${CHURNS}; i++) {
         vec4 c = uChurns[i];
         if (c.w <= 0.0) continue;
@@ -191,12 +194,14 @@ function grit(): THREE.DataTexture {
 export class Water {
     readonly mesh: THREE.Mesh;
     private readonly ripples = Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, 99, 0));
+    /** 給著色器的：那一圈多大、剩多強先算好，還在的排前面 */
+    private readonly rings = Array.from({ length: RIPPLES }, () => new THREE.Vector4());
     private readonly churns = Array.from({ length: CHURNS }, () => new THREE.Vector4());
     private readonly uniforms = {
         uTime: { value: 0 },
         uLight: { value: 1 },
         uOmen: { value: 0 },
-        uRipples: { value: this.ripples },
+        uRipples: { value: this.rings },
         uChurns: { value: this.churns },
         uBubbles: { value: BUBBLES.map((b) => new THREE.Vector3(b.x, b.z, 1)) },
         uGrit: { value: grit() },
@@ -243,6 +248,9 @@ export class Water {
             r.z += dt;
             if (r.z > 4) r.w = 0;
         }
+        let n = 0;
+        for (const r of this.ripples) if (r.w > 0) this.rings[n++]!.set(r.x, r.y, r.z * RING_PACE, r.w * Math.exp(-r.z * 1.5));
+        if (n < RIPPLES) this.rings[n]!.w = 0;
         for (const c of this.churns) {
             c.z += dt;
             if (c.z > CHURN_S) c.w = 0;
