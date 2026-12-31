@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import type { RodId } from '../engine/balance.ts';
 import type { FlairId } from '../engine/deeds.ts';
+import { charmModel } from './charms.ts';
 import { floatModel } from './floats.ts';
 import { watchSample } from './hand.ts';
 import { finish, framed, snapshot, studio } from './kit.ts';
 import { rodSample } from './tackle.ts';
 
-export type Shown = { kind: 'float'; id: FlairId<'float'> } | { kind: 'paint'; id: FlairId<'paint'>; rod: RodId } | { kind: 'watch'; id: FlairId<'watch'> };
+export type Shown = { kind: 'float'; id: FlairId<'float'> } | { kind: 'paint'; id: FlairId<'paint'>; rod: RodId } | { kind: 'charm'; id: Exclude<FlairId<'charm'>, 'plain'> } | { kind: 'watch'; id: FlairId<'watch'> };
 
 /** 浮標又細又長：小圖裡拍胖一點才看得出是哪一支 */
 const PLUMP = 1.5;
@@ -22,6 +23,11 @@ function model(what: Shown): THREE.Object3D {
             return float;
         }
         case 'paint': return rodSample(what.rod, what.id);
+        case 'charm': {
+            const charm = charmModel(what.id);
+            charm.rotation.y = 0.35;
+            return charm;
+        }
         case 'watch': {
             const watch = watchSample(what.id);
             watch.rotation.set(1.05, 0.36, 0, 'XYZ');

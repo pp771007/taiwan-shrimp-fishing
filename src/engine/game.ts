@@ -8,7 +8,7 @@ import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind, 
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { GRILL_ROOM } from './grill.ts';
 import { CLOSET, PLAIN, wearKey, type Look, type Me, type Wear, type WearKind } from './look.ts';
-import { WAITS, WAY_IDS, feastReady, lacking, offers, skinKey, type FeastId, type Trade, type WayId } from './ways.ts';
+import { WAITS, WAY_IDS, feastReady, lacking, offers, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
@@ -84,7 +84,7 @@ export interface Save {
     /** 集點卡蓋了幾格 */
     stamps: number;
     /** 夾娃娃機連續夾空幾次 */
-    clawMiss: number;
+    clawPaid: number;
     /** 還沒領的獎，先拿到的在前面 */
     prizes: Prize[];
 }
@@ -102,7 +102,9 @@ export type Prize =
     /** 新開放的地方 */
     | { kind: 'open'; ways: readonly WayId[] }
     /** 集點、夾娃娃、換蝦、過節拿到的東西 */
-    | { kind: 'thing'; from: WayId | FeastId; things: readonly Skin[] };
+    | { kind: 'thing'; from: WayId | FeastId; things: readonly Skin[] }
+    /** 夾到餌料、飲料 */
+    | { kind: 'snack'; good: Good };
 /** 這個獎領下去，多少錢、哪幾罐飲料 */
 export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } {
     switch (p.kind) {
@@ -113,7 +115,7 @@ export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } 
             return { coins, drinks };
         }
         case 'match': return { coins: MATCH_PRIZE, drinks: [] };
-        case 'king': case 'grill': case 'deeds': case 'open': case 'thing': return { coins: 0, drinks: [] };
+        case 'king': case 'grill': case 'deeds': case 'open': case 'thing': case 'snack': return { coins: 0, drinks: [] };
     }
 }
 
@@ -192,7 +194,7 @@ export function newSave(): Save {
         closet: [],
         ways: [],
         stamps: 0,
-        clawMiss: 0,
+        clawPaid: 0,
         prizes: [],
     };
 }
@@ -406,6 +408,11 @@ export class Game {
         if (prize.kind === 'match') save.stats.earned += coins;
         for (const d of drinks) save.drinks[d] = (save.drinks[d] ?? 0) + 1;
         if (prize.kind === 'thing') save.closet.push(...prize.things.map(skinKey).filter((k) => !save.closet.includes(k)));
+        if (prize.kind === 'snack') {
+            const snack = goodOf(prize.good).snack!;
+            if ('bait' in snack) save.baits[snack.bait] = (save.baits[snack.bait] ?? 0) + snack.n;
+            else save.drinks[snack.drink] = (save.drinks[snack.drink] ?? 0) + snack.n;
+        }
         return prize;
     }
 
@@ -451,19 +458,27 @@ export class Game {
         save.prizes.push({ kind: 'thing', from: 'trade', things: [t.get] });
         return true;
     }
-    /** 再幾次保證夾到；1 是這一次就保證 */
-    get clawLeft(): number {
-        return Math.max(1, CLAW.sure - this.save.clawMiss);
+    /** 現在投到多少算保夾 */
+    get clawSure(): number {
+        return snacksIn(this.save) ? CLAW.snackSure : CLAW.sure;
     }
-    payClaw(): boolean {
-        if (!this.save.ways.includes('claw') || !lacking(this.save, 'claw').length || !this.pay(CLAW.price)) return false;
-        this.save.clawMiss++;
+    /** 離保夾還差多少；0 就是不用再付錢，強爪夾到出貨為止 */
+    get clawLeft(): number {
+        return Math.max(0, this.clawSure - this.save.clawPaid);
+    }
+    /** 投幣。`rest`：一次補到保夾 */
+    payClaw(rest = false): boolean {
+        const { save, clawLeft: left } = this;
+        const price = rest ? left : Math.min(CLAW.price, left);
+        if (!save.ways.includes('claw') || !this.pay(price)) return false;
+        save.clawPaid += price;
         return true;
     }
-    /** 夾到了。投幣的時候就先算夾空，夾到才歸零：夾到一半關掉網頁，保證的次數不會少算 */
-    clawed(item: Skin): void {
-        this.save.clawMiss = 0;
-        this.save.prizes.push({ kind: 'thing', from: 'claw', things: [item] });
+    /** 掉進洞裡了 */
+    clawed(good: Good): void {
+        this.save.clawPaid = 0;
+        const { skin } = goodOf(good);
+        this.save.prizes.push(skin ? { kind: 'thing', from: 'claw', things: [skin] } : { kind: 'snack', good });
     }
 
     /** 刷池子換半小時 */

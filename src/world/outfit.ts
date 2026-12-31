@@ -44,8 +44,8 @@ export interface Lower {
     /** 褲管，跟袖子一樣算：胯下 0、腳踝 1。`null`：只有裙子 */
     pants: Cut | null;
     socks: { top: number; r: number; dye: (t: number, a: number) => Tint } | null;
-    /** `mark`：鞋子上配的第二個顏色 */
-    shoes: { id: ShoesId; color: string };
+    /** `claws`：布偶裝的腳，毛拖鞋不做耳朵，做爪子 */
+    shoes: { id: ShoesId; color: string; claws?: string };
     gloves: { id: GlovesId; color: string };
     trim?: ((b: Batch) => void) | undefined;
 }

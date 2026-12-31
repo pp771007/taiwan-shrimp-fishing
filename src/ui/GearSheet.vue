@@ -18,9 +18,9 @@ const s = useSession();
 const { g } = s;
 type Shelf = 'bait' | 'rod' | 'hook' | 'rig';
 /** 只換樣子的：做到成就才有，不用錢 */
-type Dress = 'float' | 'paint';
+type Dress = 'float' | 'paint' | 'charm';
 type Tab = Shelf | Dress;
-const TABS: { id: Tab; name: string }[] = [{ id: 'bait', name: '餌' }, { id: 'rod', name: '竿' }, { id: 'hook', name: '鉤' }, { id: 'rig', name: '釣組' }, { id: 'float', name: '浮標' }, { id: 'paint', name: '花色' }];
+const TABS: { id: Tab; name: string }[] = [{ id: 'bait', name: '餌' }, { id: 'rod', name: '竿' }, { id: 'hook', name: '鉤' }, { id: 'rig', name: '釣組' }, { id: 'float', name: '浮標' }, { id: 'paint', name: '花色' }, { id: 'charm', name: '吊飾' }];
 
 interface Row {
     id: string;
@@ -44,7 +44,7 @@ const rowsOf = (id: Shelf): Row[] => {
 };
 const shelves = computed(() => new Map<Tab, Row[]>((['bait', 'rod', 'hook', 'rig'] as const).map((id) => [id, rowsOf(id)])));
 /** 整頁都還用不到的先不放：第一次打開只有餌跟竿，名次上去、拿到第一個獎品才多出來 */
-const tabs = computed(() => TABS.filter(({ id }) => (id === 'float' || id === 'paint' ? g.value.earned.length > 0 : shelves.value.get(id)!.some((r) => r.price > 0 && !locked(r)))));
+const tabs = computed(() => TABS.filter(({ id }) => (id === 'charm' ? g.value.save.closet.some((k) => k.startsWith('charm:')) : id === 'float' || id === 'paint' ? g.value.earned.length > 0 : shelves.value.get(id)!.some((r) => r.price > 0 && !locked(r)))));
 const tab = ref<Tab>('bait');
 /** 還沒拿到的寫怎麼拿；藏起來的只掛一個問號，樣子跟名字都不講 */
 const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
@@ -56,7 +56,7 @@ const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
     if (way && !has && !isOpen(g.value.save, way)) return [];
     return [{ skin, name, has, using: s.wearing(skin), secret: !has && !!deed?.hidden, deed: has ? undefined : deed, how: way && !has ? wayTo(way, skin) : undefined }];
 });
-const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint') }));
+const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint'), charm: looksOf('charm') }));
 const locked = (r: Row) => !r.has && r.fromRank > g.value.save.rank;
 const lack = (r: Row) => r.price - g.value.save.coins;
 const buy = (r: Row) => {
@@ -76,7 +76,7 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
         </div>
 
         <Pages v-slot="{ page: { id } }" v-model="tab" :pages="tabs">
-        <div v-if="id === 'float' || id === 'paint'" class="body">
+        <div v-if="id === 'float' || id === 'paint' || id === 'charm'" class="body">
             <div v-for="r in looks[id]" :key="r.skin.id" class="line" :class="{ using: r.using }">
                 <template v-if="r.secret"><b class="pack secret" role="img" aria-label="還有一個不說">？</b></template>
                 <template v-else>

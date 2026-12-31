@@ -87,6 +87,7 @@ export const ICONS: Record<string, string> = {
     right: p('M6 18h19V8l18 16-18 16V30H6z', '#ffd23f'),
     up: p('M18 42V23H8L24 5l16 18H30v19z', '#ffd23f'),
     // 夾娃娃機的爪子夾著一個禮盒
+    eye: p('M4 24C12 11 36 11 44 24 36 37 12 37 4 24z', '#fffdf4') + c(24, 24, 8, '#3a78b8') + dot(24, 24, 3.6, '#17110f') + dot(27, 21, 1.8, '#fff'),
     claw: l('M24 3v9', INK, 4) + p('M17 10h14v7H17z', '#ff5fa0') + p('M13 27h22v17H13z', '#5fc3ff') + l('M24 27v17M13 34h22', '#fff8e7', 3) + l('M19 17C7 20 7 30 14 34M29 17c12 3 12 13 5 17', INK, 7) + l('M19 17C7 20 7 30 14 34M29 17c12 3 12 13 5 17', '#dfe6e8', 3),
     // 集點卡：六格，蓋了三個紅章
     card: p('M4 9h40v30H4z', '#fff8e7') + s('M5.400 10.400h37.200v6H5.400z', '#1f8a63') + [12, 24, 36].map((x) => dot(x, 23, 4.200, '#e0372c') + `<circle cx="${x}" cy="33" r="3.600" fill="none" stroke="#c8b694" stroke-width="1.600"/>`).join(''),

@@ -159,3 +159,11 @@
 - 水泡區、水溫：<https://www.dcard.tw/f/talk/p/241558343>
 - 術語（炒米粉、放槍、穩訊）：<https://www.setn.com/News.aspx?NewsID=358954>
 - 豬肉餌、魚腸、赤尾青比較：<https://www.mobile01.com/topicdetail.php?f=579&t=2077822>
+
+## 夾娃娃機
+
+- 規範：累計投入的錢不可以歸零，保夾上限 990 元，獎品市價不能低於保夾的七成：<https://www.cna.com.tw/news/afe/201807180285.aspx>、<https://www.ctee.com.tw/news/20241217701073-431401>
+- 保夾通常抓進貨單價的三倍以內：<https://hanfunlife.com/how-to-invest-claw-machine/>
+- 機台的樣子（黃色方鐵櫃、彩色燈箱、直條跑馬燈、雷射反光背板、粉紅檯面、右邊凸出來的投幣箱）：看了三十幾支台灣影片的截圖，例如 <https://www.youtube.com/watch?v=GCs6h_6eyww>、<https://www.youtube.com/watch?v=XKHc9N394Y4>、<https://www.youtube.com/watch?v=bdosRdinbkk>
+- 操作參考的遊戲：<https://roycho.itch.io/infinite-claw>（搖桿加紅鈕）、<https://skillcoding.com/claw/>（切視角）
+- 裡面的動物帽、布偶裝、毛拖鞋、鯊魚襪：照 YouTube 上真人穿戴、開箱的截圖做

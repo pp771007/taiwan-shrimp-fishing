@@ -179,6 +179,31 @@ const SHOES: Record<Exclude<ShoesId, 'slippers'>, Cobbler> = {
         b.add(o.shaft!((t) => 0.05 + 0.003 * smooth01((0.9 - t) * 10), c), c, {}, 'plastic');
         laces(b, at, dark, 0.012, 5);
     },
+    // 毛毛的兔子拖鞋：包住前腳，兩隻耳朵往後倒
+    bunny(b, c, side, o, at) {
+        const [fur, pink] = [mix(c, '#ffffff', 0.12), '#ffb3c6'];
+        b.add(slab(0.122, 0.216, 0.018), mix(c, '#000000', 0.25), at());
+        b.add(upper(side, 0.124, 0.22, lastOf(0.066, 0.08), () => fur, 0.012), fur, at());
+        // 一撮一撮的毛
+        for (let i = 0; i < 46; i++) {
+            const [a, v] = [i * 2.39996, 0.12 + 0.8 * ((i * 0.618) % 1)];
+            const [x, z] = [Math.sin(a) * 0.056 * Math.sqrt(1 - v * v), 0.048 + Math.cos(a) * 0.058 * Math.sqrt(1 - v * v)];
+            b.add(ball(0.0145, 7), i % 3 ? fur : mix(fur, '#ffffff', 0.3), at(0.016 + v * 0.068, z, x));
+        }
+        for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; b.add(ball(0.015, 8), i % 2 ? fur : mix(fur, '#ffffff', 0.3), at(0.088, -0.034 + Math.cos(a) * 0.044, Math.sin(a) * 0.043)); }
+        const { claws } = o.shoes as Lower['shoes'];
+        if (claws) {
+            for (const x of [-0.034, 0, 0.034]) b.add(new THREE.ConeGeometry(0.0095, 0.032, 10).rotateX(Math.PI / 2 + 0.25), claws, at(0.026, 0.118 - Math.abs(x) * 0.25, x), 'plastic');
+            return;
+        }
+        for (const s of [-1, 1]) {
+            const ear = { ...at(0.108, 0.012, s * 0.026), rx: -0.95, rz: s * -0.24 };
+            b.add(ball(0.021, 12).scale(0.85, 2.1, 0.42), fur, ear);
+            b.add(ball(0.013, 10).scale(0.85, 2.3, 0.4).translate(0, 0.002, 0.0055), pink, ear);
+            b.add(ball(0.0072, 9), '#17110f', at(0.066, 0.108, s * 0.026), 'plastic');
+        }
+        b.add(ball(0.0085, 10).scale(1.3, 0.85, 0.8), pink, at(0.052, 0.119));
+    },
     embroidered(b, c, side, o, at) {
         b.add(slab(0.096, 0.198, 0.012), '#f6f1e2', at());
         b.add(bare(side).scale(0.82, 0.74, 0.88), o.sock ?? o.skin, at(0.012, -0.004), 'skin');

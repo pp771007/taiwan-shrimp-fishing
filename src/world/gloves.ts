@@ -48,6 +48,19 @@ export function glove(b: Batch, id: GlovesId, color: string, skin: string, line:
             palm(0.0432, (z) => (z > 0.38 ? skin : z > 0.28 ? dark : color));
             cuff(0.84, () => 0.0395, (v) => (v > 0.2 && v < 0.6 ? dark : color));
             return;
+        case 'paw': {
+            // 毛毛的貓掌：四根短短的指頭，掌心一大四小的肉球
+            palm(0.054);
+            cuff(0.76, (v) => 0.047 + 0.006 * Math.sin(v * Math.PI), (v) => (v < 0.22 ? mix(color, '#ffffff', 0.35) : color));
+            const put = (x: number, y: number, z: number) => { const p = new THREE.Vector3(x, y, z).applyQuaternion(face).add(hand); return { x: p.x, y: p.y, z: p.z }; };
+            for (const i of [-1.5, -0.5, 0.5, 1.5]) {
+                const [y, z] = [i * 0.0235, 0.044 - Math.abs(i) * 0.006];
+                b.add(ball(0.0185, 12), color, put(0, y, z));
+                for (const s of [-1, 1]) b.add(ball(0.0095, 10), '#ff9db4', put(s * 0.0125, y, z + 0.003), 'plastic');
+            }
+            for (const s of [-1, 1]) b.add(ball(0.024, 14), '#ff9db4', put(s * 0.033, 0, 0.004), 'plastic');
+            return;
+        }
         case 'pincer': {
             // 蝦子的大螯：兩片彎的夾子，下面那片小一點
             palm(0.046, undefined, 'plastic');

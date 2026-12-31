@@ -231,10 +231,12 @@ export const TRADE_FROM_CAUGHT = 120;
 /** 集點卡：買一小時蓋一格，集滿挑一件。老闆遞過來的時候已經蓋了三格 */
 export const CARD = { full: 6, gift: 3 } as const;
 /**
- * 夾娃娃機：一次多少錢、連續第幾次保證夾到。
- * 離盒子正中間 `holdM` 以內夾得回來，超過 `missM` 夾不起來；離洞口 `edgeM` 以內掉下來也算進洞
+ * 夾娃娃機：一次多少錢、投到多少就是強爪夾到出貨為止（保夾）。投的錢一直累計，夾到才重新算。
+ * 保夾跟著裡面的東西值多少走：衣服那些約 750，餌料、飲料約 110，都抓 1.3 倍上下
  */
-export const CLAW = { price: 100, sure: 8, holdM: 0.026, missM: 0.078, sureM: 0.16, edgeM: 0.05 } as const;
+export const CLAW = { price: 10, sure: 990, snackSure: 150 } as const;
+/** 獎品全部夾完就換成餌料、飲料：一盒幾份餌、幾罐飲料 */
+export const SNACK = { baits: { liver: 40, pork: 30, greenTail: 30, gut: 15, shrimpMeat: 15 } as Partial<Record<BaitId, number>>, cans: 2 } as const;
 /** 烤蝦吃飽：拉蝦快幾倍。線紅得慢一點的那種，數字再大也感覺不出來 */
 export const FED_LIFT = 1.5;
 /** 0–3 顆星各飽多久，只在釣的時候算 */

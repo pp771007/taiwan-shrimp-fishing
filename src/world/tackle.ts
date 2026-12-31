@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { RigId, RodId } from '../engine/balance.ts';
 import type { Flair, FlairId } from '../engine/deeds.ts';
+import { charmModel } from './charms.ts';
 import { FLOAT_TOP, floatModel } from './floats.ts';
 import { GRIP_R, Hand } from './hand.ts';
 import { ARTWORK, artOf } from './rod-art.ts';
@@ -266,6 +267,10 @@ export class Tackle {
     private rigId: RigId = 'pair';
     private paint: Paint = 'plain';
     private floatId: FlairId<'float'> = 'plain';
+    /** 握把前面掛的小東西，跟著竿子晃 */
+    private readonly charm = new THREE.Group();
+    private charmId: FlairId<'charm'> = 'plain';
+    private readonly trail = new THREE.Vector3();
 
     constructor() {
         this.rod = this.makeRod();
@@ -280,7 +285,7 @@ export class Tackle {
         this.bulb.position.y = FLOAT_TOP;
         this.bulb.renderOrder = 6;
         this.float.add(this.bulb);
-        this.root.add(this.rod.mesh, this.line.mesh, ...this.lower.map((l) => l.mesh), this.float, this.mirror, this.rig.root, this.hand.root, this.plug);
+        this.root.add(this.rod.mesh, this.line.mesh, ...this.lower.map((l) => l.mesh), this.float, this.mirror, this.rig.root, this.hand.root, this.plug, this.charm);
     }
 
     private makeRod(): BentTube {
@@ -296,6 +301,14 @@ export class Tackle {
 
     /** 顏色只畫在線上、咬餌只看浮標，被竿子擋住就等於沒有提示：擋到多少，竿子就淡多少。`on` 現在要不要看 */
     uncover(camera: THREE.Camera, on: 'line' | 'float' | null, dt: number): void {
+        const { charm, trail } = this;
+        if (this.charmId !== 'plain') {
+            charm.position.copy(this.points[GRIP_PARTS]!);
+            // 下面那頭慢半拍才跟上，看起來就在晃
+            trail.lerp(charm.position, 1 - Math.exp(-9 * dt));
+            const lag = trail.clone().sub(charm.position).clampLength(0, 0.05);
+            charm.rotation.set(-lag.z * 14, Math.atan2(camera.position.x - charm.position.x, camera.position.z - charm.position.z), lag.x * 14, 'ZXY');
+        }
         const goal = on ? 1 - (1 - ROD_GHOST) * Math.min(1, (on === 'line' ? this.lineHidden(camera) : this.floatHidden(camera)) / HIDDEN_MUCH) : 1;
         const { rodMat } = this;
         rodMat.opacity = chase(rodMat.opacity, goal, 14, dt);
@@ -343,8 +356,13 @@ export class Tackle {
         return sum / spots.length;
     }
 
-    equip(rod: RodId, rig: RigId, { float, paint, watch }: Flair): void {
+    equip(rod: RodId, rig: RigId, { float, paint, watch, charm }: Flair): void {
         this.hand.strap(watch);
+        if (charm !== this.charmId) {
+            this.charmId = charm;
+            this.charm.clear();
+            if (charm !== 'plain') this.charm.add(charmModel(charm));
+        }
         if (rod !== this.rodId || paint !== this.paint) {
             this.rodId = rod;
             this.paint = paint;
