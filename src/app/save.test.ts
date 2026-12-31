@@ -34,6 +34,14 @@ describe('帶走與放入存檔', () => {
         expect(cleanSave(old)!.fedMs).toBe(0);
     });
 
+    it('釣過蝦的舊存檔，烤蝦台直接開放；新的照存的', () => {
+        const old = { ...newSave(), grillOpen: undefined };
+        expect(cleanSave(old)!.grillOpen).toBe(false);
+        const stats = { ...old.stats, caught: 3 };
+        expect(cleanSave({ ...old, stats })!.grillOpen).toBe(true);
+        expect(cleanSave({ ...old, stats, grillOpen: false })!.grillOpen).toBe(false);
+    });
+
     it('沒領的獎關掉再開還在；看不懂的獎丟掉', () => {
         const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }, { kind: 'deeds', ids: ['first', 'dark'] }];
         expect(cleanSave({ ...newSave(), prizes: [...prizes, { kind: 'rank', rank: 99 }, { kind: 'ribbon', drink: 'tea', coins: 9e9 }, null] })?.prizes).toEqual(prizes);

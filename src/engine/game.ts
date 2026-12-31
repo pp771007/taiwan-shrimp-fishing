@@ -1,6 +1,6 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, DRINKS, DRINK_MS, FED_MS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, DRINKS, DRINK_MS, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
@@ -39,6 +39,8 @@ export interface Save {
     sip: { drink: DrinkId; leftMs: number } | null;
     /** 烤蝦吃飽還剩多久，釣的時候才算；時間到、換一張單都留著 */
     fedMs: number;
+    /** 烤蝦台開放了沒 */
+    grillOpen: boolean;
     dex: Partial<Record<SpeciesId, DexEntry>>;
     /** 這張單從開始到現在釣了多少 */
     trip: { g: number; count: number };
@@ -155,6 +157,7 @@ export function newSave(): Save {
         drinks: {},
         sip: null,
         fedMs: 0,
+        grillOpen: false,
         dex: {},
         trip: { g: 0, count: 0 },
         window: freshWindow(0),
@@ -197,7 +200,7 @@ export type GameEvent =
     | { type: 'stock'; ribbons: number }
     /** 新手期過了，蝦子開始有花招 */
     | { type: 'grown' }
-    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'fedEnd' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
+    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'fedEnd' | 'grillOpen' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
     | { type: 'matchEnd'; /** 哨音一響就比完了 */ atWhistle: boolean }
     /** 一小時滿了，榜上比的重量從頭算 */
     /** 一小時到了，或整張單的時間到了 */
@@ -382,7 +385,7 @@ export class Game {
         const prize = save.prizes.shift();
         if (!prize) return null;
         const { coins, drinks } = lootOf(prize);
-        save.coins += coins;
+        this.earn(coins);
         if (prize.kind === 'match') save.stats.earned += coins;
         for (const d of drinks) save.drinks[d] = (save.drinks[d] ?? 0) + 1;
         return prize;
@@ -417,7 +420,7 @@ export class Game {
 
     sell(): number {
         const { g, total } = this.quote();
-        this.save.coins += total;
+        this.earn(total);
         this.save.stats.earned += total;
         this.save.soldG += g;
         this.save.net = [];
@@ -427,7 +430,7 @@ export class Game {
     returnRemote(): number {
         if (this.save.remote !== 'held') return 0;
         this.save.remote = 'returned';
-        this.save.coins += REMOTE_REWARD;
+        this.earn(REMOTE_REWARD);
         this.award(this.save);
         return REMOTE_REWARD;
     }
@@ -810,6 +813,14 @@ export class Game {
         this.save.coins -= price;
         this.save.stats.spent += price;
         return true;
+    }
+
+    private earn(coins: number): void {
+        const { save } = this;
+        save.coins += coins;
+        if (save.grillOpen || save.coins < GRILL_FROM_COINS) return;
+        save.grillOpen = true;
+        this.out.push({ type: 'grillOpen' });
     }
 
     /** 這一小時結帳，重新開始秤 */

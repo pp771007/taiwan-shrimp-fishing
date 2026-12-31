@@ -2,12 +2,13 @@
 import { computed, onUnmounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { NPC_NAMES } from '../app/lines.ts';
+import { GRILL_FROM_COINS } from '../engine/balance.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
 import type { Place } from '../world/stroll.ts';
 import Icon from './Icon.vue';
 import WalkPad from './WalkPad.vue';
 import Words from './Words.vue';
-import { myTitle } from './text.ts';
+import { money, myTitle } from './text.ts';
 
 /** 自己在店裡走，走到空椅子旁邊就坐得下去 */
 const s = useSession();
@@ -76,6 +77,7 @@ const traits = computed(() => {
                 <div class="which"><b class="sign">{{ picked + 1 }} 號</b><span v-for="t in traits" :key="t" class="tape">{{ t }}</span></div>
                 <button class="btn red big wide" @click="act" @pointerup="second($event, act)">坐這裡</button>
             </div>
+            <div v-else-if="place === 'grill' && !g.save.grillOpen" class="paper foot"><p>存到 <Icon name="coin" />{{ money(GRILL_FROM_COINS) }}<br />就能烤蝦</p></div>
             <div v-else-if="place === 'grill' && !g.save.net.length" class="paper foot"><p><Words text="釣到蝦，再來烤。" /></p></div>
             <div v-else-if="place" class="paper foot"><button class="btn red big wide" @click="act" @pointerup="second($event, act)">{{ DO[place] }}</button></div>
             <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子坐下" /></p></div>
@@ -97,6 +99,8 @@ const traits = computed(() => {
 /* 只剪這張紙，不剪上面的鈕：鈕也跟著剪的話，瀏覽器第一次畫要多準備十幾種畫法，走到一半會頓 */
 .foot::after { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--grain), var(--yellow); clip-path: var(--cut); }
 .foot::before { content: ''; position: absolute; inset: 7px; border: 2.4px solid var(--red); border-radius: 180px 8px 220px 9px / 9px 160px 8px 180px; pointer-events: none; }
+/* 錢幣跟字一樣高 */
+.foot p .icon { display: inline-block; width: 1.2em; height: 1.2em; margin-right: 2px; vertical-align: -0.24em; }
 .foot p { color: var(--navy); font-size: 20px; line-height: 1.4; text-align: center; }
 .which { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding-inline: 4px; }
 .which b { --o: #fffbe0; margin-right: 6px; color: var(--red); font-size: 36px; line-height: 1.1; }

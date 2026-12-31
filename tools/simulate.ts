@@ -150,7 +150,7 @@ function career(skill: Skill, seed: number, onHour?: (hour: number, news: GameEv
         for (let r = was; r < save.rank; r++) climbed.push(`${RIVALS[r]!.name}@${hour}`);
         onHour?.(hour, game.drain());
         game.returnRemote();
-        if (save.ticketMs > 0 && !save.fedMs) grill(game, skill.stars);
+        if (save.ticketMs > 0 && save.grillOpen && !save.fedMs) grill(game, skill.stars);
         game.sell();
         low = Math.min(low, save.coins);
         const spare = () => save.coins - 1000;

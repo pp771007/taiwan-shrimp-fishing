@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
+import { GRILL_FROM_COINS, HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
 import { Game, featOf, newSave, standings, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
@@ -230,6 +230,19 @@ describe('釣', () => {
         expect(game.save.fedMs).toBe(HOUR_MS);
         game.save.fedMs = 20;
         expect(run(game, () => game.save.fedMs <= 0).filter((e) => e.type === 'fedEnd')).toHaveLength(1);
+    });
+
+    it('錢到過門檻一次，烤蝦台就一直開著，只講一次', () => {
+        const game = new Game({ ...newSave(), coins: GRILL_FROM_COINS - 1, net: netOf(['female', 50]) }, 1);
+        expect(game.save.grillOpen).toBe(false);
+        game.sell();
+        game.buyTicket(3);
+        expect(game.save.coins).toBeLessThan(GRILL_FROM_COINS);
+        game.save.coins = GRILL_FROM_COINS;
+        game.save.net = netOf(['female', 50]);
+        game.sell();
+        expect(game.save.grillOpen).toBe(true);
+        expect(game.drain().filter((e) => e.type === 'grillOpen')).toHaveLength(1);
     });
 
     it('吃飽了拉得快一截', () => {

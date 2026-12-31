@@ -210,6 +210,8 @@ export const DRINKS: readonly Drink[] = [
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 
+/** 身上的錢到過這麼多，烤蝦台就一直開著，花掉也不關 */
+export const GRILL_FROM_COINS = 3000;
 /** 烤蝦吃飽：拉蝦快幾倍。線紅得慢一點的那種，數字再大也感覺不出來 */
 export const FED_LIFT = 1.5;
 /** 0–3 顆星各飽多久，只在釣的時候算 */

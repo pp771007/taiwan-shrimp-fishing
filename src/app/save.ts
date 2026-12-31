@@ -104,6 +104,8 @@ export function cleanSave(raw: unknown): Save | null {
         sip: sipDrink ? { drink: sipDrink, leftMs: num(sip.leftMs, 0, 0, 1e6) } : null,
         // 舊存檔記的是幾顆星，飽到那張單結束
         fedMs: num(s.fedMs, FED_MS[Math.floor(num(s.fullness, 0, 0, 3))]!, 0, FED_MS[3]),
+        // 舊存檔已經用過烤蝦台了，不收回來
+        grillOpen: typeof s.grillOpen === 'boolean' ? s.grillOpen : num(stats.caught, 0) > 0,
         dex,
         trip: { g: num(trip.g, 0), count: num(trip.count, 0) },
         window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0), ribbons: Math.floor(num(window.ribbons, 0, 0, 3)), top: caught(window.top)[0] ?? null, before: num(window.before, num(best.g, 0)) },
