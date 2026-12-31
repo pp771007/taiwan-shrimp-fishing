@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRILL_FROM_COINS, HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
+import { DUEL_FROM_CAUGHT, GRILL_FROM_COINS, HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
 import { Game, featOf, newSave, standings, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
@@ -665,6 +665,13 @@ describe('鄰座的戰帖', () => {
         run(game, () => game.duel !== null, 20 * HOUR_MS);
         return game;
     };
+    it('釣過的還不夠多，沒有人來找你比', () => {
+        const caught = (n: number) => seated({ stats: { ...newSave().stats, caught: n }, ticketMs: 20 * HOUR_MS });
+        const came = (game: Game) => run(game, () => game.duel !== null || game.save.ticketMs <= 0, 21 * HOUR_MS).some((e) => e.type === 'duelAsk');
+        expect(came(caught(DUEL_FROM_CAUGHT - 1))).toBe(false);
+        expect(came(caught(DUEL_FROM_CAUGHT))).toBe(true);
+    });
+
     it('還沒回他蝦就來吃，他會等你忙完', () => {
         const game = asked();
         game.cast(...ahead(game), 1000);
