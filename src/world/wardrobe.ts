@@ -172,11 +172,11 @@ const CLOTHES = kept((l) => [l.top, l.topColor, l.skin].join(), (look) => {
     return { cloth, wear: clothes(cloth, look, SHIRTS[look.topColor]!) };
 });
 /** 頭髮、帽子、鬍子、眼鏡。眼鏡跟著眼睛的位置走 */
-const HEADWEAR = kept((l) => [l.shape, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat') !== null, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), (look) => {
+const HEADWEAR = kept((l) => [l.shape, l.skin, l.hair, l.hairColor, l.hat, l.hatColor, coverOf(l, 'hat') !== null, l.beard, l.glasses, l.glassesColor, l.eyeGap, l.eyeY].join(), (look) => {
     // 布偶裝連帽子一起
     const suited = coverOf(look, 'hat') !== null;
     const [b, skull, c, hat]: [Batch, Skull, string, Hat] = [new Batch(), new Skull(look.shape), HAIR_COLORS[look.hairColor]!, HAT[suited ? 'prawn' : look.hat](look.hatColor === AS_MADE ? undefined : DYES[look.hatColor])];
-    hair(b, skull, suited && look.hair !== 'none' ? 'short' : look.hair, c, hat.press);
+    hair(b, skull, suited && look.hair !== 'none' ? 'short' : look.hair, c, hat.press, SKINS[look.skin]!);
     if (suited) prawnHood(b);
     hat.put(b, skull);
     beard(b, skull, look.beard, c);

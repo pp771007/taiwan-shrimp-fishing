@@ -48,9 +48,10 @@ export interface Wear<T extends string = string> {
 export type WearKind = 'hair' | 'hat' | 'glasses' | 'top' | 'bottom' | 'socks' | 'shoes' | 'gloves';
 const wears = <T extends string>(list: readonly Wear<T>[]) => list;
 export const HAIRS = wears([
-    { id: 'short', name: '短髮' }, { id: 'side', name: '旁分' }, { id: 'part', name: '中分' }, { id: 'quiff', name: '飛機頭' }, { id: 'buzz', name: '平頭' }, { id: 'bowl', name: '西瓜皮' },
-    { id: 'spiky', name: '刺蝟頭' }, { id: 'perm', name: '電棒燙' }, { id: 'wolf', name: '狼尾' }, { id: 'bob', name: '鮑伯頭' }, { id: 'long', name: '長髮' },
-    { id: 'pony', name: '馬尾' }, { id: 'twin', name: '雙馬尾' }, { id: 'braid', name: '麻花辮' }, { id: 'bun', name: '丸子頭' }, { id: 'buns', name: '雙丸子' }, { id: 'none', name: '光頭' },
+    { id: 'short', name: '碎短髮' }, { id: 'side', name: '三七分' }, { id: 'part', name: '中分' }, { id: 'comma', name: '逗號瀏海' }, { id: 'crop', name: '法式短瀏海' }, { id: 'slick', name: '油頭' }, { id: 'quiff', name: '飛機頭' }, { id: 'buzz', name: '漸層平頭' },
+    { id: 'wool', name: '羊毛捲' }, { id: 'perm', name: '電棒燙' }, { id: 'spiky', name: '刺蝟頭' }, { id: 'wolf', name: '狼尾' }, { id: 'bowl', name: '西瓜皮' }, { id: 'none', name: '光頭' },
+    { id: 'bob', name: '鮑伯頭' }, { id: 'lob', name: '外翹短髮' }, { id: 'air', name: '空氣瀏海' }, { id: 'long', name: '旁分長髮' }, { id: 'layer', name: '八字瀏海' }, { id: 'wavy', name: '大波浪' },
+    { id: 'halfup', name: '公主頭' }, { id: 'lowpony', name: '低馬尾' }, { id: 'pony', name: '高馬尾' }, { id: 'twin', name: '雙馬尾' }, { id: 'braid', name: '麻花辮' }, { id: 'bun', name: '丸子頭' }, { id: 'buns', name: '雙丸子' },
     { id: 'mohawk', name: '龐克頭', price: 1200 }, { id: 'cornrow', name: '拳擊辮', price: 1500 }, { id: 'afro', name: '爆炸頭', way: 'claw' }, { id: 'hime', name: '姬髮式', way: 'card' }, { id: 'dreads', name: '雷鬼辮', way: 'trade' },
 ]);
 export const GLASSES = wears([
