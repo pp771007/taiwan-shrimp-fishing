@@ -47,9 +47,11 @@ const TAP_PX = 44;
 const TAP_REACH_M = 30;
 /** 坐下去的時候，鏡頭離眼睛這麼近就不畫自己 */
 const INSIDE_M = 0.9;
-/** 鏡頭離目的地這麼近就算到了 */
-const ARRIVED_M = 1e-4;
-const ARRIVED_DEG = 0.003;
+/** 鏡頭最後一小段一秒至少走幾公尺、收幾度：每一格不到半個畫素 */
+const HOME_M = 0.015;
+const HOME_DEG = 0.8;
+/** 還差 `far`，這一格該走幾成；差不到一格的份就直接到 */
+const homing = (far: number, speed: number, dt: number): number => (far > 0 ? Math.min(1, (speed * dt) / far) : 1);
 /** 走路時鏡頭擦過坐著的人，這麼近就先不畫，不然整個畫面都是他的後腦勺 */
 const BRUSH_M = 0.95;
 /** 坐著的人頭多高 */
@@ -239,6 +241,7 @@ export class World {
     private readonly mirror = new Mirror();
     /** 鏡頭停住的時候，不會動的只拍一次 */
     private readonly plate: Plate;
+    private pasted = false;
     /** 這台照鏡子太吃力，整場都用不會動的玻璃 */
     private dull = false;
     /** 離鏡頭太近、這一格不畫的人 */
@@ -1067,6 +1070,11 @@ export class World {
         this.mirror.tick(dt, this.camera.position);
         this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs, () => this.plate.draw(this.renderer, this.scene, this.camera, this.hemi.intensity + this.warm.intensity * 100));
         if (this.mirror.live) this.plate.skip();
+        // 貼上底片以後只要畫一半的東西，不可以跟之前的混在一起算
+        if (this.plate.live !== this.pasted) {
+            this.pasted = this.plate.live;
+            this.remeasure();
+        }
     }
 
     private brushPast(): readonly THREE.Object3D[] {
@@ -1275,15 +1283,10 @@ export class World {
             pose.look.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(want.pos.distanceTo(want.look)).add(pose.pos);
             pose.fov = lerp(hop.fov, want.fov, e);
         } else {
-            pose.pos.lerp(want.pos, k);
-            pose.look.lerp(want.look, k);
-            pose.fov = lerp(pose.fov, want.fov, k);
-            // 差不到十分之一個畫素就直接到，不然永遠差一點點、停不下來
-            if (pose.pos.distanceToSquared(want.pos) < ARRIVED_M ** 2 && pose.look.distanceToSquared(want.look) < ARRIVED_M ** 2 && Math.abs(pose.fov - want.fov) < ARRIVED_DEG) {
-                pose.pos.copy(want.pos);
-                pose.look.copy(want.look);
-                pose.fov = want.fov;
-            }
+            // 越近走越慢的話，最後一公釐要走一秒，看不出在動卻一直停不下來，底片就貼不上去。所以至少走這麼快
+            pose.pos.lerp(want.pos, Math.max(k, homing(pose.pos.distanceTo(want.pos), HOME_M, dt)));
+            pose.look.lerp(want.look, Math.max(k, homing(pose.look.distanceTo(want.look), HOME_M, dt)));
+            pose.fov = lerp(pose.fov, want.fov, Math.max(k, homing(Math.abs(pose.fov - want.fov), HOME_DEG, dt)));
         }
         if (this.snap || hop?.done === 1) this.hop = null;
         this.snap = false;
