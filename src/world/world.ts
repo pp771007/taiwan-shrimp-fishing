@@ -33,7 +33,7 @@ const GRILL_LIE_Y = GRILL.top + 0.082;
 const GRILL_SEE_M = 0.29;
 
 /** 夾娃娃機的玻璃有多寬（一半） */
-const CLAW_HALF_M = 0.44;
+const CLAW_HALF_M = 0.41;
 export type View = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'claw';
 const TITLE_EYE = { x: 0.35, z: 4.75 };
 /** 橫著拿的手機高度到這裡為止，成績單放右邊（CatchCard.vue 的 @media） */
@@ -1127,7 +1127,7 @@ export class World {
             this.want.fov = tall ? Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(this.height / (2 * far * perM)))) : 44;
         } else if (this.view === 'claw') {
             // 從斜上方看進玻璃裡，前後才分得出來。整台的寬度要放得進畫面
-            pos.set(CLAW_AT.x, FLOOR_Y + 1.58, CLAW_AT.z - (tall ? 1.75 : 1.5));
+            pos.set(CLAW_AT.x, FLOOR_Y + 1.7, CLAW_AT.z - (tall ? 1.75 : 1.5));
             look.set(CLAW_AT.x, FLOOR_Y + (tall ? 0.9 : 1.08), CLAW_AT.z);
             const wide = THREE.MathUtils.radToDeg(2 * Math.atan((CLAW_HALF_M / (1.75 - 0.4)) * (this.height / this.width)));
             this.want.fov = tall ? Math.min(76, Math.max(46, wide)) : 46;

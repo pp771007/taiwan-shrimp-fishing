@@ -1,8 +1,10 @@
 /** 畫面上的數字怎麼寫 */
-import { JIN_G, LIANG_PER_JIN, RIVALS } from '../engine/balance.ts';
+import { JIN_G, LIANG_PER_JIN, RIVALS, speciesOf } from '../engine/balance.ts';
 import { flairName, isFlair, type Skin } from '../engine/deeds.ts';
 import type { Save } from '../engine/game.ts';
-import { CLOSET, type Wear } from '../engine/look.ts';
+import { CLOSET, type Way, type Wear } from '../engine/look.ts';
+import { NPC_NAMES } from '../app/lines.ts';
+import { TRADES, skinKey } from '../engine/ways.ts';
 import type { PersonId } from '../world/people.ts';
 
 export const money = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -26,6 +28,19 @@ export const FED_FOR = ['', '半小時', '一小時', '兩小時'] as const;
 
 /** 浮標、稱號、帽子……叫什麼 */
 export const skinName = (skin: Skin) => (isFlair(skin) ? flairName(skin) : (CLOSET[skin.kind] as readonly Wear[]).find((x) => x.id === skin.id)!.name);
+
+/** 不用錢買的東西去哪裡拿 */
+export function wayTo(way: Way, skin: Skin): string {
+    const t = TRADES.find((x) => skinKey(x.get) === skinKey(skin));
+    switch (way) {
+        case 'claw': return '夾娃娃機裡夾得到';
+        case 'card': return '集點卡集滿換得到';
+        case 'trade': return t ? `拿 ${t.count} 隻${speciesOf(t.want).name}跟${NPC_NAMES[t.who]}換` : '';
+        case 'newyear': return '過年那幾天來玩就有';
+        case 'dragonboat': return '端午節那幾天來玩就有';
+        case 'moon': return '中秋節那幾天來玩就有';
+    }
+}
 
 /** 榜上的人用誰的臉。阿哲與小雯是兩個人 */
 export const rivalFaces = (id: string): PersonId[] => (id === 'couple' ? ['him', 'her'] : [id as PersonId]);

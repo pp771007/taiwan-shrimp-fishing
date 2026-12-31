@@ -5,6 +5,15 @@ import type { NpcId } from '../engine/game.ts';
 /** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、鎮店蝦、下戰帖、比輸你、比贏你、垃圾車來了、別人喊垃圾車的時候接一句 */
 /** `crowned`、`reign`：蝦王賽你拿冠軍、他拿冠軍 */
 export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat' | 'truck' | 'trash' | 'crowned' | 'reign';
+/** 拿到蝦的人說的一句 */
+export const THANKS: Partial<Record<NpcId, string>> = {
+    uncle: '這支我削了一個月，你拿去。',
+    her: '我阿嬤繡的，要愛惜喔。',
+    him: '蛋給她，褲子給你。',
+    chef: '這隻的螯不能煮，給你戴。',
+    teacher: '去越南玩買的，你穿比較好看。',
+    rider: '編了三個小時，換你帥。',
+};
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {

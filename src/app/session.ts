@@ -2,23 +2,24 @@
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
 import { TRIP_S, route } from '../audio/truck.ts';
-import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { CARD, HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
 import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { Grill, isPretty, sideLook } from '../engine/grill.ts';
-import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
+import { CLOSET, coverOf, put, rolledUp, wearOf, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import { Claw } from '../engine/claw.ts';
-import { lacking } from '../engine/ways.ts';
+import { lacking, type Trade } from '../engine/ways.ts';
 import { Rng } from '../engine/rng.ts';
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
-import { portrait, type PersonId } from '../world/people.ts';
+import { portrait, type Crop, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import { SHOW_MS, type Stage } from '../world/pour.ts';
 import { showcase, type Shown } from '../world/showcase.ts';
 import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
+import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
 import { Darkroom } from './darkroom.ts';
 import { BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
@@ -27,7 +28,9 @@ import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
 export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'claw' | 'chore';
-export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
+export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match' | 'card' | 'trade';
+/** 一件衣服拍哪裡才看得出來 */
+const SHOT_OF: Record<WearKind, Crop> = { hair: 'hair', hat: 'face', glasses: 'cheek', top: 'body', bottom: 'legs', socks: 'feet', shoes: 'feet', gloves: 'hands' };
 export type Modal =
     | { kind: 'ticketEnd'; hour: HourResult }
     | { kind: 'hour'; hour: HourResult }
@@ -298,11 +301,20 @@ export class Session {
         this.pulse -= dt;
         if (this.pulse <= 0) {
             this.pulse = PULSE_S;
-            this.game.late = new Date().getHours() < LATE_TILL;
+            this.calendar();
             this.tune();
             this.touch();
         }
     };
+
+    /** 現在幾點、是不是過節，還有什麼東西到了該開放的時候 */
+    private calendar(): void {
+        const { game } = this;
+        const now = new Date();
+        game.late = now.getHours() < LATE_TILL;
+        game.season = feastOf(now);
+        game.unlock();
+    }
 
     /** 有紙、有框蓋在上面：底下的畫面用手指按不到，鍵盤也不能動到 */
     get covered(): boolean {
@@ -594,7 +606,7 @@ export class Session {
         const { coins, drinks } = lootOf(prize);
         this.incoming.value = { coins, drinks: drinks.length };
         this.audio.play(grand ? 'unveil' : 'gift');
-        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' || prize.kind === 'grill' ? 'rank' : 'king');
+        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' || prize.kind === 'grill' || prize.kind === 'open' || prize.kind === 'thing' ? 'rank' : 'king');
         buzz(grand ? [30, 60, 40, 40, 160] : 30);
         this.persist();
         this.touch();
@@ -1040,7 +1052,8 @@ export class Session {
         this.paid(this.game.buyWear(kind, item));
     }
     putOn(kind: WearKind, id: string): void {
-        this.game.dress({ ...this.game.save.me.look, [kind]: id } as Look);
+        const { me, before } = this.game.save;
+        this.game.dress(put(me.look, kind, id, before));
         this.audio.play('equip');
         this.syncMe();
         this.persist();
@@ -1059,6 +1072,7 @@ export class Session {
     }
     wearing({ kind, id }: Skin): boolean {
         const { me, flair } = this.g.value.save;
+        if (!(kind in flair) && coverOf(me.look, kind as WearKind)) return false;
         return ({ ...me.look, ...flair } as Record<string, unknown>)[kind] === id;
     }
     private syncMe(): void {
@@ -1143,10 +1157,33 @@ export class Session {
     }
 
     buyTicket(hours: number): void {
-        if (this.paid(this.game.buyTicket(hours))) this.toSeats();
+        if (!this.paid(this.game.buyTicket(hours))) return;
+        this.toSeats();
+        this.stamped();
     }
     renew(): boolean {
-        return this.paid(this.game.renew());
+        const ok = this.paid(this.game.renew());
+        if (ok) this.stamped();
+        return ok;
+    }
+    /** 集點卡剛蓋了一格 */
+    private stamped(): void {
+        const { save } = this.game;
+        if (!save.ways.includes('card') || !lacking(save, 'card').length) return;
+        this.audio.play('stamp');
+        this.note(save.stamps < CARD.full ? `集點 ${save.stamps} / ${CARD.full}` : '集滿了，到櫃台挑一件', 'card');
+    }
+    /** 集滿挑一件、拿蝦換一件：東西馬上拿出來 */
+    redeem(item: Skin): void {
+        if (this.game.redeem(item)) this.hand();
+    }
+    trade(t: Trade): void {
+        if (this.game.trade(t)) this.hand();
+    }
+    private hand(): void {
+        this.sheet.value = null;
+        this.persist();
+        for (const prize of this.game.save.prizes) this.push({ kind: 'prize', prize, key: ++this.key });
     }
     /** 老闆在秤蝦、拿錢 */
     readonly dealing = ref(false);
@@ -1301,7 +1338,7 @@ export class Session {
     }
     /** 投幣。保證夾到的那一次，爪子特別牢 */
     payClaw(): void {
-        const sure = this.game.clawLeft === 0;
+        const sure = this.game.clawLeft === 1;
         const { claw } = this;
         if (!claw || claw.busy || !claw.boxes.length) return;
         if (this.paid(this.game.payClaw(), 'coin')) claw.start(sure);
@@ -1310,8 +1347,7 @@ export class Session {
     clawed(item: Skin): void {
         this.game.clawed(item);
         this.stockClaw();
-        this.persist();
-        this.push({ kind: 'prize', prize: this.game.save.prizes[0]!, key: ++this.key });
+        this.hand();
     }
     leaveClaw(): void {
         this.go('seats');
@@ -1350,6 +1386,7 @@ export class Session {
         this.game = new Game(save, crypto.getRandomValues(new Uint32Array(1))[0]!);
         this.g.value = this.game;
         this.world.setGame(this.game);
+        this.claw = null;
         this.syncTv();
         this.syncMe();
         this.persist();
@@ -1369,10 +1406,15 @@ export class Session {
     }
     /** 自己穿上那一件的樣子 */
     tryOn(kind: WearKind, id: string): string {
-        const look = { ...this.game.save.me.look, [kind]: id } as Look;
-        const key = `${kind}:${JSON.stringify(look)}`;
-        void this.darkroom.wash(key, () => portrait(this.world.renderer, look, 176, kind === 'top' ? 'body' : 'face'));
+        const [key, shoot] = this.fitting(kind, id);
+        void this.darkroom.wash(key, shoot);
         return this.darkroom.prints.get(key) ?? BLANK;
+    }
+    private fitting(kind: WearKind, id: string): [string, () => Promise<string>] {
+        const { me, before } = this.game.save;
+        const look = put(kind === 'socks' || kind === 'shoes' ? rolledUp(me.look) : me.look, kind, id, before);
+        const crop = wearOf(kind, id)?.covers ? 'whole' : SHOT_OF[kind];
+        return [`${crop}:${JSON.stringify(look)}`, () => portrait(this.world.renderer, look, 176, crop)];
     }
     /** 獎品的照片 */
     pic(skin: Skin): string {
@@ -1382,7 +1424,7 @@ export class Session {
     }
     /** 一張照片，洗好了才給 */
     private print(skin: Skin): Promise<string> {
-        return isFlair(skin) ? this.display(skin) : this.tryOnPrint(skin.kind, skin.id);
+        return isFlair(skin) ? this.display(skin) : this.darkroom.wash(...this.fitting(skin.kind, skin.id));
     }
     /** 花色套在現在用的那支竿子上，換了竿子握把就不一樣 */
     private skinKey({ kind, id }: FlairSkin): string {
@@ -1412,6 +1454,8 @@ export class Session {
         // 剛洗好的大頭照也要在鐵門後面畫過一次
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         this.ready.value = true;
+        // 盒子上的照片一張一張慢慢洗，走過去的時候已經好了
+        if (this.clawOpen) this.stockClaw();
     }
 }
 

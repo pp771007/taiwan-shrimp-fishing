@@ -617,8 +617,8 @@ export class Person {
     }
 }
 
-/** 大頭照拍哪裡：鏡頭多窄、往下看多少、人轉多少 */
-const CROPS = {
+/** 大頭照拍哪裡：鏡頭多窄、往下看多少、人轉多少。`from`：鏡頭放在頭頂往下多少，拍腳的時候蹲低一點 */
+const CROPS: Record<'face' | 'body' | 'hair' | 'cheek' | 'eyes' | 'nose' | 'lips' | 'legs' | 'feet' | 'hands' | 'whole', { fov: number; down: number; turn: number; from?: number }> = {
     face: { fov: 22, down: 0.275, turn: 0 },
     body: { fov: 24, down: 0.44, turn: 0 },
     /** 頭頂到肩膀 */
@@ -627,7 +627,11 @@ const CROPS = {
     eyes: { fov: 9, down: 0.235, turn: 0.16 },
     nose: { fov: 9, down: 0.285, turn: 0.55 },
     lips: { fov: 9, down: 0.325, turn: 0.16 },
-} as const;
+    legs: { fov: 26, down: 1.04, turn: 0.35, from: 0.85 },
+    feet: { fov: 14, down: 1.26, turn: 0.55, from: 0.8 },
+    hands: { fov: 16, down: 0.75, turn: 0.2, from: 0.5 },
+    whole: { fov: 43, down: 0.7, turn: 0.2, from: 0.5 },
+};
 export type Crop = keyof typeof CROPS;
 
 /** 照相館：上一個人先留著，下一張也是玩家自己的話，換一下造型就能再拍 */
@@ -656,13 +660,13 @@ function frame<T>(crop: Crop, turn: number, shoot: (scene: THREE.Scene, cam: THR
         key.position.set(1, 1.6, 2.4);
         studio.add(new THREE.HemisphereLight('#ffffff', '#d9c7ae', 2.4), key);
     }
-    const { fov, down, turn: way } = CROPS[crop];
+    const { fov, down, turn: way, from = 0.27 } = CROPS[crop];
     const { person } = sitter!;
     studio.add(person.root);
     person.root.rotation.y = way + turn;
     const at = person.top(new THREE.Vector3());
     const cam = new THREE.PerspectiveCamera(fov, 1, 0.1, 10);
-    cam.position.set(0.35, at.y - 0.27, 1.72);
+    cam.position.set(0.35, at.y - from, 1.72);
     cam.lookAt(0, at.y - down, 0);
     return shoot(studio, cam);
 }

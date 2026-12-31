@@ -2,7 +2,9 @@
 import { computed, type Component } from 'vue';
 import { useSession, type Sheet } from '../app/session.ts';
 import BoardSheet from './BoardSheet.vue';
+import CardSheet from './CardSheet.vue';
 import ChoreScreen from './ChoreScreen.vue';
+import ClawScreen from './ClawScreen.vue';
 import CookSheet from './CookSheet.vue';
 import CounterScreen from './CounterScreen.vue';
 import DexSheet from './DexSheet.vue';
@@ -22,12 +24,13 @@ import PrizeCard from './PrizeCard.vue';
 import SeatsScreen from './SeatsScreen.vue';
 import SettingsSheet from './SettingsSheet.vue';
 import TimeSheet from './TimeSheet.vue';
+import TradeSheet from './TradeSheet.vue';
 import TitleScreen from './TitleScreen.vue';
 
 const s = useSession();
 const { screen, sheet, modal, ready } = s;
-const SCREENS: Record<typeof screen.value, Component> = { title: TitleScreen, look: LookScreen, counter: CounterScreen, seats: SeatsScreen, fish: FishScreen, grill: GrillScreen, chore: ChoreScreen };
-const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board: BoardSheet, records: BoardSheet, deeds: BoardSheet, settings: SettingsSheet, net: NetSheet, drinks: DrinksSheet, time: TimeSheet, cook: CookSheet, match: MatchSheet };
+const SCREENS: Record<typeof screen.value, Component> = { title: TitleScreen, look: LookScreen, counter: CounterScreen, seats: SeatsScreen, fish: FishScreen, grill: GrillScreen, claw: ClawScreen, chore: ChoreScreen };
+const SHEETS: Record<Sheet, Component> = { gear: GearSheet, dex: DexSheet, board: BoardSheet, records: BoardSheet, deeds: BoardSheet, settings: SettingsSheet, net: NetSheet, drinks: DrinksSheet, time: TimeSheet, cook: CookSheet, match: MatchSheet, card: CardSheet, trade: TradeSheet };
 const paper = computed(() => (sheet.value ? SHEETS[sheet.value] : null));
 /** 每顆鈕都要有聲音；自己另外出聲的動作會蓋過去 */
 const click = (e: Event) => {

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue';
+import { onMounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
-import { RIVALS, drinkOf } from '../engine/balance.ts';
+import { THANKS } from '../app/lines.ts';
+import { CARD, CLAW, RIVALS, drinkOf } from '../engine/balance.ts';
 import { deedOf, type Skin } from '../engine/deeds.ts';
 import { lootOf, type Prize } from '../engine/game.ts';
 import { prizeOf } from '../engine/look.ts';
+import { FEASTS, TRADES, skinKey, type FeastId, type WayId } from '../engine/ways.ts';
 import Icon from './Icon.vue';
 import Price from './Price.vue';
 import Trophy from './Trophy.vue';
@@ -20,7 +22,21 @@ const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', 
 const why = SMALL[p.kind];
 const rival = p.kind === 'rank' ? RIVALS[p.rank - 1]! : null;
 const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
-const title = rival ? `第 ${placeOf((p as { rank: number }).rank)} 名`
+/** 新開放的地方：去哪裡、做什麼 */
+const NEW: Record<WayId, { icon: string; name: string; text: string[] }> = {
+    card: { icon: 'card', name: '送你集點卡', text: ['買一小時蓋一格，', `集滿 ${CARD.full} 格挑一件`] },
+    claw: { icon: 'claw', name: '夾娃娃機開放', text: ['就在店裡，', `一次 ${CLAW.price}`] },
+    trade: { icon: 'swap', name: '有人想跟你換蝦', text: ['到櫃台', '看誰要什麼蝦'] },
+};
+const ways = p.kind === 'open' ? p.ways.map((w) => NEW[w]) : [];
+/** 夾到、換到、集滿挑的：剛剛就看到是哪一件了，不用再蓋布 */
+const direct = p.kind === 'thing' && !(p.from in FEASTS);
+const deal = p.kind === 'thing' && p.from === 'trade' ? TRADES.find((t) => skinKey(t.get) === skinKey(p.things[0]!)) : undefined;
+const FROM: Record<WayId, string> = { card: '集滿了', claw: '夾到了', trade: '換到了' };
+const quote = rival ? rival.line : deal && THANKS[deal.who];
+const title = p.kind === 'open' ? (ways.length === 1 ? ways[0]!.name : '開放新東西')
+    : p.kind === 'thing' ? (direct ? FROM[p.from as WayId] : FEASTS[p.from as FeastId])
+    : rival ? `第 ${placeOf((p as { rank: number }).rank)} 名`
     : p.kind === 'match' ? '蝦王'
     : p.kind === 'king' ? '鎮店蝦'
     : p.kind === 'grill' ? '烤蝦台開放'
@@ -31,10 +47,14 @@ const worn = (from: string): Skin[] => {
     return won ? [{ kind: won.kind, id: won.item.id }] : [];
 };
 const skins: { skin: Skin; how?: string }[] = deeds.length ? deeds.map((d) => ({ skin: d.reward, ...(deeds.length > 1 && { how: d.how }) }))
+    : p.kind === 'thing' ? p.things.map((skin) => ({ skin }))
     : (rival ? worn(rival.id) : p.kind === 'king' ? worn('king') : p.kind === 'match' && p.first ? [...worn('champion'), deedOf('champion').reward] : []).map((skin) => ({ skin }));
 
 /** 鐵門還關著的那一次是先畫過的（見 App.vue）：布、光芒、紙花都要畫到 */
-const open = ref(!s.ready.value);
+const open = ref(!s.ready.value || direct);
+onMounted(() => {
+    if (direct && s.ready.value) s.claim(true);
+});
 const box = useTemplateRef<HTMLElement>('box');
 const claim = () => {
     if (!why && !open.value) {
@@ -78,23 +98,25 @@ const bits = Array.from({ length: BITS }, (_, i) => {
         <div v-else ref="box" class="board award" :class="{ open, many: skins.length > 2, trio: coins && skins.length === 2 }" role="dialog" aria-modal="true">
             <h2 class="title">{{ title }}</h2>
             <div v-if="rival" class="who faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
+            <div v-else-if="deal" class="who faces"><img :src="s.face(deal.who)" alt="" /></div>
             <div v-else-if="p.kind === 'match' || deeds.length === 1" class="who cup"><img :src="s.face('me')" alt="" /><Icon :name="deeds.length ? 'star' : 'trophy'" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
-            <p v-if="rival" class="quote"><Words :text="rival.line" /></p>
+            <p v-if="quote" class="quote"><Words :text="quote" /></p>
             <div class="stand">
                 <div class="goods">
                     <span v-if="coins" class="thing"><Icon name="coin" data-fly="coin" /><Price :n="coins" /></span>
                     <span v-for="d in drinks" :key="d" class="thing"><Icon :name="`drink:${d}`" :data-fly="`drink:${d}`" />{{ drinkOf(d).name }}</span>
                     <div v-if="p.kind === 'grill'" class="thing stove"><span><Icon name="grill" /><Icon v-for="n in 3" :key="n" name="fire" class="flame" /></span><Words :text="['烤得漂亮，', '拉蝦就快一半']" /></div>
+                    <div v-for="w in ways" :key="w.icon" class="thing way"><Icon :name="w.icon" /><b v-if="ways.length > 1">{{ w.name }}</b><span><Words :text="w.text" /></span></div>
                     <Trophy v-for="{ skin, how } in skins" :key="`${skin.kind}:${skin.id}`" class="thing" :skin="skin" :how="how" :off="!open" />
                 </div>
-                <svg class="cloth" viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true">
+                <svg v-if="!direct" class="cloth" viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true">
                     <path d="M14 20Q80 4 150 7t136 13l12 112q-13 15-26 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-13 14-24-1z" fill="#c01f1a" />
                     <path d="M62 14l-14 120M112 9l-8 126M160 8l2 127M208 10l10 125M252 14l20 118" fill="none" stroke="#7f0d0b" stroke-width="7" opacity=".5" />
                     <path d="M80 12l-12 118M130 8l-5 124M184 9l6 124M230 12l14 118" fill="none" stroke="#f0604f" stroke-width="5" opacity=".55" />
                     <path d="M2 129q13 15 24 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 13 14 26-3" fill="none" stroke="#ffd23f" stroke-width="5" />
                 </svg>
             </div>
-            <button class="btn red big wide" @click="claim">{{ p.kind === 'grill' ? (open ? '知道了' : '掀開') : open ? '收下' : '領取' }}</button>
+            <button class="btn red big wide" @click="claim">{{ p.kind === 'grill' || p.kind === 'open' ? (open ? '知道了' : '掀開') : open ? '收下' : '領取' }}</button>
         </div>
         <span v-if="open && !why" class="bits" aria-hidden="true"><i v-for="(b, i) in bits" :key="i" :style="b" /></span>
     </div>
@@ -142,6 +164,13 @@ const bits = Array.from({ length: BITS }, (_, i) => {
 .stove .flame:nth-child(3) { left: 50px; animation-duration: 0.33s; }
 .stove .flame:nth-child(4) { left: 94px; animation-duration: 0.5s; }
 @keyframes lick { from { transform: scale(0.92, 0.82); } to { transform: scale(1.04, 1.16); } }
+/* 新開放的地方，一個一行 */
+.way { font-size: 20px; }
+.way:only-child .icon { width: 104px; height: 104px; }
+.way:not(:only-child) { grid-template-columns: 58px 1fr; justify-items: start; gap: 0 10px; width: 100%; text-align: left; }
+.way:not(:only-child) .icon { grid-row: 1 / 3; width: 54px; height: 54px; }
+.way b { color: var(--red); font-size: 21px; font-weight: 400; }
+.way:not(:only-child) span { font-size: 17px; }
 /* 獎金、皇冠、竿子排成一排 */
 .trio .goods { --pic: 72px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
 .trio .thing { min-width: 0; font-size: 17px; }

@@ -52,6 +52,17 @@ const dayName = (d: number): string =>
     d <= 10 ? `初${NUMBER[d]}` : d < 20 ? `十${NUMBER[d - 10]}` : d === 20 ? '二十' : d < 30 ? `廿${NUMBER[d - 20]}` : '三十';
 const lunarName = ({ month, day, leap }: Lunar): string => `${leap ? '閏' : ''}${month === 1 ? '正' : NUMBER[month]}月${dayName(day)}`;
 
+/** 哪個節日前後。過年從除夕到元宵，端午和中秋前後各幾天：偶爾才來玩的人也碰得到 */
+export function feastOf(now: Date): 'newyear' | 'dragonboat' | 'moon' | null {
+    const no = dayNo(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const next = lunarOf(no + 1);
+    if (next?.month === 1 && next.day === 1 && !next.leap) return 'newyear';
+    const lunar = lunarOf(no);
+    if (!lunar || lunar.leap) return null;
+    const { month, day } = lunar;
+    return month === 1 && day <= 15 ? 'newyear' : month === 5 && day <= 10 ? 'dragonboat' : month === 8 && day >= 10 && day <= 20 ? 'moon' : null;
+}
+
 /** 《紀念日及節日實施條例》放假的日子，月-日。碰到週末的補假不算在內 */
 const HOLIDAYS = new Set(['1-1', '2-28', '4-4', '5-1', '9-28', '10-10', '10-25', '12-25']);
 const LUNAR_HOLIDAYS = new Set(['1-1', '1-2', '1-3', '5-5', '8-15']);

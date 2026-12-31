@@ -1,6 +1,6 @@
 /** 不用錢買的衣服、髮型、竿子花色從哪裡來：集點卡、夾娃娃機、拿蝦跟客人換、過節。都只換樣子，不影響釣蝦 */
 import { CARD_FROM_MS, CLAW_FROM_CAUGHT, FEAST_FROM_MS, TRADE_FROM_CAUGHT, type SpeciesId } from './balance.ts';
-import { FLAIR, type FlairKind, type Skin } from './deeds.ts';
+import type { FlairKind, Skin } from './deeds.ts';
 import type { NpcId, Save } from './game.ts';
 import { CLOSET, WEAR_KINDS, type Way, type Wear } from './look.ts';
 
@@ -21,7 +21,6 @@ export const thingsOf = (way: Way): Skin[] => [
 export const wayOf = (kind: FlairKind, id: string): Way | undefined => (kind === 'paint' ? (Object.keys(PAINTS) as Way[]).find((w) => PAINTS[w] === id) : undefined);
 export const ALL_THINGS: readonly Skin[] = (['card', 'claw', 'trade', 'newyear', 'dragonboat', 'moon'] as const).flatMap(thingsOf);
 export const isThing = (kind: unknown, id: unknown): Skin | undefined => ALL_THINGS.find((t) => t.kind === kind && t.id === id);
-export const flairKnown = (kind: FlairKind, id: string) => FLAIR[kind].some((x) => x.id === id);
 
 /** 還沒拿到、也沒有在等著領的 */
 export function lacking(save: Save, way: Way): Skin[] {
@@ -37,6 +36,8 @@ export const WAITS: Record<WayId, (save: Save) => number> = {
 };
 export const WAY_IDS = Object.keys(WAITS) as WayId[];
 export const feastReady = (s: Save) => s.playedMs >= FEAST_FROM_MS;
+/** 這個地方開放了沒。還沒開放的，從那裡來的東西也先不擺出來 */
+export const isOpen = (save: Save, way: Way): boolean => (way in FEASTS ? feastReady(save) : save.ways.includes(way as WayId));
 
 /** 客人想要什麼蝦、拿什麼來換。每個人換一次 */
 export interface Trade {

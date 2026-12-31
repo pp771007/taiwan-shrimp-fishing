@@ -118,6 +118,13 @@ export function prizeOf(from: string): { kind: WearKind; item: Wear } | null {
 }
 /** 衣櫃裡記的是 hat:bamboo 這種 */
 export const wearKey = (kind: WearKind, id: string) => `${kind}:${id}`;
+/** 會蓋住襪子的長褲 */
+const LONG: readonly BottomId[] = ['jeans', 'chinos', 'track', 'cargo', 'wide', 'ripped', 'floral'];
+/** 要看清楚鞋襪的時候，長褲先換成短的 */
+export const rolledUp = (look: Look): Look => (LONG.includes(look.bottom) && !coverOf(look, 'bottom') ? { ...look, bottom: 'shorts' } : look);
+/** 材料就是那個顏色、換不了色的 */
+const UNDYED = new Set(['hair:none', ...['none', 'bamboo', 'school', 'crown', 'prawn', 'toque', 'gat', 'sombrero', 'lion', 'zongzi', 'pomelo'].map((id) => `hat:${id}`), 'glasses:none', 'glasses:flame', 'top:prawnsuit', 'socks:none', 'gloves:none']);
+export const dyeable = (kind: WearKind, id: string) => !UNDYED.has(wearKey(kind, id));
 
 type IdOf<T extends readonly { id: string }[]> = T[number]['id'];
 export type ShapeId = IdOf<typeof SHAPES>;

@@ -453,9 +453,9 @@ export class Game {
         save.prizes.push({ kind: 'thing', from: 'trade', things: [t.get] });
         return true;
     }
-    /** 再夾空幾次就保證夾到；0 是這一次就保證 */
+    /** 再幾次保證夾到；1 是這一次就保證 */
     get clawLeft(): number {
-        return Math.max(0, CLAW.sure - this.save.clawMiss);
+        return Math.max(1, CLAW.sure - this.save.clawMiss);
     }
     payClaw(): boolean {
         if (!this.save.ways.includes('claw') || !lacking(this.save, 'claw').length || !this.pay(CLAW.price)) return false;

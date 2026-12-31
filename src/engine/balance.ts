@@ -220,7 +220,7 @@ export const TRADE_FROM_CAUGHT = 120;
 /** 集點卡：買一小時蓋一格，集滿挑一件。老闆遞過來的時候已經蓋了三格 */
 export const CARD = { full: 6, gift: 3 } as const;
 /**
- * 夾娃娃機：一次多少錢、夾空幾次之後保證夾到。
+ * 夾娃娃機：一次多少錢、連續第幾次保證夾到。
  * 離盒子正中間 `holdM` 以內夾得回來，超過 `missM` 夾不起來；離洞口 `edgeM` 以內掉下來也算進洞
  */
 export const CLAW = { price: 100, sure: 8, holdM: 0.026, missM: 0.078, sureM: 0.16, edgeM: 0.05 } as const;

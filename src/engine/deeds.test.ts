@@ -39,7 +39,7 @@ describe('成就', () => {
 
     it('以前就做到的，一打開合成一份；再開一次不會重複給', () => {
         const old = newSave();
-        Object.assign(old.stats, { caught: 80, bestStreak: 12, doubles: 6 });
+        Object.assign(old.stats, { caught: 79, bestStreak: 12, doubles: 6 });
         const game = new Game({ ...old, champion: true }, 1);
         expect(game.save.prizes).toEqual([{ kind: 'deeds', ids: ['first', 'streak', 'doubles', 'champion'] }]);
         game.claim();
