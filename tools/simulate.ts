@@ -1,6 +1,6 @@
 // 收支模擬：三種程度的人各釣幾百小時，看一小時釣幾隻、幾斤、回本多少，以及多久爬到榜首。
 //   npm run sim
-import { BAITS, DRINKS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
+import { BAITS, DRINKS, DUEL_FROM_CAUGHT, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
 import { GATHER_SPEED } from '../src/engine/fishing.ts';
 import { Game, newSave, worthOf, type GameEvent, type Save } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
@@ -307,7 +307,7 @@ const PARTS: Record<string, () => void> = {
             for (let seed = 1; seed <= 12; seed++) career(s, seed, undefined, (save) => saves.push(structuredClone(save)));
             const table: Record<string, { n: number; won: number; drawn: number; extra: number; mine: number; theirs: number }> = {};
             // 榜首前那一段最久，抽樣就好，不用每個小時都比
-            const some = saves.filter((x) => x.stats.caught >= 10);
+            const some = saves.filter((x) => x.stats.caught >= DUEL_FROM_CAUGHT);
             const each = Math.max(1, Math.round(DUELS / some.length));
             const step = Math.max(1, Math.floor(some.length / DUELS));
             some.filter((_, i) => i % step === 0).forEach((save, i) => {

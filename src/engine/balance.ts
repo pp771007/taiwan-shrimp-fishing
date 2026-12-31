@@ -210,6 +210,10 @@ export const DRINKS: readonly Drink[] = [
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 
+// ------ 什麼時候開放。一次只多一件事，順序和理由在 docs/design.md「慢慢開放」
+
+/** 釣過這麼多隻，店裡的人才來找你比：大約是第三個小時 */
+export const DUEL_FROM_CAUGHT = 20;
 /** 身上的錢到過這麼多，烤蝦台就一直開著，花掉也不關 */
 export const GRILL_FROM_COINS = 3000;
 /** 烤蝦吃飽：拉蝦快幾倍。線紅得慢一點的那種，數字再大也感覺不出來 */
