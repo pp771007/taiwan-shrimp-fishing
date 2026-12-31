@@ -22,7 +22,7 @@ import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { Mirror } from './mirror.ts';
-import { Stroll, type Place } from './stroll.ts';
+import { Stroll } from './stroll.ts';
 import { FLOAT_TOP } from './floats.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
@@ -174,6 +174,11 @@ function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
     pmrem.dispose();
     return tex;
 }
+
+/** 站到想換蝦的人旁邊，畫面往上、往左推幾成 */
+const SWAP_SHIFT = { up: 0.24, left: 0.14 };
+/** 在店裡點得到的：幾號椅子、哪個地方、想換蝦的人 */
+type Spotted = Parameters<Stroll['goTo']>[0];
 
 export class World {
     readonly renderer: THREE.WebGLRenderer;
@@ -639,11 +644,12 @@ export class World {
         const { camera, stroll } = this;
         const eye = camera.position;
         const way = new THREE.Vector3((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(camera).sub(eye).normalize();
-        let best: { id: number | Place | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : onWall(ROLL, eye, way) ? 'board' : onCounter(eye, way) ? 'counter' : null, far: TAP_PX };
+        let best: { id: Spotted | null; far: number } = { id: this.mirror.hit(eye, way) ? 'mirror' : onWall(ROLL, eye, way) ? 'board' : onCounter(eye, way) ? 'counter' : null, far: TAP_PX };
         // 牌子跟東西本身都點得到
-        const things = stroll.spots.flatMap(({ id, at }): { id: number | Place; spot: THREE.Vector3 }[] => {
+        const things = stroll.spots.flatMap(({ id, at }): { id: Spotted; spot: THREE.Vector3 }[] => {
             if (typeof id === 'number' && this.taken(id)) return [];
-            const bodies = typeof id === 'number' ? [[SEATS[id]!.x, STOOL_Y, SEATS[id]!.z] as const] : id === 'grill' ? [-0.5, 0, 0.5].map((dx) => [GRILL.x + dx, GRILL.top, GRILL.z] as const) : id === 'claw' ? [0.6, 1.2].map((y) => [CLAW_AT.x, FLOOR_Y + y, CLAW_AT.z] as const) : [];
+            const sitter = this.people.find((p) => p.person.id === id);
+            const bodies = sitter ? [[sitter.seat.x, HEAD_Y, sitter.seat.z] as const, [sitter.seat.x, STOOL_Y + 0.2, sitter.seat.z] as const] : typeof id === 'number' ? [[SEATS[id]!.x, STOOL_Y, SEATS[id]!.z] as const] : id === 'grill' ? [-0.5, 0, 0.5].map((dx) => [GRILL.x + dx, GRILL.top, GRILL.z] as const) : id === 'claw' ? [0.6, 1.2].map((y) => [CLAW_AT.x, FLOOR_Y + y, CLAW_AT.z] as const) : [];
             return [at.clone(), ...bodies.map((p) => new THREE.Vector3(...p))].map((spot) => ({ id, spot }));
         });
         for (const { id, spot } of things) {
@@ -1011,7 +1017,11 @@ export class World {
             }, this.water, this.drops, this.swarm);
         }
         this.neighbours.tick(dt, t, game.npcs, this.away);
-        for (const p of this.people) p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
+        const { near } = this.stroll;
+        for (const p of this.people) {
+            p.person.heed = this.view === 'seats' && near === p.person.id ? (this.stroll.me?.root.position ?? null) : null;
+            p.person.tick(dt, t, (game.npcs.find((n) => n.id === p.person.id)?.pullingMs ?? 0) > 0);
+        }
         if (this.me?.root.visible) this.me.tick(dt, t, false);
         if (this.view === 'seats') this.stroll.tick(dt, t, (id) => this.taken(id), this.camera);
         if (this.boss.root.visible === this.pour.out) {
@@ -1255,11 +1265,16 @@ export class World {
         }
     }
 
+    private aside = 0;
     /** 櫃台的紙太高就整個往上推，老闆的臉才看得到 */
     private raiseView(dt: number): void {
         const { camera, width: w, height: h } = this;
-        this.raised = chase(this.raised, this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
-        if (this.raised >= 0.5) camera.setViewOffset(w, h, 0, this.raised, w, h);
+        // 跟人換東西的時候一樣：他坐著，會被那張紙蓋住。直拿紙在下面、橫拿紙在右邊
+        const near = this.view === 'seats' && this.people.some((p) => p.person.id === this.stroll.near);
+        const tall = w < h;
+        this.raised = chase(this.raised, near ? (tall ? h * SWAP_SHIFT.up : 0) : this.view === 'counter' ? Math.min(h * RAISE_MAX, Math.max(0, this.deskPx - h * DESK_SHARE)) : 0, 6, dt);
+        this.aside = chase(this.aside, near && !tall ? w * SWAP_SHIFT.left : 0, 6, dt);
+        if (this.raised >= 0.5 || this.aside >= 0.5) camera.setViewOffset(w, h, this.aside, this.raised, w, h);
         else if (camera.view) camera.clearViewOffset();
     }
 

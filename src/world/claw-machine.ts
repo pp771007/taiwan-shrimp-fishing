@@ -1,7 +1,7 @@
 /** 門邊的夾娃娃機，照台灣店裡最常見的那種：亮黃色的方鐵櫃、彩色燈箱、直條跑馬燈、雷射反光的背板、右邊凸一個投幣箱 */
 import * as THREE from 'three';
 import { BAITS, DRINKS } from '../engine/balance.ts';
-import { BED_Y, HOLE, PRONG, RAIL_Y, SIZES, type Box, type Claw } from '../engine/claw.ts';
+import { ARM, BED_Y, HOLE, PRONG, RAIL_Y, SIZES, type Box, type Claw } from '../engine/claw.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Batch, ball, blob, box, canvasTexture, chase, cyl, haloTexture, matte, smooth01, texturedPlane, tube } from './kit.ts';
 import { CLAW_AT, FLOOR_Y, ROOM } from './layout.ts';
@@ -204,9 +204,9 @@ function gripper(): { root: THREE.Group; prongs: THREE.Group[]; cable: THREE.Obj
     const prongs = [0, 1, 2].map((i) => {
         const turn = new THREE.Group();
         turn.rotation.y = (i * Math.PI * 2) / 3;
-        const { foot, drop, elbow, knee, tip } = PRONG;
+        const { foot, drop, tip } = PRONG;
         const prong = new Batch()
-            .add(tube([[0, 0.004, 0.02], [0, -0.02, elbow * 0.78], [0, -knee * 0.62, elbow], [0, -knee, elbow * 0.94], [0, -drop, foot]], 0.0062, 18, 8), '#dfe5e8', {}, 'metal')
+            .add(tube(ARM.map(([out, y]) => [0, y, out] as [number, number, number]), 0.0062, 18, 8), '#dfe5e8', {}, 'metal')
             .add(ball(tip * 0.92, 12), '#f7f7f4', { y: -drop, z: foot, s: [1.15, 1, 1] }, 'plastic')
             .build(false);
         turn.add(prong);

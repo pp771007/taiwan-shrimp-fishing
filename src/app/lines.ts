@@ -14,6 +14,15 @@ export const THANKS: Partial<Record<NpcId, string>> = {
     teacher: '去越南玩買的，你穿比較好看。',
     rider: '編了三個小時，換你帥。',
 };
+/** 想跟你換東西的人，走到旁邊他先開口。要幾隻寫在下面那張紙上 */
+export const ASKS: Partial<Record<NpcId, string>> = {
+    uncle: '公蝦分我幾隻，我自己削的竿子跟你換。',
+    her: '我想吃母蝦，繡花鞋跟你換好不好？',
+    him: '她想吃蝦膏啦，這件花褲子給你。',
+    chef: '有沒有藍螯的？我拿好東西跟你換。',
+    teacher: '軟殼的整隻都能吃，換你一件奧黛。',
+    rider: '斑節蝦有沒有？我幫你編頭髮。',
+};
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {

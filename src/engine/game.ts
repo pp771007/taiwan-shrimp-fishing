@@ -85,6 +85,8 @@ export interface Save {
     stamps: number;
     /** 夾娃娃機連續夾空幾次 */
     clawPaid: number;
+    /** 夾娃娃機投了幣、還沒夾的次數 */
+    clawPlays: number;
     /** 還沒領的獎，先拿到的在前面 */
     prizes: Prize[];
 }
@@ -195,6 +197,7 @@ export function newSave(): Save {
         ways: [],
         stamps: 0,
         clawPaid: 0,
+        clawPlays: 0,
         prizes: [],
     };
 }
@@ -466,15 +469,23 @@ export class Game {
     get clawLeft(): number {
         return Math.max(0, this.clawSure - this.save.clawPaid);
     }
-    /** 投幣。`rest`：一次補到保夾 */
-    payClaw(rest = false): boolean {
-        const { save, clawLeft: left } = this;
-        const price = rest ? left : Math.min(CLAW.price, left);
-        if (!save.ways.includes('claw') || !this.pay(price)) return false;
+    /** 投一次幣，能夾一次。可以一直投，先不夾 */
+    payClaw(): boolean {
+        const { save } = this;
+        const price = Math.min(CLAW.price, this.clawLeft);
+        if (!price || !save.ways.includes('claw') || !this.pay(price)) return false;
         save.clawPaid += price;
+        save.clawPlays++;
         return true;
     }
     /** 掉進洞裡了 */
+    playClaw(): boolean {
+        const { save } = this;
+        if (!this.clawLeft) return true;
+        if (!save.clawPlays) return false;
+        save.clawPlays--;
+        return true;
+    }
     clawed(good: Good): void {
         this.save.clawPaid = 0;
         const { skin } = goodOf(good);
@@ -1086,7 +1097,10 @@ export class Game {
             const left = this.rng.pick(pairs);
             list.push(['him', take(left.id)], ['her', take(left.id + 1)]);
         }
-        for (const id of others) list.push([id, take(free().id)]);
+        // 平常不來的人，有東西要跟你換的那幾天會來坐著等
+        const { save } = this;
+        const guests = !this.match && save.ways.includes('trade') ? offers(save).map((t) => t.who).filter((id) => id === 'teacher' || id === 'chef') : [];
+        for (const id of [...others, ...guests]) list.push([id, take(free().id)]);
         this.npcs = list.map(([id, seat]) => ({ id, seat, spot: this.npcSpot(seat), nextMs: this.rng.range(...NPC_EVERY[id]) * 0.6, pullingMs: 0 }));
     }
 

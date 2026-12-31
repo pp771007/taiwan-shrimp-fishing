@@ -27,7 +27,7 @@ const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
 const NEW: Record<WayId, { icon: string; name: string; text: string[] }> = {
     card: { icon: 'card', name: '送你集點卡', text: ['買一小時蓋一格，', `集滿 ${CARD.full} 格挑一件`] },
     claw: { icon: 'claw', name: '夾娃娃機開放', text: ['就在店裡，', `一次 ${CLAW.price}，保夾 ${CLAW.sure}`] },
-    trade: { icon: 'swap', name: '有人想跟你換蝦', text: ['到櫃台', '看誰要什麼蝦'] },
+    trade: { icon: 'swap', name: '有人想跟你換蝦', text: ['頭上有蝦的人，', '走過去跟他換'] },
 };
 const ways = p.kind === 'open' ? p.ways.map((w) => NEW[w]) : [];
 /** 夾到、換到、集滿挑的：剛剛就看到是哪一件了，不用再蓋布 */

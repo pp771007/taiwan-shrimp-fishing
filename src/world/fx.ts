@@ -439,6 +439,8 @@ export class Rays {
     }
 }
 
+/** 最多同時坐幾個人：常客六個，加上拿東西來換的兩個 */
+const NEIGHBOURS = 8;
 /** 鄰座的浮標與線。浮標自己做一支，不要抄玩家手上那支：那支掛著會亮的燈，一亮就整池都亮 */
 export class Neighbours {
     readonly root = new THREE.Group();
@@ -446,7 +448,7 @@ export class Neighbours {
 
     constructor() {
         const model = floatModel('plain');
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < NEIGHBOURS; i++) {
             const float = new THREE.Group();
             float.add(model.clone(true));
             const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 9 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: '#dff2ec', transparent: true, opacity: 0.5 }));

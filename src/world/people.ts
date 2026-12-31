@@ -233,6 +233,9 @@ const PREY_SCALE = 1.25;
 /** 拉著的時候竿子往旁邊斜幾弧度，蝦才不會掛在他臉前面 */
 const PULL_LEAN = 0.24;
 
+/** 脖子最多轉這麼多 */
+const HEED = 1.25;
+
 export class Person {
     readonly root = new THREE.Group();
     readonly id: PersonId | 'me';
@@ -296,6 +299,8 @@ export class Person {
     private blink = 2;
     /** 講話、驚訝：頭一直點 */
     talk = 0;
+    /** 轉頭看著哪裡：有人站在旁邊要跟他換東西 */
+    heed: { x: number; z: number } | null = null;
     /** 多愛東張西望 */
     gaze = 1;
     /** 兩手一起拿東西的時候，東西掛在這裡 */
@@ -549,6 +554,12 @@ export class Person {
         if (this.nextLook <= 0) {
             this.wantLook = Math.sin(p * 7.3) * 0.55 * this.gaze;
             this.nextLook = 2.5 + (Math.sin(p * 3.1) + 1) * 2.6;
+        }
+        if (this.heed) {
+            const { position, rotation } = this.root;
+            const turn = Math.atan2(position.x - this.heed.x, position.z - this.heed.z) - rotation.y;
+            this.wantLook = Math.max(-HEED, Math.min(HEED, Math.atan2(Math.sin(turn), Math.cos(turn))));
+            this.nextLook = 0.4;
         }
         this.look = chase(this.look, this.wantLook * (1 - this.pull), 3.2, dt);
         this.nod = chase(this.nod, this.talk > 0 ? 1 : 0, 8, dt);

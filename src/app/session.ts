@@ -22,13 +22,13 @@ import { World } from '../world/world.ts';
 import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
 import { Darkroom, type Shoot } from './darkroom.ts';
-import { BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
+import { ASKS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
 export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'claw' | 'chore';
-export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match' | 'card' | 'trade';
+export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match' | 'card';
 /** 一件衣服拍哪裡才看得出來 */
 const SHOT_OF: Record<WearKind, Crop> = { hair: 'hair', hat: 'face', glasses: 'cheek', top: 'body', bottom: 'legs', socks: 'feet', shoes: 'feet', gloves: 'hands' };
 export type Modal =
@@ -1173,6 +1173,15 @@ export class Session {
         this.audio.play('stamp');
         this.note(save.stamps < CARD.full ? `集點 ${save.stamps} / ${CARD.full}` : '集滿了，到櫃台挑一件', 'card');
     }
+    /** 走到想換蝦的人旁邊，他就開口；走開了就不講 */
+    private asking = false;
+    meet(who: NpcId | null): void {
+        if (this.asking) this.bubble.value = null;
+        this.asking = who !== null;
+        if (!who) return;
+        this.speak(who, ASKS[who]!);
+        this.bubbleLeft = Infinity;
+    }
     /** 集滿挑一件、拿蝦換一件：東西馬上拿出來 */
     redeem(item: Skin): void {
         if (this.game.redeem(item)) this.hand();
@@ -1330,8 +1339,11 @@ export class Session {
     private toClaw(): void {
         if (!this.clawOpen) return;
         this.stockClaw();
+        // 卡在牆邊的，趁你不在有人擺好了
+        if (!this.claw!.busy) this.claw!.rescue();
         this.clawBox.develop(this.world.renderer);
         this.go('claw');
+        this.playClaw();
     }
     private get clawBox() {
         return this.world.hall.games.claw;
@@ -1353,20 +1365,20 @@ export class Session {
     aside(on: boolean): void {
         this.clawAside.value = this.world.clawAside = on;
     }
-    /** 請老闆把盒子擺回去 */
-    tidyClaw(): void {
-        const { claw } = this;
-        if (!claw || claw.busy) return;
-        claw.fill(claw.boxes.map(({ item, size }) => ({ item, size })));
-        this.audio.play('stow');
-    }
-    /** 投幣。投滿了就不用再付，強爪夾到出貨為止 */
-    payClaw(rest = false): void {
+    /** 投幣。沒在夾就直接開始；正在夾的先記著，這一次夾完接著夾 */
+    payClaw(): void {
         const { claw, game } = this;
-        if (!claw || claw.busy) return;
-        if (game.clawLeft && !this.paid(game.payClaw(rest), 'coin')) return;
+        if (!claw || !this.paid(game.payClaw(), 'coin')) return;
         this.clawBox.count(game.save.clawPaid, game.clawSure);
-        claw.start(!game.clawLeft);
+        // 還在搖的時候投滿，這一爪就是強爪
+        if (claw.phase === 'steer' && !game.clawLeft) claw.strong = true;
+        this.playClaw();
+    }
+    /** 還有投過沒夾的，或是投滿了，就接著夾 */
+    playClaw(): void {
+        const { claw, game } = this;
+        if (claw && !claw.busy && claw.boxes.length && game.playClaw()) claw.start(!game.clawLeft);
+        this.touch();
     }
     /** 盒子掉進洞裡了。獎品夾走就空著；全部夾完，上面掉下來一整批餌料和飲料，之後夾走一盒補一盒 */
     clawed(items: readonly Good[]): void {

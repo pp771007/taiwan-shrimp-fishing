@@ -152,6 +152,7 @@ export function cleanSave(raw: unknown): Save | null {
         ways: among(WAY_IDS, s.ways),
         stamps: Math.floor(num(s.stamps, 0, 0, 99)),
         clawPaid: Math.floor(num(s.clawPaid, 0, 0, CLAW.sure)),
+        clawPlays: Math.floor(num(s.clawPlays, 0, 0, 1e6)),
         prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
     };
 }

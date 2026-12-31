@@ -106,7 +106,7 @@ it('夾娃娃機：還沒夾到的全部擺在裡面，大小各一半；夾走�
     claimAll(g);
     expect([g.save.drinks.tea, g.save.baits.liver]).toEqual([SNACK.cans, had + SNACK.baits.liver!]);
 });
-it('夾娃娃機的錢：投的一直累計，投到保夾就不用再付，夾到才重新算；可以一次補滿', () => {
+it('夾娃娃機的錢：投的一直累計，投到保夾就不用再付，夾到才重新算；可以先一直投、之後再夾', () => {
     const g = open((s) => {
         s.stats.caught = CLAW_FROM_CAUGHT;
         s.coins = 5000;
@@ -115,12 +115,62 @@ it('夾娃娃機的錢：投的一直累計，投到保夾就不用再付，夾�
     g.payClaw();
     g.payClaw();
     expect([g.save.coins, g.clawLeft]).toEqual([5000 - CLAW.price * 2, CLAW.sure - CLAW.price * 2]);
-    expect(g.payClaw(true)).toBe(true);
+    expect([g.playClaw(), g.playClaw(), g.playClaw()]).toEqual([true, true, false]);
+    while (g.clawLeft) g.payClaw();
     expect([g.save.coins, g.clawLeft]).toEqual([5000 - CLAW.sure, 0]);
-    g.payClaw();
-    expect(g.save.coins).toBe(5000 - CLAW.sure);
+    // 投滿了就不收錢，也不扣次數
+    expect([g.payClaw(), g.playClaw(), g.save.coins, g.save.clawPlays]).toEqual([false, true, 5000 - CLAW.sure, CLAW.sure / CLAW.price - 2]);
     g.clawed(skinKey(thingsOf('claw')[0]!));
     expect(g.clawLeft).toBe(CLAW.sure);
+});
+it('卡在牆邊的盒子：回來的時候已經擺好了；靠在洞口邊的留著，投滿了還是夾不到才動', () => {
+    const claw = new Claw<string>(new Rng(1));
+    claw.fill([{ item: 'wall', size: 'small' }, { item: 'hole', size: 'small' }, { item: 'fine', size: 'small' }]);
+    const at = (item: string) => claw.boxes.find((b) => b.item === item)!.body.position;
+    at('wall').set(0.33, 0.9, 0.31);
+    at('hole').set(-0.2, 0.95, 0.31);
+    const fine = at('fine').clone();
+    claw.rescue();
+    expect([at('wall').x < 0.305, at('wall').z < 0.275, at('hole').x, at('fine').almostEquals(fine)]).toEqual([true, true, -0.2, true]);
+    claw.rescue(true);
+    expect(at('hole').z).toBeLessThan(0.275);
+});
+it('爪子是實心的，不會穿進盒子裡；碰到玻璃不會黏住，天車一走就跟上', () => {
+    const claw = new Claw<string>(new Rng(1));
+    claw.fill(goods(newSave(), new Rng(1)));
+    let [deep, lag] = [0, 0];
+    for (const [x, z] of [[0.04, 0.14], [0, -0.28], [0.17, 0.14], [0.1, 0.2], [-0.18, -0.2], [0.22, -0.1]] as const) {
+        claw.start(false);
+        for (let t = 0; t < 20_000 && claw.busy; t += 16) {
+            const [dx, dz] = [x - claw.car.x, z - claw.car.z];
+            claw.steer(Math.max(-1, Math.min(1, dx * 9)), Math.max(-1, Math.min(1, dz * 9)));
+            if (claw.phase === 'steer') lag = Math.max(lag, Math.hypot(claw.hub.position.x - claw.car.x, claw.hub.position.z - claw.car.z));
+            if (t > 3500 && claw.phase === 'steer') claw.press();
+            claw.tick(16);
+            for (const offset of claw.hub.shapeOffsets) {
+                const at = claw.hub.pointToWorldFrame(offset);
+                for (const { body, size } of claw.boxes) {
+                    const p = body.pointToLocalFrame(at);
+                    const { half } = SIZES[size];
+                    deep = Math.max(deep, Math.min(half.x - Math.abs(p.x), half.y - Math.abs(p.y), half.z - Math.abs(p.z)));
+                }
+            }
+        }
+    }
+    expect(deep).toBeLessThan(0.003);
+    expect(lag).toBeLessThan(0.06);
+});
+it('平常不來的人，有東西要跟你換的時候才來店裡坐', () => {
+    const g = open((s) => {
+        s.stats.caught = TRADE_FROM_CAUGHT;
+        s.dex = { male: { count: 1, bestG: 30 }, soft: { count: 1, bestG: 30 } };
+    });
+    const here = () => g.npcs.map((n) => n.id);
+    expect(here()).not.toContain('teacher');
+    claimAll(g);
+    g.seatNpcs();
+    expect([here().includes('teacher'), here().includes('chef'), here().includes('uncle')]).toEqual([true, false, true]);
+    expect(new Set(g.npcs.map((n) => n.seat.id)).size).toBe(g.npcs.length);
 });
 it('保夾的強爪：對準了下去，幾次之內一定出貨；盒子不會跑到機台外面', () => {
     for (const seed of [1, 2, 3]) {
