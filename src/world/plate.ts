@@ -86,7 +86,9 @@ void main() {
         const calm = this.calm(camera, view, mood) && !renderer.shadowMap.needsUpdate;
         this.steady = calm ? this.steady + 1 : 0;
         if (!calm) this.taken = false;
-        if (this.steady >= STEADY && !this.taken) this.shoot(renderer, scene, camera, view);
+        // 分兩格拍，一格多畫兩遍慢的手機會頓
+        if (this.steady === STEADY) this.gauge(renderer, scene, camera, view);
+        if (this.steady === STEADY + 1) this.shoot(renderer, scene, camera);
         this.live = this.print.visible = this.taken;
         if (this.taken) camera.layers.disable(STILL);
         renderer.render(scene, camera);
@@ -94,9 +96,10 @@ void main() {
         this.print.visible = false;
     }
 
-    /** 開店前先拍一次，只拍一個點：拍照用的著色器先編好 */
+    /** 開店前先拍一次：拍照用的著色器先編好，底片先跟顯示卡要好 */
     rehearse(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
-        this.shoot(renderer, scene, camera, new THREE.Vector4(0, 0, 1, 1));
+        this.gauge(renderer, scene, camera, renderer.getCurrentViewport(new THREE.Vector4()));
+        this.shoot(renderer, scene, camera);
         this.skip();
     }
 
@@ -147,20 +150,29 @@ void main() {
         return same;
     }
 
-    /** 拍一張：先照平常的樣子畫在畫布上抄下來（邊緣才一樣滑順），再記每一點多遠 */
-    private shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, view: THREE.Vector4): void {
-        const { film } = this;
-        if (film.width !== view.z || film.height !== view.w) film.setSize(view.z, view.w);
+    /** 只畫不會動的 */
+    private still(camera: THREE.PerspectiveCamera, draw: () => void): void {
         const { mask } = camera.layers;
         camera.layers.set(STILL);
-        scene.overrideMaterial = this.far;
-        renderer.setRenderTarget(film);
-        renderer.render(scene, camera);
-        renderer.setRenderTarget(null);
-        scene.overrideMaterial = null;
-        renderer.render(scene, camera);
-        renderer.copyFramebufferToTexture(film.texture);
+        draw();
         camera.layers.mask = mask;
+    }
+    /** 記下每一點離鏡頭多遠 */
+    private gauge(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, view: THREE.Vector4): void {
+        const { film } = this;
+        if (film.width !== view.z || film.height !== view.w) film.setSize(view.z, view.w);
+        this.still(camera, () => {
+            scene.overrideMaterial = this.far;
+            renderer.setRenderTarget(film);
+            renderer.render(scene, camera);
+            renderer.setRenderTarget(null);
+            scene.overrideMaterial = null;
+        });
+    }
+    /** 拍一張：照平常的樣子畫在畫布上抄下來，邊緣才一樣滑順 */
+    private shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+        this.still(camera, () => renderer.render(scene, camera));
+        renderer.copyFramebufferToTexture(this.film.texture);
         this.taken = true;
     }
 }

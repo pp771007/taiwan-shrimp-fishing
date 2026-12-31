@@ -20,6 +20,7 @@ import { grasp } from './wardrobe.ts';
 import { glance, halfWidth, pourSpot } from './glance.ts';
 import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
+import { shelved } from './shelf.ts';
 import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { frugal, rest } from './matrices.ts';
 import { Mirror } from './mirror.ts';
@@ -374,7 +375,7 @@ export class World {
         scene.add(this.hemi, this.sun, this.signLight, this.warm);
 
         this.booth = new Booth(this.env);
-        this.hall = buildHall();
+        this.hall = shelved('hall', buildHall);
         // 緊貼著招牌掛，直的手機在門口才看得到整張
         this.kingFrame.position.set(-2.44, 1.76, -ROOM.z + 0.09);
         this.kingFrame.visible = false;

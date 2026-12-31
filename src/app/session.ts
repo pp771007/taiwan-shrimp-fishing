@@ -21,6 +21,7 @@ import type { Place } from '../world/stroll.ts';
 import { World } from '../world/world.ts';
 import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
+import { keepPrint, prints } from './attic.ts';
 import { Darkroom, type Shoot } from './darkroom.ts';
 import { ASKS, BETS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
@@ -226,7 +227,7 @@ export class Session {
     private readonly modals: Modal[] = [];
     /** 老闆寫好的磅單，還沒遞出去 */
     private hourSlip: HourResult | null = null;
-    private readonly darkroom = new Darkroom();
+    private readonly darkroom = new Darkroom(prints, keepPrint);
     private last = 0;
     /** 螢幕上一次更新的時間，那次不一定有畫 */
     private refreshed = 0;

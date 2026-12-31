@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import { SESSION, Session } from './app/session.ts';
+import { fillAttic, unpackAttic } from './app/attic.ts';
 import { attachBack } from './app/back.ts';
 import { attachGestures } from './app/gestures.ts';
 import { attachStroll } from './app/strolling.ts';
@@ -15,7 +16,7 @@ const shutter = document.getElementById('shutter')!;
 const stage = document.getElementById('stage') as HTMLCanvasElement;
 
 async function open(): Promise<void> {
-    await loadFonts();
+    await Promise.all([loadFonts(), unpackAttic()]);
     const session = new Session(stage);
     attachGestures(session, stage);
     attachStroll(session, stage);
@@ -24,6 +25,7 @@ async function open(): Promise<void> {
     createApp(App).provide(SESSION, session).mount('#app');
     await session.prepare();
     session.start();
+    fillAttic();
     window.addEventListener('resize', () => session.world.resize());
     document.addEventListener('visibilitychange', () => {
         session.audio.pause(document.hidden);

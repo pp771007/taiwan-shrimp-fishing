@@ -14,6 +14,7 @@ import { Batch, Roll, advance, ball, box, brew, chase, cyl, lathe, pill, ring, r
 import { hips, legSit, legWalk, legsStand, skirtsOn } from './legs.ts';
 import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
+import { shelved } from './shelf.ts';
 import { Skull } from './skull.ts';
 import { beard, sew } from './wardrobe.ts';
 
@@ -245,7 +246,7 @@ export class Person {
     /** 頭（不含臉、鼻子）和身體（不含會動的手腳）的模型 */
     private readonly models: Partial<Record<Half, THREE.Group>> = {};
     private face: Face;
-    private skull: Skull;
+    private skull!: Skull;
     private skin: string;
     /** 玩家自己的長相 */
     private worn: Look | null;
@@ -314,14 +315,18 @@ export class Person {
     constructor(who: PersonId | Look, private readonly stance: Stance = 'sit', private photo?: number, twin?: Person | null) {
         const id = (this.id = typeof who === 'string' ? who : 'me');
         this.worn = typeof who === 'string' ? null : { ...who };
-        const o = typeof who === 'string' ? OUTFITS[who] : rush(sew(who));
+        const key = `person:${typeof who === 'string' ? who : JSON.stringify(who)}:${stance}:${photo === undefined ? '' : 'photo'}`;
+        const { o, f, wear } = shelved(key, () => {
+            const o = typeof who === 'string' ? OUTFITS[who] : rush(sew(who));
+            const f = featuresOf(o.face);
+            this.skull = new Skull(f.shape);
+            return { o, f, wear: rush(this.build(o, f)) };
+        });
         this.phase = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
-        const f = featuresOf(o.face);
-        this.skull = new Skull(f.shape);
         this.skin = o.skin;
         this.head.position.y = 0.55;
         this.torso.add(this.head, this.arms, this.grip);
-        rush(this.build(o, f))();
+        wear();
         this.face = this.mask(o, f, twin?.face);
 
         // 竿子與釣上來的那隻

@@ -18,21 +18,35 @@ export class Darkroom {
     /** 洗好的。還沒好先空著，好了用到的畫面自己會換上 */
     readonly prints = shallowReactive(new Map<string, string>());
     private readonly jobs = new Map<string, Promise<string>>();
+    /** 開店就要用的，洗好留著下次用 */
+    private readonly lasting = new Set<string>();
     /** 還在排隊的 */
     private readonly queue = new Map<string, Job>();
     /** 拍到一半的那張 */
     private half: { key: string; job: Job; work: Work<Promise<string>> } | null = null;
     private nextIn = 0;
 
+    /** `kept`：上次洗好留著的；`keep`：這張留著下次用 */
+    constructor(private readonly kept: ReadonlyMap<string, string> = new Map(), private readonly keep: (key: string, url: string) => void = () => {}) {}
+
     /** `now`：不排隊。開店前畫面還沒開始動，沒有人會去叫排隊的，等下去就永遠打不開 */
     wash(key: string, shoot: Shoot, now = false): Promise<string> {
+        if (now) this.lasting.add(key);
         let print = this.jobs.get(key);
+        const kept = print ? undefined : this.kept.get(key);
+        if (kept) {
+            this.prints.set(key, kept);
+            this.jobs.set(key, (print = Promise.resolve(kept)));
+        }
         if (!print) {
             if (!this.queue.size) this.nextIn = WAIT_S;
             print = new Promise<string>((done, fail) => this.queue.set(key, { shoot, done, fail }));
             this.jobs.set(key, print);
             // 顯示卡半路被收走：下次用到再洗
-            print.then((url) => this.prints.set(key, url), () => this.jobs.delete(key));
+            print.then((url) => {
+                this.prints.set(key, url);
+                if (this.lasting.has(key)) this.keep(key, url);
+            }, () => this.jobs.delete(key));
         }
         if (now) {
             this.start(key);
