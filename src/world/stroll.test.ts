@@ -24,8 +24,8 @@ function facingWall(): { stroll: Stroll; go: (secs: number) => { x: number; z: n
         const back = want.pos.clone().sub(want.look);
         return { x, z, yaw: Math.atan2(back.x, back.z), pitch: Math.atan2(back.y, Math.hypot(back.x, back.z)) };
     };
-    // 剛離開櫃台是沿著走道看，手指往右滑 90 點就是轉 90 度
-    stroll.turn(90, 0, 'touch');
+    // 剛離開櫃台是沿著走道看，手指往左滑 90 點就是往左轉 90 度
+    stroll.turn(-90, 0, 'touch');
     stroll.release();
     // 過了「自己轉過就不搶」那兩秒
     go(2.2);
@@ -70,4 +70,14 @@ test('自己剛轉過鏡頭，走起來不搶；往後退也不會整間店甩�
     const before = other.go(0.02);
     other.stroll.steer(0, -1);
     expect(other.go(0.5).yaw).toBeCloseTo(before.yaw, 1);
+});
+
+test('往右滑就往右看，往上滑就往上看', () => {
+    const { stroll, go } = facingWall();
+    const from = go(0.02);
+    stroll.turn(30, -20, 'touch');
+    const to = go(0.02);
+    // 看向後牆時右手邊是 +x；`yaw`、`pitch` 是鏡頭在人的哪一邊，往右看鏡頭就繞到左邊
+    expect(to.yaw).toBeCloseTo(from.yaw - Math.PI / 6);
+    expect(to.pitch).toBeLessThan(from.pitch);
 });

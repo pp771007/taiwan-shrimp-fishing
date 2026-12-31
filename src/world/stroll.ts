@@ -416,18 +416,17 @@ export class Stroll {
         this.held = false;
     }
     /**
-     * 店裡的東西跟著手指走，跟瞄準、挑造型一樣：往右滑，房間就往右移。網頁 3D 的觸控都是這個方向
-     * （A-Frame `look-controls` 的 touch、Pannellum）。搖桿遊戲常見的「往右滑是頭往右轉」（Roblox）不要用：
-     * 走道窄，滿眼都是房間，房間往反方向跑看起來就是轉反了。
+     * 往右滑就往右看，往上滑就往上看，跟 Roblox、Luanti 一樣。鏡頭要離人近（`LENS_M`）才行得通：
+     * 以前離三公尺，繞著人轉的時候近的東西和遠的東西往相反方向跑，牆又一直把鏡頭推近，怎麼滑都像轉反
      * 不緩衝，放開也不滑行：慢半拍的話，來回轉的時候也像轉反
      */
     turn(dx: number, dy: number, by: keyof typeof TURN): void {
         const [side, tip] = TURN[by];
-        this.look(dx * side);
+        this.look(-dx * side);
         this.idle = 0;
-        const away = -dy * this.pitch > 0;
+        const away = dy * this.pitch > 0;
         const steep = by === 'touch' && away ? lerp(STEEP.least, 1, 1 - (Math.abs(this.pitch) / (Math.PI / 2)) ** STEEP.curve) : 1;
-        this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch - dy * tip * steep));
+        this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch + dy * tip * steep));
     }
     /** 玩家自己轉的：正在走的話，路也跟著彎 */
     private look(by: number): void {
