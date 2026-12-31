@@ -10,7 +10,7 @@ import { SEATS } from './pool.ts';
 /** 換樣子的東西。每一種的第一個是本來的樣子 */
 export const FLAIR = {
     float: [{ id: 'plain', name: '原本的浮標' }, { id: 'classic', name: '紅白浮標' }, { id: 'prawn', name: '迷你蝦浮標' }, { id: 'marble', name: '彈珠汽水浮標' }, { id: 'glow', name: '螢光棒浮標' }],
-    paint: [{ id: 'plain', name: '原本的顏色' }, { id: 'candy', name: '糖果竿' }, { id: 'four', name: '四色竿' }, { id: 'gold', name: '黃金竿' }],
+    paint: [{ id: 'plain', name: '原本的顏色' }, { id: 'candy', name: '糖果竿' }, { id: 'four', name: '四色竿' }, { id: 'gold', name: '黃金竿' }, { id: 'bamboo', name: '手工竹竿' }, { id: 'weave', name: '編線竿' }, { id: 'marble', name: '潑漆竿' }],
     watch: [{ id: 'plain', name: '原本的錶' }, { id: 'tv', name: '小電視錶' }, { id: 'moon', name: '月亮夜光錶' }],
     title: [{ id: 'plain', name: '' }, { id: 'streak', name: '竿竿中' }, { id: 'seats', name: '全場都坐過' }, { id: 'noodle', name: '炒米粉師傅' }],
 } as const;
@@ -82,7 +82,7 @@ export const DEEDS: readonly (Deed & { id: DeedId })[] = LIST;
 export const deedOf = (id: DeedId) => DEEDS.find((d) => d.id === id)!;
 export const flairName = ({ kind, id }: FlairSkin): string => FLAIR[kind].find((x) => x.id === id)!.name;
 
-/** 這個樣子能不能用：本來就有的，或是做到那一項成就 */
-export function hasFlair(done: readonly DeedId[], kind: FlairKind, id: string): boolean {
-    return id === 'plain' || DEEDS.some((d) => d.reward.kind === kind && d.reward.id === id && done.includes(d.id));
+/** 這個樣子能不能用：本來就有的、做到那一項成就的，或是夾到、換到收在衣櫃裡的 */
+export function hasFlair(done: readonly DeedId[], kind: FlairKind, id: string, closet: readonly string[] = []): boolean {
+    return id === 'plain' || closet.includes(`${kind}:${id}`) || DEEDS.some((d) => d.reward.kind === kind && d.reward.id === id && done.includes(d.id));
 }

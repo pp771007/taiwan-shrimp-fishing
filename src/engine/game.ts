@@ -1,13 +1,14 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, CARD, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
-import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind } from './deeds.ts';
+import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind, type Skin } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { GRILL_ROOM } from './grill.ts';
 import { CLOSET, PLAIN, wearKey, type Look, type Me, type Wear, type WearKind } from './look.ts';
+import { WAITS, WAY_IDS, feastReady, lacking, offers, skinKey, type FeastId, type Trade, type WayId } from './ways.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
@@ -76,8 +77,14 @@ export interface Save {
     /** 看過哪些教學 */
     taught: string[];
     me: Me;
-    /** 買過的衣服帽子 */
+    /** 買過、換到、夾到的衣服帽子和竿子花色 */
     closet: string[];
+    /** 開放了哪些拿東西的地方 */
+    ways: WayId[];
+    /** 集點卡蓋了幾格 */
+    stamps: number;
+    /** 夾娃娃機連續夾空幾次 */
+    clawMiss: number;
     /** 還沒領的獎，先拿到的在前面 */
     prizes: Prize[];
 }
@@ -91,7 +98,11 @@ export type Prize =
     | { kind: 'king' }
     /** 烤蝦台開放了 */
     | { kind: 'grill' }
-    | { kind: 'deeds'; ids: readonly DeedId[] };
+    | { kind: 'deeds'; ids: readonly DeedId[] }
+    /** 新開放的地方 */
+    | { kind: 'open'; ways: readonly WayId[] }
+    /** 集點、夾娃娃、換蝦、過節拿到的東西 */
+    | { kind: 'thing'; from: WayId | FeastId; things: readonly Skin[] };
 /** 這個獎領下去，多少錢、哪幾罐飲料 */
 export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } {
     switch (p.kind) {
@@ -102,7 +113,7 @@ export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } 
             return { coins, drinks };
         }
         case 'match': return { coins: MATCH_PRIZE, drinks: [] };
-        case 'king': case 'grill': case 'deeds': return { coins: 0, drinks: [] };
+        case 'king': case 'grill': case 'deeds': case 'open': case 'thing': return { coins: 0, drinks: [] };
     }
 }
 
@@ -179,6 +190,9 @@ export function newSave(): Save {
         taught: [],
         me: { name: '', look: { ...PLAIN } },
         closet: [],
+        ways: [],
+        stamps: 0,
+        clawMiss: 0,
         prizes: [],
     };
 }
@@ -323,6 +337,7 @@ export class Game {
         // 門檻調低過，以前最好的成績可能早就超過了：一打開就補上，榜上才不會排錯
         this.climb(save, this.out);
         this.award(save);
+        this.unlock();
     }
 
     drain(): GameEvent[] {
@@ -361,6 +376,7 @@ export class Game {
         if (!ticket || !this.pay(ticket.price)) return false;
         if (this.save.ticketMs <= 0) this.freshTicket();
         this.save.ticketMs += hours * HOUR_MS;
+        this.stamp(hours);
         this.warned = false;
         return true;
     }
@@ -369,6 +385,7 @@ export class Game {
     renew(): boolean {
         if (!this.pay(RENEW_PRICE)) return false;
         this.save.ticketMs = Math.max(0, this.save.ticketMs) + HOUR_MS;
+        this.stamp(1);
         this.warned = false;
         return true;
     }
@@ -388,7 +405,65 @@ export class Game {
         this.earn(coins);
         if (prize.kind === 'match') save.stats.earned += coins;
         for (const d of drinks) save.drinks[d] = (save.drinks[d] ?? 0) + 1;
+        if (prize.kind === 'thing') save.closet.push(...prize.things.map(skinKey).filter((k) => !save.closet.includes(k)));
         return prize;
+    }
+
+    // ------ 不用錢買的東西
+
+    /** 今天是哪個節日，外面的日曆說的 */
+    season: FeastId | null = null;
+    /** 到了就開放，開了不關。同時到好幾個的（以前就到了，一打開才算）合成一張；節日的東西每年都會再送，已經有的不送 */
+    unlock(): void {
+        const { save, season } = this;
+        const fresh = WAY_IDS.filter((w) => !save.ways.includes(w) && WAITS[w](save) <= 0);
+        if (fresh.length) {
+            save.ways.push(...fresh);
+            if (fresh.includes('card')) save.stamps = CARD.gift;
+            save.prizes.push({ kind: 'open', ways: fresh });
+        }
+        if (!season || !feastReady(save)) return;
+        const things = lacking(save, season);
+        if (things.length) save.prizes.push({ kind: 'thing', from: season, things });
+    }
+    private stamp(hours: number): void {
+        const { save } = this;
+        if (save.ways.includes('card') && lacking(save, 'card').length) save.stamps += hours;
+    }
+    /** 集滿了，挑一件 */
+    redeem(item: Skin): boolean {
+        const { save } = this;
+        if (save.stamps < CARD.full || !lacking(save, 'card').some((t) => skinKey(t) === skinKey(item))) return false;
+        save.stamps -= CARD.full;
+        save.prizes.push({ kind: 'thing', from: 'card', things: [item] });
+        return true;
+    }
+    /** 網子裡有幾隻他要的 */
+    has({ want }: Trade): number {
+        return this.save.net.filter((c) => c.species === want).length;
+    }
+    /** 從最小隻的開始給，變色的留著 */
+    trade(t: Trade): boolean {
+        const { save } = this;
+        if (!save.ways.includes('trade') || !offers(save).includes(t) || this.has(t) < t.count) return false;
+        const gone = new Set(save.net.filter((c) => c.species === t.want).sort((a, b) => Number(a.color !== undefined) - Number(b.color !== undefined) || a.g - b.g).slice(0, t.count));
+        save.net = save.net.filter((c) => !gone.has(c));
+        save.prizes.push({ kind: 'thing', from: 'trade', things: [t.get] });
+        return true;
+    }
+    /** 再幾次保證夾到；1 是這一次就保證 */
+    get clawLeft(): number {
+        return Math.max(1, CLAW.sure - this.save.clawMiss);
+    }
+    payClaw(): boolean {
+        if (!this.save.ways.includes('claw') || !lacking(this.save, 'claw').length || !this.pay(CLAW.price)) return false;
+        this.save.clawMiss++;
+        return true;
+    }
+    /** 夾到了。投幣的時候就先算夾空，夾到才歸零：夾到一半關掉網頁，保證的次數不會少算 */
+    clawed(item: Skin): void {
+        this.save.clawMiss = 0;
+        this.save.prizes.push({ kind: 'thing', from: 'claw', things: [item] });
     }
 
     /** 刷池子換半小時 */
@@ -459,7 +534,7 @@ export class Game {
 
     /** 這件衣服帽子能不能穿：一開始就有的、買過的、贏來而且領走了的 */
     hasWear(kind: WearKind, item: Wear): boolean {
-        if (item.price) return this.save.closet.includes(wearKey(kind, item.id));
+        if (item.price || item.way) return this.save.closet.includes(wearKey(kind, item.id));
         return !item.prize || (this.won(item.prize) && !this.due(item.prize));
     }
     private won(prize: string): boolean {
@@ -483,7 +558,7 @@ export class Game {
         const { me, before } = this.save;
         for (const kind of Object.keys(CLOSET) as WearKind[]) {
             const old = (CLOSET[kind] as readonly Wear[]).find((x) => x.id === me.look[kind]);
-            if (old && !old.prize && old.id !== look[kind]) before[kind] = old.id;
+            if (old && !old.prize && !old.way && old.id !== look[kind]) before[kind] = old.id;
         }
         me.look = look;
     }
@@ -494,7 +569,7 @@ export class Game {
     }
     /** 換成哪個獎品的樣子 */
     wear(kind: FlairKind, id: string): boolean {
-        if (!hasFlair(this.earned, kind, id)) return false;
+        if (!hasFlair(this.earned, kind, id, this.save.closet)) return false;
         Object.assign(this.save.flair, { [kind]: id });
         return true;
     }

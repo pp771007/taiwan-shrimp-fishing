@@ -21,6 +21,8 @@ export const COUNTER = { x: -3.9, z: -4.0, w: 2.3, d: 0.62, h: 0.98 };
 export const PALLETS = { h: 0.16, d: 0.72, z: COUNTER.z - 0.72, left: -4.62, top: -3.5, out: -2.84 };
 export const FRIDGE = { x: -5.75, z: -4.65 };
 export const GRILL = { x: 4.5, z: -3.95, top: FLOOR_Y + 0.86 };
+/** 門邊的夾娃娃機，正面朝店裡 */
+export const CLAW_AT = { x: 3.6, z: ROOM.z - 0.52 };
 /** 牆上的全身鏡，在電視底下 */
 export const MIRROR = { x: 2.95, y: FLOOR_Y + 0.98, z: -ROOM.z + 0.115, w: 0.78, h: 1.72 };
 /** 牆上的高手榜，在跑馬燈底下 */

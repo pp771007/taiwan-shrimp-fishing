@@ -9,6 +9,7 @@ export function stepBack(session: Session): void {
     else if (screen.value === 'fish') session.away();
     else if (screen.value === 'seats' || screen.value === 'chore') session.toCounter();
     else if (screen.value === 'counter') session.toTitle();
+    else if (screen.value === 'claw') session.leaveClaw();
     else session.leaving?.();
 }
 

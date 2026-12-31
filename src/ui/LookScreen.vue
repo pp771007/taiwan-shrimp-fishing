@@ -2,9 +2,10 @@
 import { computed, h, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useSession } from '../app/session.ts';
 import {
-    BEARDS, BROWS, CLOSET, EYES, EYE_COLORS, GLASSES, HAIRS, HAIR_COLORS, HATS, MARKS, MOUTHS, NAME_MAX, NICKNAMES, NOSES, SHAPES, SHIRTS, SKINS, TOPS,
-    cleanName, randomLook, type Look, type Wear, type WearKind,
+    AS_MADE, BEARDS, BOTTOMS, BROWS, CLOSET, DYES, EYES, EYE_COLORS, GLASSES, GLOVES, HAIRS, HAIR_COLORS, HATS, MARKS, MOUTHS, NAME_MAX, NICKNAMES, NOSES, SHAPES, SHIRTS, SHOES, SKINS, SOCKS, TOPS, WEAR_KINDS,
+    cleanName, coverOf, dyeable, put, randomLook, rolledUp, wearOf, type Look, type Wear, type WearKind,
 } from '../engine/look.ts';
+import { isOpen } from '../engine/ways.ts';
 import type { Shot } from '../world/booth.ts';
 import { BLANK } from '../world/kit.ts';
 import { Album, type Crop } from '../world/people.ts';
@@ -13,7 +14,7 @@ import Icon from './Icon.vue';
 import Pages from './Pages.vue';
 import Price from './Price.vue';
 import Words from './Words.vue';
-import { money, myTitle, wayToWear } from './text.ts';
+import { money, myTitle, wayTo, wayToWear } from './text.ts';
 
 const s = useSession();
 const { g, world, onFrame } = s;
@@ -24,27 +25,32 @@ const mine = (kind: WearKind, item: Wear) => g.value.hasWear(kind, item);
 const look = reactive<Look>(first ? { ...randomLook(mine), hat: 'none' } : { ...g.value.save.me.look });
 
 type Part = 'shape' | 'mark' | 'eyes' | 'brow' | 'nose' | 'mouth' | 'beard' | 'hair' | WearKind;
-type Color = 'skin' | 'eyeColor' | 'hairColor' | 'topColor';
+type Color = 'skin' | 'eyeColor' | 'hairColor' | 'topColor' | 'hatColor' | 'glassesColor' | 'bottomColor' | 'socksColor' | 'shoesColor' | 'glovesColor';
 type Size = 'faceW' | 'faceH' | 'eyeSize' | 'eyeGap' | 'eyeY' | 'eyeTilt' | 'browY' | 'noseSize' | 'mouthSize' | 'mouthY';
+/** 顏色排在選項下面：小手機上顏色會佔滿整頁，髮型、衣服要先看得到。`made`：第一格是它原本的顏色 */
+interface Palette {
+    key: Color;
+    name: string;
+    list: readonly string[];
+    made?: true;
+}
 interface Tab {
     id: string;
     name: string;
     shot: Shot;
     /** 同一頁有兩種以上的東西才需要小標 */
-    parts: { key: Part; name?: string; crop: Crop; list: readonly Wear[] }[];
-    /** 排在選項下面：小手機上顏色會佔滿整頁，髮型、衣服要先看得到 */
-    colors?: { key: Color; name: string; list: readonly string[] };
+    parts: { key: Part; name?: string; crop: Crop; list: readonly Wear[]; colors?: Palette }[];
     sizes?: { key: Size; name: string }[];
 }
 const TABS: readonly Tab[] = [
     {
-        id: 'face', name: '臉', shot: 'face', colors: { key: 'skin', name: '膚色', list: SKINS },
-        parts: [{ key: 'shape', name: '臉型', crop: 'cheek', list: SHAPES }, { key: 'mark', name: '臉上', crop: 'cheek', list: MARKS }],
+        id: 'face', name: '臉', shot: 'face',
+        parts: [{ key: 'shape', name: '臉型', crop: 'cheek', list: SHAPES }, { key: 'mark', name: '臉上', crop: 'cheek', list: MARKS, colors: { key: 'skin', name: '膚色', list: SKINS } }],
         sizes: [{ key: 'faceW', name: '臉寬' }, { key: 'faceH', name: '臉長' }],
     },
     {
-        id: 'eyes', name: '眼睛', shot: 'eyes', colors: { key: 'eyeColor', name: '眼珠顏色', list: EYE_COLORS },
-        parts: [{ key: 'eyes', name: '眼睛', crop: 'eyes', list: EYES }, { key: 'brow', name: '眉毛', crop: 'eyes', list: BROWS }],
+        id: 'eyes', name: '眼睛', shot: 'eyes',
+        parts: [{ key: 'eyes', name: '眼睛', crop: 'eyes', list: EYES, colors: { key: 'eyeColor', name: '眼珠顏色', list: EYE_COLORS } }, { key: 'brow', name: '眉毛', crop: 'eyes', list: BROWS }],
         sizes: [{ key: 'eyeSize', name: '大小' }, { key: 'eyeGap', name: '間距' }, { key: 'eyeY', name: '高低' }, { key: 'eyeTilt', name: '眼尾' }, { key: 'browY', name: '眉毛高低' }],
     },
     {
@@ -52,15 +58,26 @@ const TABS: readonly Tab[] = [
         parts: [{ key: 'mouth', name: '嘴巴', crop: 'lips', list: MOUTHS }, { key: 'nose', name: '鼻子', crop: 'nose', list: NOSES }, { key: 'beard', name: '鬍子', crop: 'cheek', list: BEARDS }],
         sizes: [{ key: 'mouthSize', name: '嘴巴大小' }, { key: 'mouthY', name: '嘴巴高低' }, { key: 'noseSize', name: '鼻子大小' }],
     },
-    { id: 'hair', name: '頭髮', shot: 'hair', parts: [{ key: 'hair', crop: 'hair', list: HAIRS }], colors: { key: 'hairColor', name: '髮色', list: HAIR_COLORS } },
-    { id: 'extra', name: '配件', shot: 'face', parts: [{ key: 'hat', name: '帽子', crop: 'face', list: HATS }, { key: 'glasses', name: '眼鏡', crop: 'cheek', list: GLASSES }] },
-    { id: 'top', name: '衣服', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS }], colors: { key: 'topColor', name: '衣服顏色', list: SHIRTS } },
+    { id: 'hair', name: '頭髮', shot: 'hair', parts: [{ key: 'hair', crop: 'hair', list: HAIRS, colors: { key: 'hairColor', name: '髮色', list: HAIR_COLORS } }] },
+    { id: 'hat', name: '帽子', shot: 'face', parts: [{ key: 'hat', crop: 'face', list: HATS, colors: { key: 'hatColor', name: '帽子顏色', list: DYES, made: true } }] },
+    { id: 'glasses', name: '眼鏡', shot: 'face', parts: [{ key: 'glasses', crop: 'cheek', list: GLASSES, colors: { key: 'glassesColor', name: '鏡框顏色', list: DYES, made: true } }] },
+    { id: 'top', name: '上衣', shot: 'body', parts: [{ key: 'top', crop: 'body', list: TOPS, colors: { key: 'topColor', name: '上衣顏色', list: SHIRTS } }] },
+    { id: 'bottom', name: '褲裙', shot: 'legs', parts: [{ key: 'bottom', crop: 'legs', list: BOTTOMS, colors: { key: 'bottomColor', name: '褲裙顏色', list: DYES } }] },
+    {
+        id: 'feet', name: '鞋襪', shot: 'feet',
+        parts: [{ key: 'shoes', name: '鞋子', crop: 'feet', list: SHOES, colors: { key: 'shoesColor', name: '鞋子顏色', list: DYES } }, { key: 'socks', name: '襪子', crop: 'feet', list: SOCKS, colors: { key: 'socksColor', name: '襪子顏色', list: DYES } }],
+    },
+    { id: 'gloves', name: '手套', shot: 'hands', parts: [{ key: 'gloves', crop: 'hands', list: GLOVES, colors: { key: 'glovesColor', name: '手套顏色', list: DYES } }] },
 ];
 const tab = shallowRef<Tab>(TABS[first ? 3 : 0]!);
 const at = computed({ get: () => tab.value.id, set: (id) => (tab.value = TABS.find((t) => t.id === id)!) });
 const isWear = (key: Part): key is WearKind => key in CLOSET;
-/** 還沒釣過的人只看得到現在就能穿的，先不要拿價錢煩他 */
-const shown = (key: Part, list: readonly Wear[]) => (first && isWear(key) ? list.filter((x) => mine(key, x)) : list);
+/** 還沒釣過的人只看得到現在就能穿的，先不要拿價錢煩他。還沒開放的地方才拿得到的，也先不擺 */
+const shown = (key: Part, list: readonly Wear[]) => (isWear(key) ? list.filter((x) => mine(key, x) || (!first && (!x.way || isOpen(g.value.save, x.way)))) : list);
+/** 換上一件之後的樣子。那個部位被別件佔著的話，佔著的那件換回之前的 */
+const worn = (l: Look, key: Part, id: string): Look => (isWear(key) ? put(l, key, id, { ...g.value.save.before, ...before }) : { ...l, [key]: id } as Look);
+/** 試穿完不買：換回進來時的那一件 */
+const before = { ...look };
 
 // ------ 每個選項放一張自己換上之後的照片，一格洗一張
 const pics = reactive<Record<string, string>>({});
@@ -75,10 +92,12 @@ const sliding = ref(false);
 watch([look, sliding], () => {
     if (!sliding.value) settled.value = { ...look };
 });
-/** 挑頭髮的時候先把帽子拿下來、挑眼睛的時候先拿下眼鏡，不然看不出差別 */
-const bare = (l: Look, { id } = tab.value): Look => ({ ...l, ...(id === 'hair' && { hat: 'none' }), ...(id === 'eyes' && { hat: 'none', glasses: 'none' }) });
+/** 挑頭髮的時候先把帽子拿下來、挑眼睛的時候先拿下眼鏡、挑襪子的時候先換短褲，不然看不出差別 */
+const bare = (l: Look, { id } = tab.value): Look => ({
+    ...(id === 'feet' ? rolledUp(l) : l), ...(id === 'hair' && { hat: 'none' }), ...(id === 'eyes' && { hat: 'none', glasses: 'none' }),
+});
 const shotsOf = (t: Tab) => t.parts.flatMap(({ key, list, crop }) => shown(key, list).map((x) => {
-    const wear = { ...bare(settled.value, t), [key]: x.id } as Look;
+    const wear = worn(bare(settled.value, t), key, x.id);
     return { at: `${key}:${x.id}`, wear, crop, key: JSON.stringify(wear) };
 }));
 /** 正在看的這一頁，選著的那張先洗 */
@@ -130,6 +149,9 @@ const tick = (dt: number) => {
 onFrame.add(tick);
 watch(() => JSON.stringify(bare(look)), () => world.booth.wear(bare(look), sliding.value), { immediate: true });
 watch(tab, (t) => (world.booth.shot = t.shot), { immediate: true });
+/** 分頁牌一排放不下：選到的那塊要看得到 */
+const strip = ref<HTMLElement>();
+watch(tab, () => strip.value?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }), { flush: 'post' });
 onUnmounted(() => {
     onFrame.delete(tick);
     photos.dispose();
@@ -143,6 +165,12 @@ const slide = (key: Size, e: Event) => {
     sliding.value = true;
     set(key, Number((e.target as HTMLInputElement).value));
 };
+const wear = (key: Part, id: string) => Object.assign(look, worn(look, key, id));
+/** 這個部位現在被哪一件佔著 */
+const cover = (key: Part) => (isWear(key) ? coverOf(look, key)?.item ?? null : null);
+const isOn = (key: Part, id: string) => look[key] === id && !cover(key);
+/** 換了看不出來的顏色就不擺 */
+const dyes = ({ key, colors }: Tab['parts'][number]) => (colors && (!isWear(key) || (!cover(key) && dyeable(key, look[key]))) ? colors : null);
 /** 擲骰子之前的樣子，一次退回一個 */
 const past = ref<Look[]>([]);
 const shuffle = () => {
@@ -152,16 +180,20 @@ const shuffle = () => {
 const unshuffle = () => Object.assign(look, past.value.pop());
 
 // ------ 身上還不是自己的那幾件
-const trying = computed(() => (Object.keys(CLOSET) as WearKind[]).flatMap((kind) => {
-    const item = (CLOSET[kind] as readonly Wear[]).find((x) => x.id === look[kind])!;
-    return mine(kind, item) ? [] : [{ kind, item }];
+const trying = computed(() => WEAR_KINDS.flatMap((kind) => {
+    const item = wearOf(kind, look[kind])!;
+    return mine(kind, item) || coverOf(look, kind) ? [] : [{ kind, item }];
 }));
-const wayTo = (prize: string) => (g.value.due(prize) ? '獎還沒領，到櫃台領' : wayToWear(prize, g.value.save));
-const locked = computed(() => trying.value.find((t) => t.item.prize)?.item);
+/** 身上有花錢買不到的：寫怎麼拿 */
+const locked = computed(() => {
+    const t = trying.value.find(({ item }) => item.prize || item.way);
+    if (!t) return undefined;
+    const { prize, way, id } = t.item;
+    return way ? wayTo(way, { kind: t.kind, id }) : g.value.due(prize!) ? '獎還沒領，到櫃台領' : wayToWear(prize!, g.value.save);
+});
 const cost = computed(() => trying.value.reduce((sum, t) => sum + (t.item.price ?? 0), 0));
 const short = computed(() => cost.value - g.value.save.coins);
-/** 試穿完不買：換回進來時的那一件 */
-const before = { ...look };
+/** 脫掉：還不是自己的都換回進來時的那一件 */
 const undress = () => {
     for (const { kind } of trying.value) set(kind, before[kind]);
 };
@@ -174,6 +206,8 @@ const flash = ref(false);
 const done = () => {
     if (flash.value) return;
     flash.value = true;
+    // 被連身的蓋著、還不是自己的，不能跟著穿走
+    for (const kind of WEAR_KINDS) if (!mine(kind, wearOf(kind, look[kind])!)) set(kind, before[kind]);
     s.audio.play('equip');
     window.setTimeout(() => s.finishLook({ name: cleanName(name.value) || NICKNAMES[0], look: { ...look } }), FLASH_MS);
 };
@@ -209,30 +243,34 @@ const keep = () => {
                 <button class="cell" @click="shuffle"><Icon name="dice" /><span class="tape">隨機</span></button>
             </div>
             <div ref="panel" class="paper album" @scroll.capture.passive="idle = 0">
-                <div class="tabs" role="tablist">
+                <div ref="strip" class="tabs" role="tablist">
                     <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="t.id === tab.id" :class="{ on: t.id === tab.id }" @click="tab = t">{{ t.name }}</button>
                 </div>
-                <Pages v-slot="{ page: { name: title, colors, parts, sizes } }" v-model="at" :pages="TABS" @laying="yielding = true">
+                <Pages v-slot="{ page: { name: title, parts, sizes } }" v-model="at" :pages="TABS" @laying="yielding = true">
                 <div class="body">
-                    <div v-for="p in parts" :key="p.key" class="stickers" role="radiogroup" :aria-label="p.name ?? title">
+                    <template v-for="p in parts" :key="p.key">
+                    <div class="stickers" role="radiogroup" :aria-label="p.name ?? title">
                         <span v-if="p.name" class="tape">{{ p.name }}</span>
+                        <p v-if="cover(p.key)" class="under">換一件，就會脫掉{{ cover(p.key)!.name }}</p>
                         <button
-                            v-for="x in shown(p.key, p.list)" :key="x.id" role="radio" :aria-checked="look[p.key] === x.id" :aria-label="x.name"
-                            :class="{ on: look[p.key] === x.id }" @click="set(p.key, x.id as never)"
+                            v-for="x in shown(p.key, p.list)" :key="x.id" role="radio" :aria-checked="isOn(p.key, x.id)" :aria-label="x.name"
+                            :class="{ on: isOn(p.key, x.id) }" @click="wear(p.key, x.id)"
                         >
                             <Pic :at="`${p.key}:${x.id}`" />
                             <template v-if="isWear(p.key) && !mine(p.key, x)">
-                                <Icon v-if="x.prize" name="lock" />
+                                <Icon v-if="x.prize || x.way" name="lock" />
                                 <Price v-else :n="-x.price!" />
                             </template>
                         </button>
                     </div>
-                    <div v-if="colors" class="colors" role="radiogroup" :aria-label="colors.name">
+                    <div v-for="colors in [dyes(p)].filter((x) => x !== null)" :key="colors.key" class="colors" role="radiogroup" :aria-label="colors.name">
+                        <button v-if="colors.made" class="made" role="radio" :aria-checked="look[colors.key] === AS_MADE" :class="{ on: look[colors.key] === AS_MADE }" @click="set(colors.key, AS_MADE)">原色</button>
                         <button
                             v-for="(c, i) in colors.list" :key="c" role="radio" :aria-checked="look[colors.key] === i" :aria-label="`${colors.name} ${i + 1}`"
                             :class="{ on: look[colors.key] === i }" :style="{ '--c': c }" @click="set(colors.key, i)"
                         />
                     </div>
+                    </template>
                     <div v-if="sizes" class="sizes">
                         <label v-for="z in sizes" :key="z.key" class="size">
                             <span class="label">{{ z.name }}</span>
@@ -244,7 +282,7 @@ const keep = () => {
                 <footer>
                     <template v-if="trying.length">
                         <button class="btn" @click="undress">脫掉</button>
-                        <p v-if="locked" class="won"><Icon name="lock" /><Words :text="wayTo(locked.prize!)" /></p>
+                        <p v-if="locked" class="won"><Icon name="lock" /><Words :text="locked" /></p>
                         <button v-else class="btn red big" :disabled="short > 0" @click="buy">買下<Price :n="-cost" /></button>
                         <p v-if="!locked && short > 0" class="short">差 {{ money(short) }}</p>
                     </template>
@@ -283,8 +321,9 @@ const keep = () => {
 .album { min-height: 0; padding-top: 0; background: linear-gradient(90deg, rgb(255 255 255 / 0.4) 50%, transparent 0) 0 0 / 26px 26px, linear-gradient(rgb(255 255 255 / 0.4) 50%, transparent 0) 0 0 / 26px 26px, #ffc3d2; box-shadow: 0 -4px 12px rgb(0 0 0 / 0.35); }
 .album > .pages { height: 236px; }
 .leaf > .body { display: grid; align-content: start; gap: 12px; padding-block: 12px 10px; }
-.tabs { display: flex; flex: none; gap: 3px; margin-inline: calc(-1 * var(--side-l)) calc(-1 * var(--side-r)); padding: 5px 6px 0; background: #e2527c; }
-.tabs button { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 4px 2px; border-radius: 9px 9px 0 0; background: #f58fab; color: #5e0f2a; font-size: 18px; line-height: 1.1; }
+/* 部位多，窄的手機一排放不下，往旁邊拖還有 */
+.tabs { display: flex; flex: none; gap: 3px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; margin-inline: calc(-1 * var(--side-l)) calc(-1 * var(--side-r)); padding: 5px 6px 0; background: #e2527c; }
+.tabs button { flex: 1 0 auto; min-width: 48px; min-height: 46px; padding: 4px 2px; border-radius: 9px 9px 0 0; background: #f58fab; color: #5e0f2a; font-size: 18px; line-height: 1.1; }
 .tabs .on { background: #fff3f6; box-shadow: inset 0 4px var(--red); color: var(--red); }
 .stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 9px 8px; }
 .stickers .tape { grid-column: 1 / -1; justify-self: start; margin-bottom: -3px; font-size: 16px; }
@@ -296,6 +335,9 @@ const keep = () => {
 .stickers .price .icon { position: static; width: 1.1em; height: 1.1em; }
 .colors { display: flex; flex-wrap: wrap; gap: 6px; }
 .colors button { width: 46px; height: 46px; border: 4px solid #fff; border-radius: 50%; background: var(--c); box-shadow: 0 2px 4px rgb(120 20 60 / 0.4); }
+/* 原本的顏色不只一種，寫字比畫一塊清楚 */
+.colors .made { width: auto; padding: 0 12px; border-radius: 23px; background: #fff3f6; font-size: 17px; }
+.under { grid-column: 1 / -1; font-size: 17px; line-height: 1.25; }
 .colors .on { border-color: var(--red); box-shadow: 0 0 0 2px #ffd23f, 0 3px 6px rgb(120 20 60 / 0.45); }
 .sizes { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .size { flex: 1 1 8.5em; min-width: 0; }

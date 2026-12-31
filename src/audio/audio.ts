@@ -11,6 +11,7 @@ export type Sound =
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'unveil' | 'drink' | 'flip' | 'flare' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle'
+    | 'coin' | 'whirr' | 'clunk' | 'thud'
     | 'timeUp' | 'tock' | 'stamp' | 'victory' | 'defeat';
 
 const arp = (d: Desk, notes: string, gap: number, gain: number, dur: number, type: OscillatorType = 'triangle') =>
@@ -127,6 +128,20 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     claw: (d) => {
         d.clip({ name: 'snap', rate: 1.3, gain: 0.5 });
         d.clip({ name: 'snap', at: 0.09, rate: 1.6, gain: 0.35 });
+    },
+    coin: (d) => {
+        d.clip({ name: 'snap', rate: 1.9, gain: 0.3 });
+        arp(d, 'B5 E6', 0.07, 0.16, 0.3, 'square');
+    },
+    // 馬達走一下
+    whirr: (d) => d.tone({ f: 150, to: 210, dur: 0.16, gain: 0.07, type: 'sawtooth' }),
+    clunk: (d) => {
+        d.clip({ name: 'snap', rate: 0.8, gain: 0.4 });
+        d.tone({ f: 190, to: 90, dur: 0.12, gain: 0.16, type: 'square' });
+    },
+    thud: (d) => {
+        d.tone({ f: 130, to: 55, dur: 0.16, gain: 0.4 });
+        d.hiss({ f: 700, q: 0.8, dur: 0.07, gain: 0.3 });
     },
     stow: (d) => {
         water(d, 0.75, 0.24);

@@ -6,7 +6,7 @@ import { Counter } from './counter.ts';
 import { shiny } from './lamps.ts';
 import { BINS, CALENDAR, CEILING_Y, CRATES, DOOR, EXTINGUISHER, FLOOR_Y, FOAM, FRIDGE, GRILL, LED, MOP, RIM_TOP, RIM_W, ROOM, SIGN, SINK, SPARES, STOOL_Y, TUBES, WINDOWS } from './layout.ts';
 import { Batch, angle, ball, blob, box, canvasTexture, cyl, finish, haloTexture, lathe, matte, ring, scatter, splay, texturedPlane, tube } from './kit.ts';
-import { machines } from './machines.ts';
+import { machines, type Machines } from './machines.ts';
 import { Street } from './street.ts';
 import { FONT, Television, Ticker, calendarPage, clockFace, floorTexture, poster, priceBoard, signTexture, tileTexture } from './signs.ts';
 
@@ -18,6 +18,8 @@ export interface Hall {
     ticker: Ticker;
     tv: Television;
     counter: Counter;
+    /** 電動和夾娃娃機 */
+    games: Machines;
     /** 烤台裡的炭 */
     charcoal: THREE.Object3D;
     /** 池邊的號碼牌，照座位排 */
@@ -811,7 +813,7 @@ export function buildHall(): Hall {
 
     let power = 1;
     return {
-        group, ticker, tv, plates, counter, charcoal,
+        group, ticker, tv, plates, counter, games, charcoal,
         setPower(k) {
             power = k;
             halos.forEach((h, i) => ((h.material as THREE.MeshBasicMaterial).opacity = full[i]! * k));

@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { NPC_NAMES } from '../app/lines.ts';
 import { GRILL_FROM_COINS } from '../engine/balance.ts';
+import { WAITS, lacking } from '../engine/ways.ts';
 import { BUBBLES, SEATS } from '../engine/pool.ts';
 import type { Place } from '../world/stroll.ts';
 import Icon from './Icon.vue';
@@ -19,7 +20,7 @@ const LEARNED_M = 1.5;
 const rehearsal = !s.ready.value;
 const picked = ref<number | null>(rehearsal ? 0 : null);
 const place = ref<Place | null>(null);
-const DO: Record<Place, string> = { mirror: '換造型', grill: '烤蝦', board: '看榜', counter: '到櫃台' };
+const DO: Record<Place, string> = { mirror: '換造型', grill: '烤蝦', board: '看榜', counter: '到櫃台', claw: '夾娃娃' };
 const walking = ref(false);
 const fame = useTemplateRef<HTMLElement>('fame');
 const look = () => {
@@ -81,6 +82,8 @@ const traits = computed(() => {
             </div>
             <div v-else-if="place === 'grill' && !g.save.grillOpen" class="paper foot"><p>存到 <Icon name="coin" />{{ money(GRILL_FROM_COINS) }}<br />就能烤蝦</p></div>
             <div v-else-if="place === 'grill' && !g.save.net.length" class="paper foot"><p><Words text="釣到蝦，再來烤。" /></p></div>
+            <div v-else-if="place === 'claw' && !s.clawOpen" class="paper foot"><p><Words :text="[`再釣 ${WAITS.claw(g.save)} 隻蝦`, '就能夾']" /></p></div>
+            <div v-else-if="place === 'claw' && !lacking(g.save, 'claw').length" class="paper foot"><p><Words text="裡面的都被你夾光了" /></p></div>
             <div v-else-if="place" class="paper foot"><button class="btn red big wide" @click="act" @pointerup="second($event, act)">{{ DO[place] }}</button></div>
             <div v-else-if="!walking" class="paper foot"><p><Words text="找張空椅子坐下" /></p></div>
         </Transition>

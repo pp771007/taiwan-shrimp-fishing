@@ -12,12 +12,33 @@ export type Finish = 'matte' | 'plastic' | 'metal' | 'skin' | 'hair' | 'glow' | 
  */
 export const matte = (look: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial(look);
 
+/**
+ * 一絲一絲的頭髮：點上帶著 `strand`（橫著數第幾絲、順著走到哪），每一絲的深淺在著色器裡算，遠到分不出來就自己不見。
+ * 沒有 `strand` 的（捲子、髮圈）照原本的顏色
+ */
+function strands(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    mat.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 strand;\nvarying vec2 vStrand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStrand = strand;');
+        s.fragmentShader = s.fragmentShader
+            .replace('#include <common>', `#include <common>
+varying vec2 vStrand;
+float strandAt( float x ) { float i = floor( x ); float f = x - i; vec2 h = fract( sin( vec2( i, i + 1.0 ) * 12.9898 ) * 437.585 ); return mix( h.x, h.y, f * f * ( 3.0 - 2.0 * f ) ) - 0.5; }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+if ( vStrand.x > 0.5 ) {
+    float thin = fwidth( vStrand.x );
+    float tone = strandAt( vStrand.x ) * ( 1.0 - smoothstep( 0.3, 0.9, thin ) ) * 0.42 + strandAt( vStrand.x * 0.29 + vStrand.y * 1.7 + 40.0 ) * ( 1.0 - smoothstep( 0.9, 2.6, thin ) ) * 0.3;
+    diffuseColor.rgb = diffuseColor.rgb * ( 1.0 + tone ) + max( 0.0, tone ) * 0.045;
+}`);
+    };
+    return mat;
+}
+
 const FINISH: Record<Finish, () => THREE.Material> = {
     matte: () => matte({ vertexColors: true }),
     plastic: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.9 }),
     metal: () => shiny(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 })),
     skin: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
-    hair: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.7 }),
+    hair: () => strands(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.7 })),
     /** 插電的燈，停電就暗 */
     glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     /** 螢光棒：不用電，停電一樣亮 */
@@ -39,10 +60,13 @@ function colorsOf(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, s
     const colors = new Float32Array(pos.count * 3);
     /** 每個點自己帶的深淺 */
     const own = geo.attributes.shade;
+    /** 每個點自己帶的顏色（布上的花樣） */
+    const dye = geo.attributes.dye;
     tint.set(color);
     for (let i = 0; i < pos.count; i++) {
         const k = own ? own.getX(i) : shade ? shade(pos.getX(i), pos.getY(i), pos.getZ(i)) : 1;
         const lift = own ? Math.max(0, k - 1) * GLINT : 0;
+        if (dye) tint.setRGB(dye.getX(i), dye.getY(i), dye.getZ(i));
         colors[i * 3] = tint.r * k + lift;
         colors[i * 3 + 1] = tint.g * k + lift;
         colors[i * 3 + 2] = tint.b * k + lift;
@@ -80,7 +104,9 @@ export function piece(geo: THREE.BufferGeometry, color: THREE.ColorRepresentatio
     const index = indexFor(count, geo.index?.count ?? count);
     if (geo.index) index.set(geo.index.array);
     else for (let i = 0; i < count; i++) index[i] = i;
-    return new THREE.BufferGeometry()
+    const made = new THREE.BufferGeometry();
+    if (geo.attributes.strand) made.setAttribute('strand', geo.attributes.strand);
+    return made
         .setAttribute('position', new THREE.BufferAttribute(pos, 3))
         .setAttribute('normal', new THREE.BufferAttribute(normal, 3))
         .setAttribute('color', colorsOf(geo, color, shade))
@@ -99,6 +125,15 @@ export function joined(list: readonly THREE.BufferGeometry[]): THREE.BufferGeome
             at += array.length;
         }
         geo.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
+    if (list.some((g) => g.attributes.strand)) {
+        const all = new Float32Array(points * 2);
+        let at = 0;
+        for (const g of list) {
+            if (g.attributes.strand) all.set(g.attributes.strand.array, at);
+            at += g.attributes.position!.count * 2;
+        }
+        geo.setAttribute('strand', new THREE.BufferAttribute(all, 2));
     }
     const index = indexFor(points, list.reduce((sum, g) => sum + g.index!.count, 0));
     let at = 0;

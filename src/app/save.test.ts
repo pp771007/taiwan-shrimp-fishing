@@ -42,6 +42,18 @@ describe('帶走與放入存檔', () => {
         expect(cleanSave({ ...old, stats, grillOpen: false })!.grillOpen).toBe(false);
     });
 
+    it('舊存檔沒有褲子鞋子：照當時那件上衣配的穿，看起來一樣；拿到的衣服、花色、集點都留著', () => {
+        const { skin, topColor, hair } = newSave().me.look;
+        const old = cleanSave({ ...newSave(), me: { name: '阿蝦', look: { skin, topColor, hair, top: 'jacket' } }, ways: undefined, stamps: undefined, clawMiss: undefined })!;
+        expect(old.me.look).toMatchObject({ top: 'jacket', bottom: 'track', bottomColor: topColor, socks: 'none', shoes: 'slippers', gloves: 'none' });
+        expect(old).toMatchObject({ ways: [], stamps: 0, clawMiss: 0 });
+        const kept = { closet: ['hat:sombrero', 'paint:bamboo'], ways: ['card', 'claw'], stamps: 4, clawMiss: 3, prizes: [{ kind: 'open', ways: ['trade'] }, { kind: 'thing', from: 'moon', things: [{ kind: 'hat', id: 'pomelo' }] }] };
+        const now = cleanSave({ ...newSave(), ...kept, flair: { paint: 'bamboo' }, prizes: [...kept.prizes, { kind: 'thing', from: 'claw', things: [{ kind: 'hat', id: 'crown' }] }, { kind: 'open', ways: ['x'] }] })!;
+        expect(now).toMatchObject(kept);
+        expect(now.prizes).toHaveLength(2);
+        expect([now.flair.paint, cleanSave({ ...newSave(), flair: { paint: 'bamboo' } })!.flair.paint]).toEqual(['bamboo', 'plain']);
+    });
+
     it('沒領的獎關掉再開還在；看不懂的獎丟掉', () => {
         const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }, { kind: 'grill' }, { kind: 'deeds', ids: ['first', 'dark'] }];
         expect(cleanSave({ ...newSave(), prizes: [...prizes, { kind: 'rank', rank: 99 }, { kind: 'ribbon', drink: 'tea', coins: 9e9 }, null] })?.prizes).toEqual(prizes);

@@ -7,7 +7,7 @@ import { sew } from './wardrobe.ts';
 
 /** 站著的人頭頂多高 */
 const HEAD_TOP = 0.83;
-const CURTAIN = { w: 5, h: 3.4, folds: 46, depth: 0.028 };
+const CURTAIN = { w: 5, h: 4.8, folds: 46, depth: 0.028 };
 /** 挑哪裡就湊近看哪裡：鏡頭離多遠、看多低（從頭頂往下算）、多窄、人側過去多少 */
 const SHOTS = {
     face: { dist: 1.72, down: 0.27, fov: 23, turn: 0 },
@@ -15,6 +15,9 @@ const SHOTS = {
     lips: { dist: 1.6, down: 0.285, fov: 18, turn: 0 },
     hair: { dist: 1.75, down: 0.29, fov: 28, turn: -0.42 },
     body: { dist: 1.9, down: 0.4, fov: 34, turn: 0 },
+    legs: { dist: 2.3, down: 0.93, fov: 27, turn: -0.35 },
+    feet: { dist: 1.9, down: 1.17, fov: 18, turn: -0.55 },
+    hands: { dist: 1.8, down: 0.66, fov: 26, turn: -0.2 },
 } as const;
 export type Shot = keyof typeof SHOTS;
 
@@ -27,7 +30,7 @@ function curtain(): THREE.Mesh {
     // 凹進去的摺子暗一點
     paint(geo, '#3f86cf', (x) => 0.86 + wave(x) * 0.13);
     const mesh = new THREE.Mesh(geo, matte({ vertexColors: true }));
-    mesh.position.set(0, 0.6, -0.95);
+    mesh.position.set(0, 0, -0.95);
     return mesh;
 }
 

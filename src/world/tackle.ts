@@ -4,6 +4,7 @@ import type { RigId, RodId } from '../engine/balance.ts';
 import type { Flair, FlairId } from '../engine/deeds.ts';
 import { FLOAT_TOP, floatModel } from './floats.ts';
 import { GRIP_R, Hand } from './hand.ts';
+import { ARTWORK, artOf } from './rod-art.ts';
 import { Batch, ball, chase, cyl, finish, haloTexture, lerp, pill, tube } from './kit.ts';
 
 const ROD_SEGMENTS = 22;
@@ -25,13 +26,18 @@ const PAINTS: Record<Paint, (i: number, k: number, along: number, rod: { body: s
     plain: (i, _k, _along, { body, wrap }) => (i % 5 === 4 ? wrap : body),
     candy: (i, k) => ((i * 2 + k) % ROD_SIDES < ROD_SIDES / 2 ? '#ff4f7d' : '#fff6ef'),
     four: (_i, _k, along) => ['#f6f3ea', '#ff93b4', '#24252c', '#f0b429'][Math.min(3, Math.floor(along * 4))]!,
+    bamboo: () => '#ffffff',
+    weave: () => '#ffffff',
+    marble: () => '#ffffff',
     gold: (i) => (i % 5 === 4 ? '#fff2bd' : '#f2ae1c'),
 };
 /** 黃金竿要會反光 */
-const polish = (mat: THREE.MeshStandardMaterial, paint: Paint) => Object.assign(mat, paint === 'gold' ? { metalness: 0.55, roughness: 0.24 } : { metalness: 0, roughness: 0.34 });
+const polish = (mat: THREE.MeshStandardMaterial, paint: Paint) => Object.assign(mat, paint === 'gold' ? { metalness: 0.55, roughness: 0.24 } : { metalness: 0, roughness: paint in ARTWORK ? 0.2 : 0.34 }, { map: artOf(paint) });
 function rodColor(id: RodId, paint: Paint): (i: number, k: number) => THREE.Color {
     const rod = ROD_COLORS[id];
     const last = ROD_SEGMENTS - TIP_PARTS;
+    // 整支都是畫的，連握把一起
+    if (paint in ARTWORK) return () => new THREE.Color('#ffffff');
     return (i, k) => new THREE.Color(i < GRIP_PARTS ? rod.grip : i >= last ? '#ff3b1f' : PAINTS[paint](i, k, (i - GRIP_PARTS) / (last - GRIP_PARTS), rod));
 }
 
@@ -83,20 +89,23 @@ class BentTube {
         this.sides = sides;
         const n = radii.length;
         const geo = new THREE.BufferGeometry();
-        this.pos = new THREE.BufferAttribute(new Float32Array(n * sides * 3), 3).setUsage(THREE.DynamicDrawUsage);
-        this.normal = new THREE.BufferAttribute(new Float32Array(n * sides * 3), 3).setUsage(THREE.DynamicDrawUsage);
+        this.pos = new THREE.BufferAttribute(new Float32Array(n * (sides + 1) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+        this.normal = new THREE.BufferAttribute(new Float32Array(n * (sides + 1) * 3), 3).setUsage(THREE.DynamicDrawUsage);
         geo.setAttribute('position', this.pos);
         geo.setAttribute('normal', this.normal);
         if (colorAt) {
-            const colors = new Float32Array(n * sides * 3);
-            for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) colorAt(i, k).toArray(colors, (i * sides + k) * 3);
+            const colors = new Float32Array(n * (sides + 1) * 3);
+            for (let i = 0; i < n; i++) for (let k = 0; k <= sides; k++) colorAt(i, k % sides).toArray(colors, (i * (sides + 1) + k) * 3);
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         }
+        // 接縫的點兩份：畫在上面的圖才接得起來
+        const uv = new Float32Array(n * (sides + 1) * 2);
+        for (let i = 0; i < n; i++) for (let k = 0; k <= sides; k++) uv.set([i / (n - 1), k / sides], (i * (sides + 1) + k) * 2);
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         const index: number[] = [];
         for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) {
-            const a = i * sides + k;
-            const b = i * sides + ((k + 1) % sides);
-            index.push(a, b, a + sides, b, b + sides, a + sides);
+            const a = i * (sides + 1) + k;
+            index.push(a, a + 1, a + sides + 1, a + 1, a + sides + 2, a + sides + 1);
         }
         geo.setIndex(index);
         this.mesh = new THREE.Mesh(geo, mat);
@@ -113,11 +122,11 @@ class BentTube {
             v.crossVectors(t, u).normalize();
             u.crossVectors(v, t).normalize();
             const r = this.radii[i]! * this.swell;
-            for (let k = 0; k < sides; k++) {
+            for (let k = 0; k <= sides; k++) {
                 const a = (k / sides) * Math.PI * 2;
                 const c = Math.cos(a);
                 const s = Math.sin(a);
-                const j = i * sides + k;
+                const j = i * (sides + 1) + k;
                 const nx = u.x * c + v.x * s;
                 const ny = u.y * c + v.y * s;
                 const nz = u.z * c + v.z * s;
