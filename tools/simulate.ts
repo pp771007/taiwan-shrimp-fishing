@@ -4,6 +4,7 @@ import { BAITS, DRINKS, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, bait
 import { GATHER_SPEED } from '../src/engine/fishing.ts';
 import { Game, newSave, worthOf, type GameEvent, type Save } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
+import { GRILL_ROOM } from '../src/engine/grill.ts';
 import { Rng } from '../src/engine/rng.ts';
 
 interface Skill {
@@ -18,11 +19,13 @@ interface Skill {
     reads: number;
     /** 兩竿之間的空檔 */
     idle: readonly [number, number];
+    /** 烤蝦烤得到幾顆星 */
+    stars: number;
 }
 const SKILLS: Skill[] = [
-    { name: '第一次玩', react: [500, 1300], fooled: 0.16, letGo: [420, 800], reads: 0.25, idle: [1500, 3500] },
-    { name: '看得懂浮標', react: [450, 900], fooled: 0.05, letGo: [320, 620], reads: 0.6, idle: [900, 2000] },
-    { name: '熟練', react: [350, 700], fooled: 0.02, letGo: [240, 440], reads: 0.9, idle: [600, 1300] },
+    { name: '第一次玩', react: [500, 1300], fooled: 0.16, letGo: [420, 800], reads: 0.25, idle: [1500, 3500], stars: 1 },
+    { name: '看得懂浮標', react: [450, 900], fooled: 0.05, letGo: [320, 620], reads: 0.6, idle: [900, 2000], stars: 2 },
+    { name: '熟練', react: [350, 700], fooled: 0.02, letGo: [240, 440], reads: 0.9, idle: [600, 1300], stars: 3 },
 ];
 
 const STEP = 25;
@@ -114,17 +117,11 @@ function rates(skill: Skill, setup: (g: Game) => void, hours: number, seed: numb
     return { 隻: f(count), 斤: f(g / JIN_G, 2), 克: f(g, 0), 回蝦: f(coins, 0), 餌錢: f(baitCost, 0), 回本: `${((coins - baitCost) / hours / 4).toFixed(0)}%`, 雙弓: f(doubles), 幾竿一次: ((count - doubles) / doubles).toFixed(0), 下竿: f(casts) };
 }
 
-/** 挑最不值錢的幾隻烤到飽 */
-function grill(game: Game) {
-    const { net } = game.save;
-    const cheap = net.map((c, i) => ({ i, g: c.g, price: speciesOf(c.species).pricePerJin * c.g })).sort((a, b) => a.price - b.price);
-    const eat: number[] = [];
-    for (let g = 0; g < 340 && cheap.length; ) {
-        const c = cheap.shift()!;
-        eat.push(c.i);
-        g += c.g;
-    }
-    game.eat(eat, eat.map(() => 0.9));
+/** 挑最不值錢的三隻去烤，烤出幾顆星看本事 */
+function grill(game: Game, stars: number) {
+    const price = (i: number) => worthOf(game.save.net[i]!);
+    const eat = game.save.net.map((_, i) => i).sort((a, b) => price(a) - price(b)).slice(0, GRILL_ROOM);
+    if (eat.length === GRILL_ROOM) game.eat(eat, GRILL_ROOM, stars);
 }
 
 /** 從頭玩到榜首：錢夠就買三小時、留幾隻烤來吃、有飲料就喝，有閒錢就升級買得起的下一件 */
@@ -153,7 +150,7 @@ function career(skill: Skill, seed: number, onHour?: (hour: number, news: GameEv
         for (let r = was; r < save.rank; r++) climbed.push(`${RIVALS[r]!.name}@${hour}`);
         onHour?.(hour, game.drain());
         game.returnRemote();
-        if (save.ticketMs > 0 && !save.fullness) grill(game);
+        if (save.ticketMs > 0 && save.grillOpen && !save.fedMs) grill(game, skill.stars);
         game.sell();
         low = Math.min(low, save.coins);
         const spare = () => save.coins - 1000;

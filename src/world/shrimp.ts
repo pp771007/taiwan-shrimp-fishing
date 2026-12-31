@@ -1,6 +1,7 @@
 /** 蝦子模型：頭胸甲、六節會捲的身體、尾扇、長螯。十種外型都從同一副骨架長出來 */
 import * as THREE from 'three';
 import { speciesOf, type ColorId, type SpeciesId } from '../engine/balance.ts';
+import { BURN, GOOD } from '../engine/grill.ts';
 import { Batch, ball, box, cyl, framed, joined, lerp, piece, pill, placed, ring, snapshot, studio, tube, type Place } from './kit.ts';
 import { shiny } from './lamps.ts';
 
@@ -48,8 +49,11 @@ const SEG = 0.098;
 export const sizeOf = (g: number) => 0.2 * Math.cbrt(g / 60);
 
 interface CookUniforms {
-    uCook: { value: number };
-    uBurn: { value: number };
+    /** 左半邊、右半邊各烤到哪：躺在烤網上，一邊朝下一邊朝上 */
+    uCook: { value: THREE.Vector2 };
+    uBurn: { value: THREE.Vector2 };
+    /** 1 右半邊朝上 … -1 左半邊朝上 */
+    uUp: { value: number };
 }
 
 function shellMaterial(alpha: number, cook: CookUniforms): THREE.MeshStandardMaterial {
@@ -60,13 +64,18 @@ function shellMaterial(alpha: number, cook: CookUniforms): THREE.MeshStandardMat
     // 烤熟：藍灰轉橘紅；烤過頭：發黑
     mat.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, cook);
-        s.fragmentShader = `uniform float uCook;\nuniform float uBurn;\n${s.fragmentShader}`.replace(
+        s.vertexShader = `varying float vSide;\n${s.vertexShader}`.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSide = objectNormal.x;');
+        s.fragmentShader = `uniform vec2 uCook;\nuniform vec2 uBurn;\nuniform float uUp;\nvarying float vSide;\n${s.fragmentShader}`.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
+            // 朝下那面的顏色往上爬到側邊，不用翻也看得出熟了沒
+            float side = smoothstep(uUp * 0.74 - 0.14, uUp * 0.74 + 0.14, vSide);
+            float cookK = mix(uCook.x, uCook.y, side);
+            float burnK = mix(uBurn.x, uBurn.y, side);
             float shellL = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
             vec3 cooked = mix(vec3(0.50, 0.045, 0.008), vec3(0.98, 0.30, 0.085), smoothstep(0.02, 0.6, shellL));
-            diffuseColor.rgb = mix(diffuseColor.rgb, cooked, uCook);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.016, 0.013), uBurn);`,
+            diffuseColor.rgb = mix(diffuseColor.rgb, cooked, cookK);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.016, 0.013), burnK);`,
         );
     };
     return mat;
@@ -118,7 +127,7 @@ export class Shrimp {
     private readonly joints: THREE.Group[] = [];
     private readonly claws: THREE.Group[] = [];
     private readonly feelers: THREE.Group;
-    private readonly cook: CookUniforms = { uCook: { value: 0 }, uBurn: { value: 0 } };
+    private readonly cook: CookUniforms = { uCook: { value: new THREE.Vector2() }, uBurn: { value: new THREE.Vector2() }, uUp: { value: 0 } };
     private readonly mat: THREE.MeshStandardMaterial;
     private flap = 0;
     private seed = 0;
@@ -340,10 +349,13 @@ export class Shrimp {
         this.claws.forEach((c, i) => c.rotation.set(i ? -0.7 : 0.16, i ? 0.3 : -0.42, 0));
     }
 
-    /** `heat` 0 生 … 1 剛好 … 1.5 焦 */
-    set heat(v: number) {
-        this.cook.uCook.value = Math.min(1, Math.max(0, v * 1.12));
-        this.cook.uBurn.value = Math.min(0.92, Math.max(0, (v - 1.12) * 2.3));
+    /** 兩面各 0 生 … 1 剛好 … 1.6 焦。熟之前還看得到一點灰，過頭了就開始黑。`up`：1 右半邊朝上 … -1 左半邊朝上 */
+    roast([left, right]: readonly [number, number], up: number): void {
+        const cook = (v: number) => Math.min(1, Math.max(0, v / GOOD[0])) ** 2.4;
+        const burn = (v: number) => Math.min(0.94, Math.max(0, (v - GOOD[1] + 0.06) / (BURN - GOOD[1])));
+        this.cook.uCook.value.set(cook(left), cook(right));
+        this.cook.uBurn.value.set(burn(left), burn(right));
+        this.cook.uUp.value = up;
     }
 
     /** `wild` 0 安靜掛著 … 1 正在彈；`tuck` 1 在水裡被拉著走，兩支螯往後收 … 0 張開 */

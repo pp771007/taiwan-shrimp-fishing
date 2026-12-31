@@ -3,7 +3,7 @@
  * 不碰畫面。畫面每一格讀 `float`、`load`、`fight` 來畫，發生了什麼從 `events` 拿。
  */
 import {
-    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_CHANCE, SPECIES, speciesOf,
+    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_CHANCE, FED_LIFT, SPECIES, speciesOf,
     type Bait, type BaitId, type ColorId, type DrinkId, type Hook, type MoveKind, type Rig, type Rod, type Species, type SpeciesId,
 } from './balance.ts';
 import { clampCast, type Pool, type Seat } from './pool.ts';
@@ -62,8 +62,8 @@ export interface FishingEnv {
     bait: Bait;
     /** 用問的：線已經在水裡才喝，也要馬上有用 */
     drink: () => DrinkId | null;
-    /** 烤蝦吃飽 0–3 */
-    fullness: number;
+    /** 烤蝦吃飽了，拉得比較快。跟飲料一樣用問的 */
+    fed: () => boolean;
     rank: number;
     /** 0 第一次玩 … 1 老手：訊號多複雜 */
     seasoned: number;
@@ -637,7 +637,6 @@ export class Fishing {
         const f = this.fight!;
         const env = this.env!;
         const dt = ms / 1000;
-        const calm = 1 - 0.09 * env.fullness;
         if (f.ms <= TIRED_MS && f.ms + ms > TIRED_MS) this.events.push({ type: 'tired' });
         f.ms += ms;
         if (f.ms > TIRED_MS) f.strength = Math.min(f.strength, Math.max(TIRED_LEAST, f.strength * TIRED_KEEP ** dt));
@@ -655,11 +654,11 @@ export class Fishing {
 
         const pullOf = (move: MoveKind | null) => PULL[move ?? 'calm'];
         /** 按著的話，線每秒緊多少 */
-        const tighten = (move: MoveKind | null) => pullOf(move).hold[0] * f.strength * (move ? 1 : f.frail) * env.rod.stress * calm;
+        const tighten = (move: MoveKind | null) => pullOf(move).hold[0] * f.strength * (move ? 1 : f.frail) * env.rod.stress;
         const pull = pullOf(f.move);
         if (this.holding) {
             f.tension += tighten(f.move) * dt;
-            f.lift += ((pull.hold[1] * env.rod.lift) / Math.sqrt(f.strength)) * dt;
+            f.lift += ((pull.hold[1] * env.rod.lift * (env.fed() ? FED_LIFT : 1)) / Math.sqrt(f.strength)) * dt;
         } else {
             f.tension += pull.loose[0] * dt;
             f.lift += pull.loose[1] * (f.move ? f.strength : 1) * dt;

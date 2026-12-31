@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
+import { GRILL_FROM_COINS, HOUR_MS, MATCH_FEE, RIVALS, TICKETS, speciesOf, type SpeciesId } from './balance.ts';
 import type { Fishing } from './fishing.ts';
 import { Game, featOf, newSave, standings, type GameEvent, type Save } from './game.ts';
 import { SEATS } from './pool.ts';
@@ -105,20 +105,20 @@ describe('錢與時間', () => {
         expect(game.save.hours).toEqual([140, 60]);
     });
 
-    it('拉到時間歸零才離開座位，這張單就算結束，吃飽也跟著退', () => {
-        const game = seated({ fullness: 3 });
+    it('拉到時間歸零才離開座位，這張單就算結束，沒退的飽留到下一張', () => {
+        const game = seated({ fedMs: 60_000 });
         game.tick(20);
         game.save.ticketMs = 0;
         landed(game, ['female', 50]);
         const closed = structuredClone(game.snapshot());
         game.leaveSeat();
         expect(game.isFishing).toBe(false);
-        expect(game.save).toMatchObject({ fullness: 0, net: netOf(['female', 50]), hours: [50] });
+        expect(game.save).toMatchObject({ fedMs: 59_980, net: netOf(['female', 50]), hours: [50] });
         expect(game.drain()).toContainEqual(expect.objectContaining({ type: 'hourOver', hour: expect.objectContaining({ g: 50 }) }));
         // 沒收戰利品就關掉網頁，下次進來一樣要結
         const back = new Game(closed, 1);
         back.leaveSeat();
-        expect(back.save).toMatchObject({ fullness: 0, net: netOf(['female', 50]), hours: [50] });
+        expect(back.save).toMatchObject({ fedMs: 59_980, net: netOf(['female', 50]), hours: [50] });
     });
 
     it('看戰利品看到一半關掉網頁，蝦子已經在存檔裡', () => {
@@ -220,9 +220,42 @@ describe('釣', () => {
         expect(run(game, () => game.blackoutMs <= 0).some((e) => e.type === 'blackout' && !e.on)).toBe(true);
     });
 
-    it('焦掉的吃了不算', () => {
-        const game = new Game({ ...newSave(), net: netOf(['blue', 200], ['blue', 200]) }, 1);
-        expect(game.eat([0, 1], [0, 0])).toBe(0);
+    it('幾顆星決定飽多久；還飽著又吃，不會越加越久', () => {
+        const game = seated({ net: netOf(['blue', 200], ['male', 90], ['female', 50], ['female', 60]) });
+        game.eat([0], 0, 0);
+        expect(game.save.fedMs).toBe(0);
+        game.eat([0, 1], 2, 2);
+        expect(game.save).toMatchObject({ fedMs: HOUR_MS, net: netOf(['female', 60]) });
+        game.eat([0], 1, 1);
+        expect(game.save.fedMs).toBe(HOUR_MS);
+        game.save.fedMs = 20;
+        expect(run(game, () => game.save.fedMs <= 0).filter((e) => e.type === 'fedEnd')).toHaveLength(1);
+    });
+
+    it('錢到過門檻一次，烤蝦台就一直開著，只慶祝一次', () => {
+        const game = new Game({ ...newSave(), coins: GRILL_FROM_COINS - 1, net: netOf(['female', 50]) }, 1);
+        expect(game.save.grillOpen).toBe(false);
+        game.sell();
+        game.buyTicket(3);
+        expect(game.save.coins).toBeLessThan(GRILL_FROM_COINS);
+        game.save.coins = GRILL_FROM_COINS;
+        game.save.net = netOf(['female', 50]);
+        game.sell();
+        expect(game.save.grillOpen).toBe(true);
+        expect(game.save.prizes.filter((p) => p.kind === 'grill')).toHaveLength(1);
+    });
+
+    it('吃飽了拉得快一截', () => {
+        const pulled = (fedMs: number) => {
+            const game = seated({ fedMs });
+            fight(game);
+            const { fight: f } = game.fishing;
+            Object.assign(f!, { untilMove: 1e6, breakAt: 1e6, strength: 1, lift: 0.1 });
+            game.fishing.setHold(true);
+            for (let t = 0; t < 400; t += 20) game.tick(20);
+            return f!.lift - 0.1;
+        };
+        expect(pulled(60_000) / pulled(0)).toBeCloseTo(1.5, 5);
     });
 
     it('一直不拉，蝦子一隻接一隻來拖，浮標也不會越跑越遠', () => {
@@ -251,7 +284,7 @@ describe('釣', () => {
         game.fishing.fight!.tension = 99;
         run(game, () => game.fishing.phase !== 'fight');
         game.save.net = netOf(['female', 50], ['female', 50], ['female', 50]);
-        game.eat([0, 1, 2], [1, 0, 0.5]);
+        game.eat([0, 1, 2], 2, 1);
         const { longestMs, snaps, eaten } = game.save.stats;
         expect(longestMs).toBeGreaterThan(40_000);
         expect([snaps, eaten]).toEqual([1, 2]);

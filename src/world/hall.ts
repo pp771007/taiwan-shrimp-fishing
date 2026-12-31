@@ -18,6 +18,8 @@ export interface Hall {
     ticker: Ticker;
     tv: Television;
     counter: Counter;
+    /** 烤台裡的炭 */
+    charcoal: THREE.Object3D;
     /** 池邊的號碼牌，照座位排 */
     plates: THREE.Mesh[];
     /** 1 = 正常、0 = 停電 */
@@ -580,8 +582,10 @@ function fridge(group: THREE.Group): THREE.Mesh {
 }
 
 /** 烤蝦台：鐵桌、炭火、烤網、一碗鹽 */
-function grillTable(group: THREE.Group): THREE.Mesh {
+function grillTable(group: THREE.Group): { embers: THREE.Mesh; charcoal: THREE.Object3D } {
     const b = new Batch();
+    // 湊近烤的時候收起來，換成看得出哪裡旺的那一片（coals.ts）
+    const lumps = new Batch();
     b.origin({ x: GRILL.x, y: FLOOR_Y, z: GRILL.z });
     const top = GRILL.top - FLOOR_Y;
     b.add(box(1.7, 0.06, 0.86, 0.02), '#aab6b6', { y: top - 0.1 }, 'metal');
@@ -596,7 +600,7 @@ function grillTable(group: THREE.Group): THREE.Mesh {
     const rnd = scatter(14);
     for (let i = 0; i < 80; i++) {
         const hot = rnd();
-        b.add(new THREE.DodecahedronGeometry(0.03 + rnd() * 0.018), hot > 0.45 ? (hot > 0.8 ? '#ffb347' : '#ff5a1e') : '#2a1d1a', { x: (rnd() - 0.5) * 0.86, y: top, z: (rnd() - 0.5) * 0.46, rx: rnd() * 3, ry: rnd() * 3 }, hot > 0.45 ? 'glow' : 'matte');
+        lumps.add(new THREE.DodecahedronGeometry(0.03 + rnd() * 0.018), hot > 0.45 ? (hot > 0.8 ? '#ffb347' : '#ff5a1e') : '#2a1d1a', { x: GRILL.x + (rnd() - 0.5) * 0.86, y: GRILL.top, z: GRILL.z + (rnd() - 0.5) * 0.46, rx: rnd() * 3, ry: rnd() * 3 }, hot > 0.45 ? 'glow' : 'matte');
     }
     for (let i = 0; i < 17; i++) b.add(cyl(0.0045, 0.0045, 0.58, 6), '#8f8f8f', { x: -0.48 + i * 0.06, y: top + 0.045, rx: Math.PI / 2 }, 'metal');
     for (const z of [-0.24, 0, 0.24]) b.add(cyl(0.006, 0.006, 1.05, 6), '#8f8f8f', { y: top + 0.037, z, rz: Math.PI / 2 }, 'metal');
@@ -636,8 +640,9 @@ function grillTable(group: THREE.Group): THREE.Mesh {
     const glow = halo('#ff7a2a', 1.7, 1.1, 0.3);
     glow.rotation.x = -Math.PI / 2;
     glow.position.set(GRILL.x, GRILL.top + 0.03, GRILL.z);
-    group.add(glow);
-    return glow;
+    const charcoal = lumps.build();
+    group.add(glow, charcoal);
+    return { embers: glow, charcoal };
 }
 
 
@@ -788,7 +793,7 @@ export function buildHall(): Hall {
     const counter = new Counter();
     group.add(counter.root);
     halos.push(fridge(group));
-    const embers = grillTable(group);
+    const { embers, charcoal } = grillTable(group);
     const games = machines();
     group.add(games.root);
     halos.push(...games.glow);
@@ -806,7 +811,7 @@ export function buildHall(): Hall {
 
     let power = 1;
     return {
-        group, ticker, tv, plates, counter,
+        group, ticker, tv, plates, counter, charcoal,
         setPower(k) {
             power = k;
             halos.forEach((h, i) => ((h.material as THREE.MeshBasicMaterial).opacity = full[i]! * k));

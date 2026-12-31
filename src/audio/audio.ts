@@ -9,7 +9,7 @@ export type Sound =
     | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'nibble' | 'two' | 'scatter' | 'gather'
     | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
-    | 'gift' | 'unveil' | 'drink' | 'flip' | 'done' | 'burnt' | 'scrub'
+    | 'gift' | 'unveil' | 'drink' | 'flip' | 'flare' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle'
     | 'timeUp' | 'tock' | 'stamp' | 'victory' | 'defeat';
 
@@ -207,6 +207,10 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     flip: (d) => {
         d.clip({ name: 'slide', rate: 0.8, gain: 0.2 });
         d.clip({ name: 'sizzle', at: 0.05, from: Math.random() * 2, dur: 0.5, gain: 0.5 });
+    },
+    flare: (d) => {
+        d.hiss({ f: 300, to: 1100, q: 0.6, dur: 0.5, gain: 0.32 });
+        d.clip({ name: 'sizzle', at: 0.05, from: Math.random() * 2, dur: 1.2, gain: 0.7 });
     },
     done: (d) => arp(d, 'C5 G5', 0.09, 0.16, 0.3),
     burnt: (d) => {

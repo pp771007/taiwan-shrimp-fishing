@@ -6,7 +6,9 @@ import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
 import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
+import { Grill, isPretty, sideLook } from '../engine/grill.ts';
 import { CLOSET, type Look, type Me, type Wear, type WearKind } from '../engine/look.ts';
+import { Rng } from '../engine/rng.ts';
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
 import { portrait, type PersonId } from '../world/people.ts';
@@ -51,8 +53,8 @@ export interface Shout {
     /** 寫的是比分：還掛著的時候比分變了，字要跟著變 */
     score?: true;
 }
-/** 沒什麼吃到的原因：焦了、沒熟、放太少隻 */
-export type Uneaten = 'burnt' | 'raw' | 'few';
+/** 一顆星都沒有的原因：焦了、沒熟、烤過頭 */
+export type Uneaten = 'burnt' | 'raw' | 'over';
 /** 領到的東西從紙上飛出去。`bag`：飛到哪裡 */
 export interface Flight {
     icon: string;
@@ -212,6 +214,7 @@ export class Session {
     readonly byKey = ref(false);
     /** 烤台上放的是網子裡的哪幾隻 */
     grillPick: number[] = [];
+    grill: Grill | null = null;
     /** 每一格都要更新的元件掛在這裡 */
     readonly onFrame = new Set<(dt: number) => void>();
 
@@ -589,7 +592,7 @@ export class Session {
         const { coins, drinks } = lootOf(prize);
         this.incoming.value = { coins, drinks: drinks.length };
         this.audio.play(grand ? 'unveil' : 'gift');
-        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' ? 'rank' : 'king');
+        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' || prize.kind === 'grill' ? 'rank' : 'king');
         buzz(grand ? [30, 60, 40, 40, 160] : 30);
         this.persist();
         this.touch();
@@ -733,6 +736,7 @@ export class Session {
             case 'hourOver': this.hourSlip = e.hour; break;
             case 'baitOut': this.note('餌用完了，換回乾蝦米', 'bait'); break;
             case 'sipEnd': this.note('飲料退了', 'drink'); break;
+            case 'fedEnd': this.note('肚子餓了', 'grill'); break;
             case 'omen':
                 audio.play('omen');
                 buzz([200, 100, 400]);
@@ -1001,7 +1005,7 @@ export class Session {
         if (place === 'mirror') this.toLook();
         else if (place === 'counter') this.toCounter();
         else if (place === 'board') this.sheet.value = 'board';
-        else if (this.game.save.net.length) this.sheet.value = 'cook';
+        else if (this.game.save.grillOpen && this.game.save.net.length) this.sheet.value = 'cook';
     }
 
     /** 離開之前要先問一聲的畫面（換造型、烤蝦）自己掛在這裡，返回鍵才走同一條路 */
@@ -1251,22 +1255,26 @@ export class Session {
     lightGrill(pick: number[]): void {
         const list = pick.map((i) => this.game.save.net[i]!);
         this.grillPick = pick;
+        this.grill = new Grill(list.map((c) => c.g), new Rng(Date.now()));
         this.go('grill');
-        this.world.layGrill(list);
-        this.audio.sizzle(1);
+        this.world.layGrill(list, this.grill);
     }
-    finishGrill(done: readonly number[], why: Uneaten): void {
-        const stars = this.game.eat(this.grillPick, done);
-        this.audio.sizzle(0);
+    finishGrill(): void {
+        const { list } = this.grill!;
+        const burnt = list.filter((s) => s.off === 'burnt').length;
+        const stars = list.filter(isPretty).length;
+        this.game.eat(this.grillPick, list.length - burnt, stars);
         this.audio.play('done');
-        this.world.clearGrill();
-        this.persist();
-        this.go('seats');
-        this.push({ kind: 'cooked', stars, why });
+        this.leaveGrill();
+        const raw = list.some((s) => s.heat.some((h) => sideLook(h) === 'raw'));
+        this.push({ kind: 'cooked', stars, why: burnt ? 'burnt' : raw ? 'raw' : 'over' });
     }
     /** 烤到一半不烤了。`lost`：已經看得出烤得怎樣，蝦就不能放回網子，不然烤壞了重來就好 */
     quitGrill(lost: boolean): void {
-        if (lost) this.game.eat(this.grillPick, this.grillPick.map(() => 0));
+        if (lost) this.game.eat(this.grillPick, 0, 0);
+        this.leaveGrill();
+    }
+    private leaveGrill(): void {
         this.audio.sizzle(0);
         this.world.clearGrill();
         this.persist();

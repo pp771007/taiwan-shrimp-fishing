@@ -210,6 +210,13 @@ export const DRINKS: readonly Drink[] = [
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 
+/** 身上的錢到過這麼多，烤蝦台就一直開著，花掉也不關 */
+export const GRILL_FROM_COINS = 3000;
+/** 烤蝦吃飽：拉蝦快幾倍。線紅得慢一點的那種，數字再大也感覺不出來 */
+export const FED_LIFT = 1.5;
+/** 0–3 顆星各飽多久，只在釣的時候算 */
+export const FED_MS = [0, HOUR_MS / 2, HOUR_MS, 2 * HOUR_MS] as const;
+
 // ------ 錢
 
 export const START_COINS = 1800;
@@ -240,8 +247,8 @@ export const RIVALS: readonly Rival[] = [
     { id: 'accountant', name: '陳會計', title: '報稅季剛結束', hourG: 890, line: '你這個投資報酬率，不合理。', reward: { drinks: ['sarsaparilla', 'sport'] } },
     { id: 'chef', name: '鴻哥', title: '熱炒店二廚', hourG: 1120, line: '會釣喔？那你會炒嗎？', reward: { coins: 800 } },
     { id: 'teacher', name: '林老師', title: '退休體育老師', hourG: 1330, line: '姿勢不標準，但是有效。', reward: { drinks: ['energy', 'ramune'] } },
-    { id: 'pro', name: '小高', title: '隊服五個贊助商', hourG: 1560, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
-    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 1680, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
+    { id: 'pro', name: '小高', title: '隊服五個贊助商', hourG: 1690, line: '有沒有興趣來我們隊上？', reward: { coins: 1500 } },
+    { id: 'uncle', name: '阿土伯', title: '椅子坐了三十年', hourG: 1840, line: '少年仔，蝦王賽，你去報名。', reward: { coins: 2000, drinks: ['ramune'] } },
 ];
 
 // ------ 蝦王賽
