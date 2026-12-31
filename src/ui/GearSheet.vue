@@ -20,7 +20,6 @@ type Shelf = 'bait' | 'rod' | 'hook' | 'rig';
 type Dress = 'float' | 'paint';
 type Tab = Shelf | Dress;
 const TABS: { id: Tab; name: string }[] = [{ id: 'bait', name: '餌' }, { id: 'rod', name: '竿' }, { id: 'hook', name: '鉤' }, { id: 'rig', name: '釣組' }, { id: 'float', name: '浮標' }, { id: 'paint', name: '花色' }];
-const tab = ref<Tab>('bait');
 
 interface Row {
     id: string;
@@ -43,6 +42,9 @@ const rowsOf = (id: Shelf): Row[] => {
     return list.map((x) => ({ ...x, using: using === x.id, has: owned.includes(x.id) }));
 };
 const shelves = computed(() => new Map<Tab, Row[]>((['bait', 'rod', 'hook', 'rig'] as const).map((id) => [id, rowsOf(id)])));
+/** 整頁都還用不到的先不放：第一次打開只有餌跟竿，名次上去、拿到第一個獎品才多出來 */
+const tabs = computed(() => TABS.filter(({ id }) => (id === 'float' || id === 'paint' ? g.value.earned.length > 0 : shelves.value.get(id)!.some((r) => r.price > 0 && !locked(r)))));
+const tab = ref<Tab>('bait');
 /** 還沒拿到的寫怎麼拿；藏起來的只掛一個問號，樣子跟名字都不講 */
 const looksOf = (kind: Dress) => FLAIR[kind].map(({ id, name }) => {
     const skin: FlairSkin = { kind, id };
@@ -66,10 +68,10 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
     <Paper class="tall" title="裝備" icon="rod" look="peg" paged>
         <template #end><Coins /></template>
         <div class="tabs" role="tablist">
-            <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="(tab = t.id), s.audio.play('tap')">{{ t.name }}</button>
+            <button v-for="t in tabs" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="(tab = t.id), s.audio.play('tap')">{{ t.name }}</button>
         </div>
 
-        <Pages v-slot="{ page: { id } }" v-model="tab" :pages="TABS">
+        <Pages v-slot="{ page: { id } }" v-model="tab" :pages="tabs">
         <div v-if="id === 'float' || id === 'paint'" class="body">
             <div v-for="r in looks[id]" :key="r.skin.id" class="line" :class="{ using: r.using }">
                 <template v-if="r.secret"><b class="pack secret" role="img" aria-label="還有一個不說">？</b></template>
