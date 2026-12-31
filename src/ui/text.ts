@@ -4,7 +4,7 @@ import { DEEDS, flairName, isFlair, type Deed, type Skin } from '../engine/deeds
 import type { Save } from '../engine/game.ts';
 import { CLOSET, type Way, type Wear } from '../engine/look.ts';
 import { NPC_NAMES } from '../app/lines.ts';
-import { TRADES, skinKey } from '../engine/ways.ts';
+import { STAKES, TRADES, skinKey } from '../engine/ways.ts';
 import type { PersonId } from '../world/people.ts';
 
 export const money = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -30,11 +30,12 @@ export const FED_FOR = ['', '半小時', '一小時', '兩小時'] as const;
 export const skinName = (skin: Skin) => (isFlair(skin) ? flairName(skin) : (CLOSET[skin.kind] as readonly Wear[]).find((x) => x.id === skin.id)!.name);
 
 /** 不用錢買的東西去哪裡拿 */
-export function wayTo(way: Way, skin: Skin): string {
+export function wayTo(way: Way, skin: Skin, save: Save): string {
+    const bet = STAKES.find((x) => skinKey(x.get) === skinKey(skin));
     const t = TRADES.find((x) => skinKey(x.get) === skinKey(skin));
     switch (way) {
         case 'claw': return '夾娃娃機裡夾得到';
-        case 'card': return '集點卡集滿換得到';
+        case 'duel': return bet ? `${save.rank < bet.fromRank ? `你到高手榜第 ${placeOf(bet.fromRank)} 名，` : ''}${NPC_NAMES[bet.who]}會來找你比，贏了就有` : '';
         case 'trade': return t ? `拿 ${t.count} 隻${speciesOf(t.want).name}跟${NPC_NAMES[t.who]}換` : '';
         case 'newyear': return '過年那幾天來玩就有';
         case 'dragonboat': return '端午節那幾天來玩就有';

@@ -2,14 +2,14 @@
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
 import { TRIP_S, route } from '../audio/truck.ts';
-import { CARD, HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
+import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
 import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { Grill, isPretty, sideLook } from '../engine/grill.ts';
 import { CLOSET, coverOf, put, rolledUp, wearOf, type Me, type Wear, type WearKind } from '../engine/look.ts';
 import { Claw } from '../engine/claw.ts';
-import { goodOf, goods, isSnack, lacking, snackFor, type Good, type Trade } from '../engine/ways.ts';
+import { goodOf, goods, isSnack, snackFor, stakes, type Good, type Trade } from '../engine/ways.ts';
 import { Rng } from '../engine/rng.ts';
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
@@ -22,13 +22,13 @@ import { World } from '../world/world.ts';
 import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
 import { Darkroom, type Shoot } from './darkroom.ts';
-import { ASKS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
+import { ASKS, BETS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
 export type Screen = 'title' | 'look' | 'counter' | 'seats' | 'fish' | 'grill' | 'claw' | 'chore';
-export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match' | 'card';
+export type Sheet = 'gear' | 'dex' | 'board' | 'records' | 'deeds' | 'settings' | 'net' | 'drinks' | 'time' | 'cook' | 'match';
 /** 一件衣服拍哪裡才看得出來 */
 const SHOT_OF: Record<WearKind, Crop> = { hair: 'hair', hat: 'face', glasses: 'cheek', top: 'body', bottom: 'legs', socks: 'feet', shoes: 'feet', gloves: 'hands' };
 export type Modal =
@@ -764,7 +764,7 @@ export class Session {
                 if (e.why === 'double') audio.announce(6);
                 break;
             case 'duelAsk':
-                this.dare.value = this.lineOf(e.id, 'dare');
+                this.dare.value = (game.duel!.stake && BETS[e.id]) || this.lineOf(e.id, 'dare');
                 audio.speak(e.id, this.dare.value.length);
                 buzz(30);
                 break;
@@ -1137,6 +1137,8 @@ export class Session {
         this.audio.play('sit');
         this.lastSeat.value = id;
         this.go('fish');
+        // 等一下有人拿出來賭的東西先拍好，開口的時候照片才來得及
+        for (const t of stakes(this.game.save)) void this.print(t.get);
     }
     /** 椅子還空著就直接坐回去，不然重新挑 */
     resume(): void {
@@ -1159,19 +1161,9 @@ export class Session {
     buyTicket(hours: number): void {
         if (!this.paid(this.game.buyTicket(hours))) return;
         this.toSeats();
-        this.stamped();
     }
     renew(): boolean {
-        const ok = this.paid(this.game.renew());
-        if (ok) this.stamped();
-        return ok;
-    }
-    /** 集點卡剛蓋了一格 */
-    private stamped(): void {
-        const { save } = this.game;
-        if (!save.ways.includes('card') || !lacking(save, 'card').length) return;
-        this.audio.play('stamp');
-        this.note(save.stamps < CARD.full ? `集點 ${save.stamps} / ${CARD.full}` : '集滿了，到櫃台挑一件', 'card');
+        return this.paid(this.game.renew());
     }
     /** 走到想換蝦的人旁邊，他就開口；走開了就不講 */
     private asking = false;
@@ -1182,10 +1174,7 @@ export class Session {
         this.speak(who, ASKS[who]!);
         this.bubbleLeft = Infinity;
     }
-    /** 集滿挑一件、拿蝦換一件：東西馬上拿出來 */
-    redeem(item: Skin): void {
-        if (this.game.redeem(item)) this.hand();
-    }
+    /** 拿蝦換一件：東西馬上拿出來 */
     trade(t: Trade): void {
         if (this.game.trade(t)) this.hand();
     }

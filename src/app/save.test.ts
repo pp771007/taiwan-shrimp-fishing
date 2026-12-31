@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newSave } from '../engine/game.ts';
+import { newSave, type Save } from '../engine/game.ts';
 import { cleanName } from '../engine/look.ts';
 import { cleanSave, fromCode, readSave, toCode, writeSave } from './save.ts';
 
@@ -42,16 +42,28 @@ describe('帶走與放入存檔', () => {
         expect(cleanSave({ ...old, stats, grillOpen: false })!.grillOpen).toBe(false);
     });
 
-    it('舊存檔沒有褲子鞋子：照當時那件上衣配的穿，看起來一樣；拿到的衣服、花色、集點都留著', () => {
+    it('舊存檔沒有褲子鞋子：照當時那件上衣配的穿，看起來一樣；拿到的衣服、花色都留著', () => {
         const { skin, topColor, hair } = newSave().me.look;
-        const old = cleanSave({ ...newSave(), me: { name: '阿蝦', look: { skin, topColor, hair, top: 'jacket' } }, ways: undefined, stamps: undefined, clawPaid: undefined })!;
+        const old = cleanSave({ ...newSave(), me: { name: '阿蝦', look: { skin, topColor, hair, top: 'jacket' } }, ways: undefined, clawPaid: undefined })!;
         expect(old.me.look).toMatchObject({ top: 'jacket', bottom: 'track', bottomColor: topColor, socks: 'none', shoes: 'slippers', gloves: 'none' });
-        expect(old).toMatchObject({ ways: [], stamps: 0, clawPaid: 0, clawPlays: 0 });
-        const kept = { closet: ['hat:sombrero', 'paint:bamboo'], ways: ['card', 'claw'], stamps: 4, clawPaid: 120, clawPlays: 3, prizes: [{ kind: 'open', ways: ['trade'] }, { kind: 'thing', from: 'moon', things: [{ kind: 'hat', id: 'pomelo' }] }] };
+        expect(old).toMatchObject({ ways: [], clawPaid: 0, clawPlays: 0 });
+        const kept = { closet: ['hat:sombrero', 'paint:bamboo'], ways: ['claw'], clawPaid: 120, clawPlays: 3, prizes: [{ kind: 'open', ways: ['trade'] }, { kind: 'thing', from: 'moon', things: [{ kind: 'hat', id: 'pomelo' }] }] };
         const now = cleanSave({ ...newSave(), ...kept, flair: { paint: 'bamboo' }, prizes: [...kept.prizes, { kind: 'thing', from: 'claw', things: [{ kind: 'hat', id: 'crown' }] }, { kind: 'open', ways: ['x'] }] })!;
         expect(now).toMatchObject(kept);
         expect(now.prizes).toHaveLength(2);
         expect([now.flair.paint, cleanSave({ ...newSave(), flair: { paint: 'bamboo' } })!.flair.paint]).toEqual(['bamboo', 'plain']);
+    });
+
+    it('以前的集點卡：蓋到一半的當作集滿，換成還沒有的東西；挑好還沒領的照樣領得到', () => {
+        const from = (more: object) => cleanSave({ ...newSave(), ways: ['card', 'claw'], ...more })!;
+        const things = (save: Save) => save.prizes.flatMap((p) => (p.kind === 'thing' ? p.things.map((t) => t.id) : []));
+        expect([from({}).ways, things(from({}))]).toEqual([['claw'], []]);
+        expect([things(from({ stamps: 3 })), things(from({ stamps: 6 })), things(from({ stamps: 7 })), things(from({ stamps: 99 }))].map((x) => x.length)).toEqual([1, 1, 2, 5]);
+        const old = from({ stamps: 1, closet: ['hair:hime'], prizes: [{ kind: 'open', ways: ['card'] }, { kind: 'thing', from: 'card', things: [{ kind: 'paint', id: 'weave' }] }] });
+        expect(things(old)).toEqual(['weave', 'kilt']);
+        expect(old.closet).toEqual(['hair:hime']);
+        // 存起來再讀一次，不會再送一次
+        expect(cleanSave(JSON.parse(JSON.stringify(old)))!.prizes).toEqual(old.prizes);
     });
 
     it('沒領的獎關掉再開還在；看不懂的獎丟掉', () => {

@@ -23,6 +23,22 @@ export const ASKS: Partial<Record<NpcId, string>> = {
     teacher: '軟殼的整隻都能吃，換你一件奧黛。',
     rider: '斑節蝦有沒有？我幫你編頭髮。',
 };
+/** 來找你比，拿東西出來賭 */
+export const BETS: Partial<Record<NpcId, string>> = {
+    kid: '贏我，蝦子襪就給你！',
+    her: '贏我，幫你剪這個頭。',
+    him: '輸了，這套韓服給你。',
+    rider: '我賭這件裙子，敢不敢？',
+    pro: '贏我，我幫你纏竿子。',
+};
+/** 輸了，把東西交出來 */
+export const PAYS: Partial<Record<NpcId, string>> = {
+    kid: '阿公買的，你不可以弄破喔！',
+    her: '瀏海要齊，兩邊也要齊，好了。',
+    him: '去首爾玩買的，你穿比我好看。',
+    rider: '穿這件騎車很涼，拿去。',
+    pro: '一圈一圈壓緊，我纏了一個晚上。',
+};
 export const NPC_NAMES: Record<NpcId, string> = { uncle: '阿土伯', kid: '小寶', him: '阿哲', her: '小雯', pro: '小高', rider: '阿凱', teacher: '林老師', chef: '鴻哥' };
 
 export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
@@ -63,7 +79,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         dark: ['鬼來了！'],
         king: ['牠有戴皇冠！'],
         dare: ['我們來比賽！', '你敢跟我比嗎？'],
-        beaten: ['再一次！再一次啦！', '我的彈珠汽水……'],
+        beaten: ['再一次！再一次啦！', '你等我，我去找阿公！'],
         beat: ['我贏了！阿公我贏了！'],
         truck: ['垃圾車來了！垃圾車來了！'],
         trash: ['阿公，垃圾還在家裡！'],

@@ -1,5 +1,5 @@
-/** 不用錢買的衣服、髮型、竿子花色從哪裡來：集點卡、夾娃娃機、拿蝦跟客人換、過節。都只換樣子，不影響釣蝦 */
-import { BAITS, CARD_FROM_MS, CLAW_FROM_CAUGHT, DRINKS, FEAST_FROM_MS, SNACK, TRADE_FROM_CAUGHT, type BaitId, type DrinkId, type SpeciesId } from './balance.ts';
+/** 不用錢買的衣服、髮型、竿子花色從哪裡來：夾娃娃機、拿蝦跟客人換、比贏店裡的人、過節。都只換樣子，不影響釣蝦 */
+import { BAITS, CLAW_FROM_CAUGHT, DRINKS, DUEL_FROM_CAUGHT, FEAST_FROM_MS, SNACK, TRADE_FROM_CAUGHT, type BaitId, type DrinkId, type SpeciesId } from './balance.ts';
 import type { Rng } from './rng.ts';
 import { FLAIR, type FlairKind, type Skin } from './deeds.ts';
 import type { NpcId, Save } from './game.ts';
@@ -7,13 +7,13 @@ import type { Size as ClawSize } from './claw.ts';
 import { CLOSET, WEAR_KINDS, type Way, type Wear } from './look.ts';
 
 /** 玩到一個程度才開放的 */
-export type WayId = 'card' | 'claw' | 'trade';
-export type FeastId = Exclude<Way, WayId>;
+export type WayId = 'claw' | 'trade';
+export type FeastId = Exclude<Way, WayId | 'duel'>;
 export const FEASTS: Record<FeastId, string> = { newyear: '新年快樂', dragonboat: '端午安康', moon: '中秋快樂' };
 
 /** 花色跟衣服放在同一個衣櫃裡，記成 `paint:bamboo` */
 export const skinKey = ({ kind, id }: Skin): string => `${kind}:${id}`;
-const PAINTS: Partial<Record<Way, string>> = { claw: 'marble', card: 'weave', trade: 'bamboo' };
+const PAINTS: Partial<Record<Way, string>> = { claw: 'marble', duel: 'weave', trade: 'bamboo' };
 /** 從這裡拿得到哪幾樣 */
 export const thingsOf = (way: Way): Skin[] => [
     ...WEAR_KINDS.flatMap((kind) => (CLOSET[kind] as readonly Wear[]).filter((x) => x.way === way).map((x): Skin => ({ kind, id: x.id }))),
@@ -22,7 +22,7 @@ export const thingsOf = (way: Way): Skin[] => [
 ];
 /** 這個樣子從哪裡來；不是從這幾個地方來的是 `undefined` */
 export const wayOf = (kind: FlairKind, id: string): Way | undefined => (kind === 'charm' ? (id === 'plain' ? undefined : 'claw') : kind === 'paint' ? (Object.keys(PAINTS) as Way[]).find((w) => PAINTS[w] === id) : undefined);
-export const ALL_THINGS: readonly Skin[] = (['card', 'claw', 'trade', 'newyear', 'dragonboat', 'moon'] as const).flatMap(thingsOf);
+export const ALL_THINGS: readonly Skin[] = (['duel', 'claw', 'trade', 'newyear', 'dragonboat', 'moon'] as const).flatMap(thingsOf);
 export const isThing = (kind: unknown, id: unknown): Skin | undefined => ALL_THINGS.find((t) => t.kind === kind && t.id === id);
 
 /** 還沒拿到、也沒有在等著領的 */
@@ -33,14 +33,13 @@ export function lacking(save: Save, way: Way): Skin[] {
 
 /** 還差多少才開放，0 是到了 */
 export const WAITS: Record<WayId, (save: Save) => number> = {
-    card: (s) => Math.max(0, CARD_FROM_MS - s.playedMs),
     claw: (s) => Math.max(0, CLAW_FROM_CAUGHT - s.stats.caught),
     trade: (s) => Math.max(0, TRADE_FROM_CAUGHT - s.stats.caught),
 };
 export const WAY_IDS = Object.keys(WAITS) as WayId[];
 export const feastReady = (s: Save) => s.playedMs >= FEAST_FROM_MS;
 /** 這個地方開放了沒。還沒開放的，從那裡來的東西也先不擺出來 */
-export const isOpen = (save: Save, way: Way): boolean => (way in FEASTS ? feastReady(save) : save.ways.includes(way as WayId));
+export const isOpen = (save: Save, way: Way): boolean => (way in FEASTS ? feastReady(save) : way === 'duel' ? save.stats.caught >= DUEL_FROM_CAUGHT : save.ways.includes(way as WayId));
 
 /** 客人想要什麼蝦、拿什麼來換。每個人換一次 */
 export interface Trade {
@@ -61,6 +60,25 @@ export const TRADES: readonly Trade[] = [
 export function offers(save: Save): Trade[] {
     const left = lacking(save, 'trade').map(skinKey);
     return TRADES.filter((t) => save.dex[t.want] && left.includes(skinKey(t.get)));
+}
+
+/** 店裡的人來找你比的時候拿什麼出來賭，第一次比贏就給你。`fromRank`：你贏過榜上幾個人，他才會來找你 */
+export interface Stake {
+    who: NpcId;
+    fromRank: number;
+    get: Skin;
+}
+export const STAKES: readonly Stake[] = [
+    { who: 'kid', fromRank: 0, get: { kind: 'socks', id: 'prawn' } },
+    { who: 'her', fromRank: 1, get: { kind: 'hair', id: 'hime' } },
+    { who: 'him', fromRank: 2, get: { kind: 'top', id: 'hanbok' } },
+    { who: 'rider', fromRank: 4, get: { kind: 'bottom', id: 'kilt' } },
+    { who: 'pro', fromRank: 5, get: { kind: 'paint', id: 'weave' } },
+];
+/** 還有誰的東西沒贏到，而且會來找你比 */
+export function stakes(save: Save): Stake[] {
+    const left = lacking(save, 'duel').map(skinKey);
+    return STAKES.filter((t) => save.rank >= t.fromRank && left.includes(skinKey(t.get)));
 }
 
 /** 夾娃娃機裡的一盒：衣服、花色、吊飾記成 `skinKey`，全部夾完以後換成 `bait:liver`、`drink:tea` */

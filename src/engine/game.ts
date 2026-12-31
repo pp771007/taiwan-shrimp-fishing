@@ -1,14 +1,14 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, CARD, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
+    BUYBACK, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
 } from './balance.ts';
 import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind, type Skin } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { GRILL_ROOM } from './grill.ts';
-import { CLOSET, PLAIN, wearKey, type Look, type Me, type Wear, type WearKind } from './look.ts';
-import { WAITS, WAY_IDS, feastReady, lacking, offers, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
+import { CLOSET, PLAIN, wearKey, type Look, type Me, type Way, type Wear, type WearKind } from './look.ts';
+import { WAITS, WAY_IDS, feastReady, lacking, offers, stakes, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
 import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
@@ -81,8 +81,6 @@ export interface Save {
     closet: string[];
     /** 開放了哪些拿東西的地方 */
     ways: WayId[];
-    /** 集點卡蓋了幾格 */
-    stamps: number;
     /** 夾娃娃機連續夾空幾次 */
     clawPaid: number;
     /** 夾娃娃機投了幣、還沒夾的次數 */
@@ -103,8 +101,8 @@ export type Prize =
     | { kind: 'deeds'; ids: readonly DeedId[] }
     /** 新開放的地方 */
     | { kind: 'open'; ways: readonly WayId[] }
-    /** 集點、夾娃娃、換蝦、過節拿到的東西 */
-    | { kind: 'thing'; from: WayId | FeastId; things: readonly Skin[] }
+    /** 夾娃娃、換蝦、比贏、過節拿到的東西。`card`：以前的集點卡，還沒換的 */
+    | { kind: 'thing'; from: Way | 'card'; things: readonly Skin[] }
     /** 夾到餌料、飲料 */
     | { kind: 'snack'; good: Good };
 /** 這個獎領下去，多少錢、哪幾罐飲料 */
@@ -195,7 +193,6 @@ export function newSave(): Save {
         me: { name: '', look: { ...PLAIN } },
         closet: [],
         ways: [],
-        stamps: 0,
         clawPaid: 0,
         clawPlays: 0,
         prizes: [],
@@ -258,6 +255,8 @@ export function standings(m: Match, name: string, hand: readonly Catch[] = []): 
 
 /** 店裡的人找你比一場：時間內釣得多的贏，一樣多就加賽，先釣到一隻的贏。不理他就算了，輸了也不扣東西 */
 export interface Duel {
+    /** 他拿出來賭的東西；已經被你贏走了就是送飲料 */
+    stake?: Skin;
     id: NpcId;
     on: boolean;
     /** 平手，正在加賽 */
@@ -381,7 +380,6 @@ export class Game {
         if (!ticket || !this.pay(ticket.price)) return false;
         if (this.save.ticketMs <= 0) this.freshTicket();
         this.save.ticketMs += hours * HOUR_MS;
-        this.stamp(hours);
         this.warned = false;
         return true;
     }
@@ -390,7 +388,6 @@ export class Game {
     renew(): boolean {
         if (!this.pay(RENEW_PRICE)) return false;
         this.save.ticketMs = Math.max(0, this.save.ticketMs) + HOUR_MS;
-        this.stamp(1);
         this.warned = false;
         return true;
     }
@@ -429,24 +426,11 @@ export class Game {
         const fresh = WAY_IDS.filter((w) => !save.ways.includes(w) && WAITS[w](save) <= 0);
         if (fresh.length) {
             save.ways.push(...fresh);
-            if (fresh.includes('card')) save.stamps = CARD.gift;
             save.prizes.push({ kind: 'open', ways: fresh });
         }
         if (!season || !feastReady(save)) return;
         const things = lacking(save, season);
         if (things.length) save.prizes.push({ kind: 'thing', from: season, things });
-    }
-    private stamp(hours: number): void {
-        const { save } = this;
-        if (save.ways.includes('card') && lacking(save, 'card').length) save.stamps += hours;
-    }
-    /** 集滿了，挑一件 */
-    redeem(item: Skin): boolean {
-        const { save } = this;
-        if (save.stamps < CARD.full || !lacking(save, 'card').some((t) => skinKey(t) === skinKey(item))) return false;
-        save.stamps -= CARD.full;
-        save.prizes.push({ kind: 'thing', from: 'card', things: [item] });
-        return true;
     }
     /** 網子裡有幾隻他要的 */
     has({ want }: Trade): number {
@@ -691,12 +675,16 @@ export class Game {
         const { save } = this;
         this.duelAt = Infinity;
         if (save.ticketMs < DUEL_ASK_MS + DUEL_MS + DUEL_EXTRA_MS) return;
-        const able = DUEL_BY_RANK[Math.min(save.rank, DUEL_BY_RANK.length - 1)]!.filter((id) => this.npcs.some((n) => n.id === id));
+        const here = (id: NpcId) => this.npcs.some((n) => n.id === id);
+        // 東西還沒被你贏走的先來，名次爬得快的人才不會錯過前面那幾個
+        const bets = stakes(save).filter((t) => here(t.who));
+        const able = bets.length ? bets.map((t) => t.who) : DUEL_BY_RANK[Math.min(save.rank, DUEL_BY_RANK.length - 1)]!.filter(here);
         if (!able.length) return;
         // 真的比賽都是跟正對面的人比：抬頭就看得到他。同一岸、轉角的排最後
         const facing = able.filter((id) => this.acrossFrom(id) < Infinity);
         const id = facing.length ? facing.reduce((a, b) => (this.acrossFrom(b) < this.acrossFrom(a) ? b : a)) : this.rng.pick(able);
-        this.duel = { id, on: false, extra: false, leftMs: DUEL_ASK_MS, mine: 0, theirs: 0 };
+        const stake = bets.find((t) => t.who === id)?.get;
+        this.duel = { id, ...(stake && { stake }), on: false, extra: false, leftMs: DUEL_ASK_MS, mine: 0, theirs: 0 };
         this.out.push({ type: 'duelAsk', id });
     }
     /** 這個人離你的正對面偏幾公尺；不在對岸是無限遠 */
@@ -753,12 +741,13 @@ export class Game {
         this.settleDuel();
     }
     private settleDuel(atWhistle = false): void {
-        const { id, mine, theirs, extra } = this.duel!;
+        const { id, mine, theirs, extra, stake } = this.duel!;
         this.duel = null;
         this.out.push({ type: mine > theirs ? 'duelWon' : mine < theirs ? 'duelLost' : 'duelDraw', id, mine, theirs, atWhistle, extra });
         if (mine <= theirs) return;
         this.save.stats.duels++;
-        this.gift(this.save, this.out, 'duel');
+        if (stake) this.save.prizes.push({ kind: 'thing', from: 'duel', things: [stake] });
+        else this.gift(this.save, this.out, 'duel');
         this.award(this.save);
     }
 
@@ -1113,8 +1102,12 @@ export class Game {
     }
 
     private nextPull(id: NpcId): number {
-        const serious = this.duel?.on && this.duel.id === id ? DUEL_EVERY[id] : undefined;
-        return this.rng.range(...(serious ?? NPC_EVERY[id]));
+        return this.rng.range(...(this.duel?.on && this.duel.id === id ? this.serious(id) : NPC_EVERY[id]));
+    }
+    /** 前面幾個拿東西來賭的，等你爬到後面才碰到也不會放水：至少跟你這個名次的對手一樣快 */
+    private serious(id: NpcId): readonly [number, number] {
+        const [own, level] = [id, DUEL_BY_RANK[Math.min(this.save.rank, DUEL_BY_RANK.length - 1)]![0]!].map((who) => DUEL_EVERY[who]!);
+        return level![0] < own![0] ? level! : own!;
     }
     private tickNpcs(ms: number): void {
         for (const n of this.npcs) {

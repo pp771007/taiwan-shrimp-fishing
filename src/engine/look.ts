@@ -32,8 +32,8 @@ export const MOUTHS = [
     { id: 'tongue', name: '吐舌' }, { id: 'open', name: '張嘴' }, { id: 'flat', name: '抿嘴' }, { id: 'pout', name: '嘟嘴' }, { id: 'lips', name: '口紅' },
 ] as const;
 export const BEARDS = [{ id: 'none', name: '沒鬍子' }, { id: 'mustache', name: '八字鬍' }, { id: 'goatee', name: '山羊鬍' }, { id: 'full', name: '落腮鬍' }] as const;
-/** 不用錢買的，從哪裡拿：夾娃娃機、拿蝦跟客人換、集點卡、過節（見 `ways.ts`） */
-export type Way = 'claw' | 'trade' | 'card' | 'newyear' | 'dragonboat' | 'moon';
+/** 不用錢買的，從哪裡拿：夾娃娃機、拿蝦跟客人換、比贏店裡的人、過節（見 `ways.ts`） */
+export type Way = 'claw' | 'trade' | 'duel' | 'newyear' | 'dragonboat' | 'moon';
 /** 沒寫 `price`、`prize`、`way` 的一開始就有。`prize`：贏過榜上的誰、拿到冠軍、釣到鎮店蝦、做到哪項成就 */
 export interface Wear<T extends string = string> {
     id: T;
@@ -52,7 +52,7 @@ export const HAIRS = wears([
     { id: 'wool', name: '羊毛捲' }, { id: 'perm', name: '電棒燙' }, { id: 'spiky', name: '刺蝟頭' }, { id: 'wolf', name: '狼尾' }, { id: 'bowl', name: '西瓜皮' }, { id: 'none', name: '光頭' },
     { id: 'bob', name: '鮑伯頭' }, { id: 'lob', name: '外翹短髮' }, { id: 'air', name: '空氣瀏海' }, { id: 'long', name: '旁分長髮' }, { id: 'layer', name: '八字瀏海' }, { id: 'wavy', name: '大波浪' },
     { id: 'halfup', name: '公主頭' }, { id: 'lowpony', name: '低馬尾' }, { id: 'pony', name: '高馬尾' }, { id: 'twin', name: '雙馬尾' }, { id: 'braid', name: '麻花辮' }, { id: 'bun', name: '丸子頭' }, { id: 'buns', name: '雙丸子' },
-    { id: 'mohawk', name: '龐克頭', price: 1200 }, { id: 'cornrow', name: '拳擊辮', price: 1500 }, { id: 'afro', name: '爆炸頭', way: 'claw' }, { id: 'hime', name: '姬髮式', way: 'card' }, { id: 'dreads', name: '雷鬼辮', way: 'trade' },
+    { id: 'mohawk', name: '龐克頭', price: 1200 }, { id: 'cornrow', name: '拳擊辮', price: 1500 }, { id: 'afro', name: '爆炸頭', way: 'claw' }, { id: 'hime', name: '姬髮式', way: 'duel' }, { id: 'dreads', name: '雷鬼辮', way: 'trade' },
 ]);
 export const GLASSES = wears([
     { id: 'none', name: '沒眼鏡' }, { id: 'round', name: '圓眼鏡' }, { id: 'square', name: '方眼鏡' }, { id: 'shades', name: '墨鏡', price: 400 }, { id: 'pilot', name: '飛行員墨鏡', price: 800 },
@@ -72,15 +72,15 @@ export const TOPS = wears([
     { id: 'waders', name: '青蛙裝', price: 1500, covers: ['bottom', 'socks', 'shoes'] }, { id: 'puffer', name: '羽絨外套', price: 1600 }, { id: 'lanshan', name: '客家藍衫', price: 1800 },
     { id: 'suit', name: '西裝', price: 2200 }, { id: 'yukata', name: '浴衣', price: 2400, covers: ['bottom'] }, { id: 'qipao', name: '旗袍', price: 2600, covers: ['bottom'] }, { id: 'biker', name: '騎士皮衣', price: 2800 },
     { id: 'sukajan', name: '刺繡外套', price: 3000 }, { id: 'apron', name: '圍裙', prize: 'chef' }, { id: 'team', name: '隊服', prize: 'pro' },
-    { id: 'poncho', name: '墨西哥斗篷', way: 'claw' }, { id: 'prawnsuit', name: '蝦蝦布偶裝', way: 'claw', covers: ['hat', 'bottom', 'socks', 'shoes', 'gloves'] }, { id: 'bearsuit', name: '黑熊裝', way: 'claw', covers: ['hat', 'bottom', 'socks', 'shoes', 'gloves'] }, { id: 'dinosuit', name: '恐龍裝', way: 'claw', covers: ['hat', 'bottom', 'socks', 'shoes', 'gloves'] }, { id: 'shark', name: '鯊魚外套', way: 'claw' }, { id: 'hanbok', name: '韓服', way: 'card', covers: ['bottom'] },
+    { id: 'poncho', name: '墨西哥斗篷', way: 'claw' }, { id: 'prawnsuit', name: '蝦蝦布偶裝', way: 'claw', covers: ['hat', 'bottom', 'socks', 'shoes', 'gloves'] }, { id: 'bearsuit', name: '黑熊裝', way: 'claw', covers: ['hat', 'bottom', 'socks', 'shoes', 'gloves'] }, { id: 'dinosuit', name: '恐龍裝', way: 'claw', covers: ['hat', 'bottom', 'socks', 'shoes', 'gloves'] }, { id: 'shark', name: '鯊魚外套', way: 'claw' }, { id: 'hanbok', name: '韓服', way: 'duel', covers: ['bottom'] },
     { id: 'aodai', name: '奧黛', way: 'trade' }, { id: 'tang', name: '唐裝', way: 'newyear' },
 ]);
 export const BOTTOMS = wears([
     { id: 'jeans', name: '牛仔褲' }, { id: 'shorts', name: '短褲' }, { id: 'chinos', name: '長褲' }, { id: 'track', name: '運動褲' }, { id: 'cargo', name: '工作褲', price: 500 }, { id: 'wide', name: '寬褲', price: 600 },
-    { id: 'pleats', name: '百褶裙', price: 700 }, { id: 'ripped', name: '破洞牛仔褲', price: 800 }, { id: 'board', name: '海灘褲', way: 'claw' }, { id: 'kilt', name: '蘇格蘭裙', way: 'card' }, { id: 'floral', name: '台灣花布褲', way: 'trade' },
+    { id: 'pleats', name: '百褶裙', price: 700 }, { id: 'ripped', name: '破洞牛仔褲', price: 800 }, { id: 'board', name: '海灘褲', way: 'claw' }, { id: 'kilt', name: '蘇格蘭裙', way: 'duel' }, { id: 'floral', name: '台灣花布褲', way: 'trade' },
 ]);
 export const SOCKS = wears([
-    { id: 'none', name: '沒襪子' }, { id: 'ankle', name: '短襪' }, { id: 'tube', name: '條紋長襪', price: 100 }, { id: 'argyle', name: '菱格襪', price: 200 }, { id: 'loose', name: '泡泡襪', price: 300 }, { id: 'prawn', name: '蝦子襪', way: 'card' }, { id: 'shark', name: '鯊魚襪', way: 'claw' },
+    { id: 'none', name: '沒襪子' }, { id: 'ankle', name: '短襪' }, { id: 'tube', name: '條紋長襪', price: 100 }, { id: 'argyle', name: '菱格襪', price: 200 }, { id: 'loose', name: '泡泡襪', price: 300 }, { id: 'prawn', name: '蝦子襪', way: 'duel' }, { id: 'shark', name: '鯊魚襪', way: 'claw' },
 ]);
 export const SHOES = wears([
     { id: 'slippers', name: '藍白拖' }, { id: 'canvas', name: '帆布鞋' }, { id: 'rain', name: '雨鞋', price: 300 }, { id: 'clogs', name: '洞洞鞋', price: 400 }, { id: 'geta', name: '木屐', price: 500 },
