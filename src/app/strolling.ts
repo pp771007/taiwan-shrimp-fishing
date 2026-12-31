@@ -25,7 +25,6 @@ export function attachStroll(session: Session, stage: HTMLElement): void {
         stage.setPointerCapture(e.pointerId);
         fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         press = fingers.size === 1 && !onPaper(e.clientX, e.clientY) ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
-        world.stroll.grab();
     });
     stage.addEventListener('pointermove', (e) => {
         const finger = fingers.get(e.pointerId);
@@ -38,7 +37,6 @@ export function attachStroll(session: Session, stage: HTMLElement): void {
     });
     const up = (e: PointerEvent) => {
         if (!fingers.delete(e.pointerId)) return;
-        if (!fingers.size) world.stroll.release();
         if (press?.id !== e.pointerId) return;
         const { x, y, at } = press;
         press = null;
