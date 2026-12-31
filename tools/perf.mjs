@@ -68,7 +68,6 @@ for (const { name, slow, look } of SCREENS) {
     await page.evaluate(() => {
         const { game } = window.session;
         Object.assign(game.save, { ticketMs: 9e5, taught: ['cast', 'strike', 'fight'], ways: ['claw'] });
-        game.save.stats.caught = 90;
         game.save.me.name = '阿蝦';
         window.session.persist();
     });
