@@ -23,6 +23,7 @@ const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
 const title = rival ? `第 ${placeOf((p as { rank: number }).rank)} 名`
     : p.kind === 'match' ? '蝦王'
     : p.kind === 'king' ? '鎮店蝦'
+    : p.kind === 'grill' ? '烤蝦台開放'
     : deeds.length === 1 ? deeds[0]!.how : `${deeds.length} 項成就`;
 /** 贏了這一項，衣櫃裡多哪一件 */
 const worn = (from: string): Skin[] => {
@@ -83,6 +84,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
                 <div class="goods">
                     <span v-if="coins" class="thing"><Icon name="coin" data-fly="coin" /><Price :n="coins" /></span>
                     <span v-for="d in drinks" :key="d" class="thing"><Icon :name="`drink:${d}`" :data-fly="`drink:${d}`" />{{ drinkOf(d).name }}</span>
+                    <div v-if="p.kind === 'grill'" class="thing stove"><span><Icon name="grill" /><Icon v-for="n in 3" :key="n" name="fire" class="flame" /></span><Words :text="['烤得漂亮，', '拉蝦就快一半']" /></div>
                     <Trophy v-for="{ skin, how } in skins" :key="`${skin.kind}:${skin.id}`" class="thing" :skin="skin" :how="how" :off="!open" />
                 </div>
                 <svg class="cloth" viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true">
@@ -92,7 +94,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
                     <path d="M2 129q13 15 24 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 14 15 28 1 13 14 26-3" fill="none" stroke="#ffd23f" stroke-width="5" />
                 </svg>
             </div>
-            <button class="btn red big wide" @click="claim">{{ open ? '收下' : '領取' }}</button>
+            <button class="btn red big wide" @click="claim">{{ p.kind === 'grill' ? (open ? '知道了' : '掀開') : open ? '收下' : '領取' }}</button>
         </div>
         <span v-if="open && !why" class="bits" aria-hidden="true"><i v-for="(b, i) in bits" :key="i" :style="b" /></span>
     </div>
@@ -132,6 +134,14 @@ const bits = Array.from({ length: BITS }, (_, i) => {
 .thing .price { font-size: 24px; rotate: none; }
 /* 掀開之前布角露出來的地方看不到裡面是什麼 */
 .award:not(.open) .goods { visibility: hidden; }
+/* 烤網上的蝦，底下三把火 */
+.stove { gap: 6px; font-size: 21px; }
+.stove span:first-child { position: relative; display: block; width: 150px; height: 138px; }
+.stove .icon { position: absolute; top: -16px; left: 15px; width: 120px; height: 120px; }
+.stove .flame { top: auto; bottom: 0; left: 6px; width: 50px; height: 50px; transform-origin: 50% 100%; animation: lick 0.42s ease-in-out infinite alternate; }
+.stove .flame:nth-child(3) { left: 50px; animation-duration: 0.33s; }
+.stove .flame:nth-child(4) { left: 94px; animation-duration: 0.5s; }
+@keyframes lick { from { transform: scale(0.92, 0.82); } to { transform: scale(1.04, 1.16); } }
 /* 獎金、皇冠、竿子排成一排 */
 .trio .goods { --pic: 72px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
 .trio .thing { min-width: 0; font-size: 17px; }
@@ -173,7 +183,9 @@ const bits = Array.from({ length: BITS }, (_, i) => {
     .award > .quote { display: none; }
     .award > .stand:nth-child(2) { grid-column: 1 / -1; }
     .award > .stand { min-height: 128px; padding-block: 4px; }
-    .thing .icon { width: 62px; height: 62px; }
+    .thing:not(.stove) .icon { width: 62px; height: 62px; }
+    .stove { display: flex; align-items: center; gap: 14px; }
+    .stove span:first-child { zoom: 0.78; }
     .stand { --pic: 62px; }
     .many .goods { --pic: 54px; max-height: 41vh; padding-bottom: 14px; }
     .many .goods :deep(.how) { display: none; }
@@ -182,7 +194,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
     .can .icon { width: 64px; height: 64px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .cloth, .rays, .thing, .small .icon { animation: none !important; }
+    .cloth, .rays, .thing, .small .icon, .flame { animation: none !important; }
     .open .cloth, .bits { display: none; }
 }
 </style>

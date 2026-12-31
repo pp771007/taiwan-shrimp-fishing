@@ -89,6 +89,8 @@ export type Prize =
     | { kind: 'rank'; rank: number }
     | { kind: 'match'; first: boolean }
     | { kind: 'king' }
+    /** 烤蝦台開放了 */
+    | { kind: 'grill' }
     | { kind: 'deeds'; ids: readonly DeedId[] };
 /** 這個獎領下去，多少錢、哪幾罐飲料 */
 export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } {
@@ -100,7 +102,7 @@ export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } 
             return { coins, drinks };
         }
         case 'match': return { coins: MATCH_PRIZE, drinks: [] };
-        case 'king': case 'deeds': return { coins: 0, drinks: [] };
+        case 'king': case 'grill': case 'deeds': return { coins: 0, drinks: [] };
     }
 }
 
@@ -200,7 +202,7 @@ export type GameEvent =
     | { type: 'stock'; ribbons: number }
     /** 新手期過了，蝦子開始有花招 */
     | { type: 'grown' }
-    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'fedEnd' | 'grillOpen' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
+    | { type: 'timeWarning' | 'baitOut' | 'sipEnd' | 'fedEnd' | 'omen' | 'matchHalf' | 'matchHurry' | 'matchTime' }
     | { type: 'matchEnd'; /** 哨音一響就比完了 */ atWhistle: boolean }
     /** 一小時滿了，榜上比的重量從頭算 */
     /** 一小時到了，或整張單的時間到了 */
@@ -820,7 +822,7 @@ export class Game {
         save.coins += coins;
         if (save.grillOpen || save.coins < GRILL_FROM_COINS) return;
         save.grillOpen = true;
-        this.out.push({ type: 'grillOpen' });
+        save.prizes.push({ kind: 'grill' });
     }
 
     /** 這一小時結帳，重新開始秤 */

@@ -232,7 +232,7 @@ describe('釣', () => {
         expect(run(game, () => game.save.fedMs <= 0).filter((e) => e.type === 'fedEnd')).toHaveLength(1);
     });
 
-    it('錢到過門檻一次，烤蝦台就一直開著，只講一次', () => {
+    it('錢到過門檻一次，烤蝦台就一直開著，只慶祝一次', () => {
         const game = new Game({ ...newSave(), coins: GRILL_FROM_COINS - 1, net: netOf(['female', 50]) }, 1);
         expect(game.save.grillOpen).toBe(false);
         game.sell();
@@ -242,7 +242,7 @@ describe('釣', () => {
         game.save.net = netOf(['female', 50]);
         game.sell();
         expect(game.save.grillOpen).toBe(true);
-        expect(game.drain().filter((e) => e.type === 'grillOpen')).toHaveLength(1);
+        expect(game.save.prizes.filter((p) => p.kind === 'grill')).toHaveLength(1);
     });
 
     it('吃飽了拉得快一截', () => {

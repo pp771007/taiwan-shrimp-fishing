@@ -215,7 +215,6 @@ export class Session {
     /** 烤台上放的是網子裡的哪幾隻 */
     grillPick: number[] = [];
     grill: Grill | null = null;
-    private opening = false;
     /** 每一格都要更新的元件掛在這裡 */
     readonly onFrame = new Set<(dt: number) => void>();
 
@@ -348,13 +347,7 @@ export class Session {
         this.sinceGo += dt;
         for (const e of this.game.drain()) {
             if (e.type === 'stock') this.stocking = e;
-            else if (e.type === 'grillOpen') this.opening = true;
             else this.happen(e);
-        }
-        // 等錢飛到才講，不然數字還沒跳就先開了
-        if (this.opening && !this.dealing.value) {
-            this.opening = false;
-            this.note('烤蝦台開放了', 'grill');
         }
         if (this.stocking && this.game.seat && this.sinceGo >= ARRIVE_S) {
             this.happen(this.stocking);
@@ -599,7 +592,7 @@ export class Session {
         const { coins, drinks } = lootOf(prize);
         this.incoming.value = { coins, drinks: drinks.length };
         this.audio.play(grand ? 'unveil' : 'gift');
-        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' ? 'rank' : 'king');
+        if (grand) this.audio.play(prize.kind === 'rank' || prize.kind === 'deeds' || prize.kind === 'grill' ? 'rank' : 'king');
         buzz(grand ? [30, 60, 40, 40, 160] : 30);
         this.persist();
         this.touch();

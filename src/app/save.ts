@@ -46,7 +46,7 @@ const prize = (raw: unknown): Prize[] => {
         }
         case 'rank': return RIVALS[Number(p.rank) - 1] ? [{ kind: p.kind, rank: Number(p.rank) }] : [];
         case 'match': return [{ kind: p.kind, first: p.first === true }];
-        case 'king': return [{ kind: p.kind }];
+        case 'king': case 'grill': return [{ kind: p.kind }];
         case 'deeds': {
             const ids = deedsIn(p.ids);
             return ids.length ? [{ kind: p.kind, ids }] : [];
