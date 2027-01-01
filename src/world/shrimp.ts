@@ -1,4 +1,4 @@
-/** 蝦子模型：頭胸甲、六節會捲的身體、尾扇、長螯。十種外型都從同一副骨架長出來 */
+/** 蝦子模型：頭胸甲、六節會捲的身體、尾扇、長螯。每一種外型都從同一副骨架長出來 */
 import * as THREE from 'three';
 import { speciesOf, type ColorId, type SpeciesId } from '../engine/balance.ts';
 import { BURN, GOOD } from '../engine/grill.ts';
@@ -19,7 +19,19 @@ interface Look {
     tail: string;
     eggs?: boolean;
     stripes?: string;
-    extra?: 'ribbon' | 'remote' | 'chain' | 'king';
+    /** 大螯長怎樣：沒寫就是兩支細長的。`one` 斷了一支、`none` 沒有、`broad` 又寬又扁、`glove` 戴拳套 */
+    arms?: 'one' | 'none' | 'broad' | 'glove';
+    /** 每一節一個顏色 */
+    rings?: readonly string[];
+    /** 兩根又粗又長的鬚、殼上一顆一顆的刺 */
+    spiny?: boolean;
+    /** 身上纏的線 */
+    tangle?: boolean;
+    /** 自己會亮：什麼顏色、多亮 */
+    glow?: string;
+    /** 有一邊已經熟了 */
+    half?: boolean;
+    extra?: 'ribbon' | 'remote' | 'chain' | 'king' | 'hook' | 'marble' | 'line' | 'spots';
 }
 const LOOKS: Record<SpeciesId, Look> = {
     female: { shell: '#7f9f96', band: '#5b7d78', belly: '#e0b795', claw: '#7a96a8', clawLen: 0.62, clawFat: 0.8, fat: 1, tail: '#d98a5e' },
@@ -32,6 +44,17 @@ const LOOKS: Record<SpeciesId, Look> = {
     remote: { shell: '#6d8f7a', band: '#48695a', belly: '#dba883', claw: '#3b6ea8', clawLen: 1.18, clawFat: 1.2, fat: 1.06, tail: '#d9784a', extra: 'remote' },
     bigbro: { shell: '#3e4b5e', band: '#262f3e', belly: '#c98a68', claw: '#26304a', clawLen: 1.42, clawFat: 1.55, fat: 1.2, tail: '#b33a2a', extra: 'chain' },
     king: { shell: '#8a3a26', band: '#5c2114', belly: '#e0a25a', head: '#a5452a', claw: '#d59a2a', clawLen: 1.5, clawFat: 1.7, fat: 1.26, tail: '#e0a83a', extra: 'king' },
+    stub: { shell: '#7d9298', band: '#566c74', belly: '#dcae8c', claw: '#d08a4a', clawLen: 1, clawFat: 0.95, fat: 1, tail: '#d9784a', arms: 'one' },
+    tiger: { shell: '#68705a', band: '#68705a', belly: '#c9b48c', claw: '#59604c', clawLen: 0.46, clawFat: 0.62, fat: 1.04, tail: '#7c4a35', stripes: '#1f241e' },
+    cray: { shell: '#47563c', band: '#2a3526', belly: '#a58a62', claw: '#1f6aa0', clawLen: 1, clawFat: 1.5, fat: 1.2, tail: '#5f5a3c', arms: 'broad' },
+    lobster: { shell: '#8f4526', band: '#5d2712', belly: '#d8a06a', claw: '#8f4526', clawLen: 0.5, clawFat: 0.8, fat: 1.3, tail: '#b8622e', arms: 'none', spiny: true },
+    grudge: { shell: '#5d7f8a', band: '#3d5962', belly: '#d89f7c', claw: '#35609c', clawLen: 1.12, clawFat: 1.1, fat: 1.04, tail: '#c9603c', extra: 'hook' },
+    half: { shell: '#7f9f96', band: '#5b7d78', belly: '#e0b795', claw: '#7a96a8', clawLen: 0.66, clawFat: 0.85, fat: 1.04, tail: '#d98a5e', half: true },
+    boxer: { shell: '#8a6f5c', band: '#5f4a3c', belly: '#e0b58c', claw: '#c98a4a', clawLen: 0.95, clawFat: 1.05, fat: 1.08, tail: '#d9784a', arms: 'glove' },
+    marble: { shell: '#9fc4c4', band: '#6fa0a6', belly: '#f0dcc8', claw: '#7fb0c0', clawLen: 0.8, clawFat: 0.85, fat: 1, alpha: 0.9, tail: '#6fc4cf', extra: 'marble' },
+    noodle: { shell: '#7d8f86', band: '#5a6c66', belly: '#dcb08c', claw: '#5f86a8', clawLen: 1, clawFat: 0.95, fat: 1, tail: '#d9784a', tangle: true, extra: 'line' },
+    glow: { shell: '#1d5a68', band: '#0f3946', belly: '#3fa79c', claw: '#2b7f96', clawLen: 0.85, clawFat: 0.85, fat: 0.98, tail: '#58e6c8', glow: '#0d5a5c', extra: 'spots' },
+    rainbow: { shell: '#ff5a5f', band: '#ffffff', belly: '#fff3e4', head: '#ff5a5f', claw: '#8a5cf0', clawLen: 1.15, clawFat: 1.05, fat: 1.06, tail: '#ff6fb0', rings: ['#ff8c3a', '#ffcf33', '#58c95a', '#35b6e6', '#4b74f0', '#9a5cf0'], glow: '#331018' },
 };
 
 /** 變色的蝦：外型一樣，整身換一套顏色 */
@@ -129,6 +152,7 @@ export class Shrimp {
     private readonly feelers: THREE.Group;
     private readonly cook: CookUniforms = { uCook: { value: new THREE.Vector2() }, uBurn: { value: new THREE.Vector2() }, uUp: { value: 0 } };
     private readonly mat: THREE.MeshStandardMaterial;
+    private readonly done: number;
     private flap = 0;
     private seed = 0;
 
@@ -142,6 +166,12 @@ export class Shrimp {
             mat.metalness = tint.metal ?? 0.05;
             mat.emissive.set(tint.glow);
         }
+        if (look.glow) mat.emissive.set(look.glow);
+        // 一邊已經熟了；再拿去烤，那一邊不會變回生的
+        this.done = look.half ? 1 : 0;
+        this.cook.uCook.value.x = this.done;
+        // 熟的那一邊，背上還留一道生的
+        if (look.half) this.cook.uUp.value = -0.55;
         const key = `${species}:${color ?? ''}`;
         let model = models.get(key);
         if (!model) models.set(key, (model = Shrimp.sculpt(species, look)));
@@ -229,9 +259,25 @@ export class Shrimp {
             eyes.add(ball(0.0075, 8), '#ffffff', { x: s * 0.084, y: 0.088, z: 0.522 }, 'glow');
         }
 
+        // 殼上的刺，眼睛上面兩支大的
+        if (look.spiny) {
+            for (let i = 0; i < 22; i++) {
+                const a = ((i * 0.618) % 1 - 0.5) * 2.3;
+                const z = 0.06 + ((i * 7) % 22) * 0.0145;
+                const k = z > 0.3 ? 0.86 : 1;
+                front.add(new THREE.ConeGeometry(0.0085, 0.03, 6), '#e0a060', { x: Math.sin(a) * 0.112 * fat * k, y: Math.cos(a) * 0.122 * fat * k + 0.012, z, rz: -a, rx: 0.5 });
+            }
+            for (const s of [-1, 1]) front.add(new THREE.ConeGeometry(0.018, 0.1, 8), '#e0a060', { x: s * 0.05, y: 0.13, z: 0.49, rx: 1.1 });
+        }
+
         // 長鬚
         const feelers = new Part();
-        for (const s of [-1, 1]) feelers.add(tube([[0, 0, 0], [s * 0.1, 0.05, 0.16], [s * 0.3, 0.17, 0.1], [s * 0.48, 0.2, -0.22], [s * 0.6, 0.1, -0.62]], 0.0042, 34, 5), look.tail, { x: s * 0.036, y: 0.004 });
+        if (look.spiny) for (const s of [-1, 1]) {
+            const at: Place = { x: s * 0.05, y: 0.01 };
+            feelers.add(tube([[0, 0, 0], [s * 0.04, 0.02, 0.07], [s * 0.1, 0.07, 0.13]], 0.03, 12, 9), look.shell, at);
+            feelers.add(tube([[s * 0.1, 0.07, 0.13], [s * 0.24, 0.24, 0.16], [s * 0.38, 0.4, 0.02]], 0.0165, 18, 8), look.tail, at);
+            feelers.add(tube([[s * 0.38, 0.4, 0.02], [s * 0.5, 0.5, -0.2], [s * 0.6, 0.5, -0.56]], 0.009, 18, 7), look.tail, at);
+        } else for (const s of [-1, 1]) feelers.add(tube([[0, 0, 0], [s * 0.1, 0.05, 0.16], [s * 0.3, 0.17, 0.1], [s * 0.48, 0.2, -0.22], [s * 0.6, 0.1, -0.62]], 0.0042, 34, 5), look.tail, { x: s * 0.036, y: 0.004 });
 
         // 大螯
         const claws = [-1, 1].map((s) => {
@@ -239,6 +285,9 @@ export class Shrimp {
             const F = look.clawFat;
             const k = species === 'blue' && s < 0 ? 0.86 : 1;
             const arm = new Part();
+            // 沒有大螯的：一支跟其他腳一樣細的；斷掉的剩一小截，斷口剛長出來的嫩肉
+            if (look.arms === 'none') return arm.add(tube([[0, 0, 0], [s * 0.1, -0.02, 0.06], [s * 0.13, -0.1, 0.13], [s * 0.1, -0.17, 0.17]], 0.0125, 14, 7), look.claw).build();
+            if (look.arms === 'one' && s > 0) return arm.add(tube([[0, 0, 0], [s * 0.05, -0.02, 0.035], [s * 0.085, -0.015, 0.075]], 0.0165, 10, 8), look.claw).add(ball(0.022, 10), '#ffb9a8', { x: s * 0.088, y: -0.015, z: 0.08 }).build();
             const ink = (_x: number, _y: number, z: number) => 0.72 + 0.38 * Math.min(1, z / (0.5 * L));
             const elbow: [number, number, number] = [s * 0.12, -0.02, 0.17 * L * k];
             const wrist: [number, number, number] = [s * 0.13, 0.045, 0.33 * L * k];
@@ -246,6 +295,23 @@ export class Shrimp {
             arm.add(ball(0.0205 * F, 10), look.claw, { x: elbow[0], y: elbow[1], z: elbow[2] }, () => 0.8);
             arm.add(tube([elbow, [s * 0.128, 0.018, 0.25 * L * k], wrist], 0.019 * F, 10, 8), look.claw, {}, ink);
             arm.add(ball(0.0235 * F, 10), belly, { x: wrist[0], y: wrist[1], z: wrist[2] });
+            if (look.arms === 'glove') {
+                const at = { x: wrist[0], y: wrist[1] + 0.005, z: wrist[2] };
+                arm.add(cyl(0.05, 0.042, 0.05, 16), '#fff3e0', { ...at, z: at.z + 0.02, rx: Math.PI / 2 });
+                arm.add(ball(0.088, 20), '#e02a22', { ...at, z: at.z + 0.11, s: [0.92, 0.95, 1.12] }, () => 1);
+                arm.add(ball(0.042, 14), '#c81f1a', { x: at.x - s * 0.062, y: at.y + 0.03, z: at.z + 0.09, s: [0.8, 0.8, 1.35] }, () => 1);
+                return arm.build();
+            }
+            if (look.arms === 'broad') {
+                // 照澳洲螯蝦：掌又寬又扁，外緣一片橘紅
+                const z = wrist[2];
+                arm.add(ball(0.1, 20), look.claw, { x: s * 0.13, y: 0.05, z: z + 0.11, s: [0.8, 0.62, 1.3] }, () => 1);
+                arm.add(ball(0.05, 14), '#f0622a', { x: s * 0.19, y: 0.05, z: z + 0.11, s: [0.6, 0.95, 2] }, () => 1);
+                arm.add(tube([[s * 0.165, 0.052, z + 0.19], [s * 0.185, 0.058, z + 0.28], [s * 0.135, 0.055, z + 0.36]], 0.028, 14, 9), look.claw, { s: [1, 1, 1] }, () => 0.92);
+                arm.add(tube([[s * 0.09, 0.05, z + 0.18], [s * 0.07, 0.052, z + 0.26], [s * 0.105, 0.055, z + 0.34]], 0.021, 14, 9), look.claw, {}, () => 0.92);
+                for (const [x, dz] of [[0.137, 0.365], [0.107, 0.345]] as const) arm.add(ball(0.019, 9), '#f0622a', { x: s * x, y: 0.055, z: z + dz });
+                return arm.build();
+            }
             const palm = 0.17 * L * k;
             const pz = wrist[2] + palm * 0.55;
             arm.add(pill(0.026 * F, palm, 12), look.claw, { x: s * 0.122, y: 0.052, z: pz, rx: Math.PI / 2, s: [1, 1, 1.18] }, () => 1.02);
@@ -262,10 +328,13 @@ export class Shrimp {
             const w = (0.108 - i * 0.0095) * fat;
             const h = (0.112 - i * 0.0085) * fat;
             const seg = new Part();
-            seg.add(plate(w, h, SEG * 0.86), shell, { z: -SEG / 2 }, (_x, y, z) => (0.9 + y * 1.6) * (z < -SEG * 0.42 ? 0.72 : 1));
+            seg.add(plate(w, h, SEG * 0.86), look.rings?.[i] ?? shell, { z: -SEG / 2 }, (_x, y, z) => (0.9 + y * 1.6) * (z < -SEG * 0.42 ? 0.72 : 1));
             seg.add(ring(w * 0.955, 0.0085, 24, Math.PI), look.stripes ?? band, { z: -SEG * 0.86, y: h * 0.02, s: [1, h / w, look.stripes ? 3.4 : 1.4] });
             seg.add(plate(w * 0.84, h * 0.42, SEG * 0.7), belly, { z: -SEG / 2, y: -h * 0.42 });
             for (const s of [-1, 1]) if (i < 5) seg.add(plate(0.02, 0.052, 0.017), belly, { x: s * w * 0.48, y: -h * 0.92, z: -SEG * 0.5, rx: 0.45 });
+            if (look.tangle && i < 5) for (const [n, c] of ['#f4f1e6', '#ff8fb0', '#9fe0ff'].entries()) {
+                seg.add(ring(w * 1.05, 0.0048, 26), c, { z: -SEG * (0.25 + n * 0.22), s: [1, h / w, 1], rx: Math.sin(i * 2.1 + n * 1.7) * 0.5, ry: Math.cos(i * 1.3 + n * 2.3) * 0.4 });
+            }
             if (look.eggs && i < 4) {
                 const n = 16 - i * 3;
                 for (let e = 0; e < n; e++) {
@@ -318,6 +387,27 @@ export class Shrimp {
             for (const s of [-1, 1]) b.add(box(0.074, 0.05, 0.016, 0.014, 3), '#0d0d12', { x: s * 0.056, y: 0.082, z: 0.532, ry: s * 0.22 }, 'plastic');
             b.add(cyl(0.005, 0.005, 0.05, 6), '#ffc93c', { y: 0.094, z: 0.54, rz: Math.PI / 2 }, 'metal');
             for (const s of [-1, 1]) b.add(cyl(0.004, 0.004, 0.16, 6), '#ffc93c', { x: s * 0.098, y: 0.09, z: 0.45, rx: Math.PI / 2 }, 'metal');
+        } else if (kind === 'hook') {
+            // 嘴角一支鉤子，後面還拖著扯斷的線
+            b.add(tube([[0.06, 0.02, 0.5], [0.1, -0.05, 0.56], [0.075, -0.13, 0.56], [0.03, -0.12, 0.52], [0.035, -0.07, 0.51]], 0.0085, 24, 7), '#dfe7ea', {}, 'metal');
+            b.add(ball(0.016, 9), '#dfe7ea', { x: 0.06, y: 0.025, z: 0.5 }, 'metal');
+            b.add(tube([[0.06, 0.025, 0.5], [0.16, 0.14, 0.46], [0.13, 0.2, 0.28], [0.2, 0.15, 0.1], [0.17, 0.22, -0.08], [0.24, 0.17, -0.22]], 0.0055, 40, 5), '#ff4a5e', {}, 'plastic');
+        } else if (kind === 'marble') {
+            b.add(ball(0.088, 22), '#8fe3ee', { y: -0.02, z: 0.68 }, 'plastic');
+            b.add(ball(0.02, 9), '#ffffff', { x: 0.045, y: 0.038, z: 0.735 }, 'glow');
+            // 彈珠裡那一撇顏色
+            for (const [c, a] of [['#ff6f91', 0], ['#ffd23f', 2.1], ['#3a6ff0', 4.2]] as const) b.add(tube([[-0.06, 0, 0.062], [0, 0.03, 0.084], [0.06, 0, 0.062]], 0.013, 14, 6), c, { y: -0.02, z: 0.68, rx: a }, 'plastic');
+        } else if (kind === 'line') {
+            for (const [n, c] of ['#f4f1e6', '#ff8fb0', '#9fe0ff'].entries()) {
+                for (let i = 0; i < 4; i++) b.add(ring(0.118, 0.0052, 30), c, { y: 0.004, z: 0.08 + i * 0.075 + n * 0.022, s: [1, 1.08, 1], rx: Math.sin(i * 1.9 + n * 2.2) * 0.42, ry: Math.cos(i * 2.6 + n) * 0.38 }, 'plastic');
+                b.add(tube([[0.05, 0.12, 0.2], [0.14 + n * 0.04, 0.22 - n * 0.03, 0.12], [0.1 + n * 0.05, 0.14, -0.02 - n * 0.05], [0.22, 0.1 + n * 0.05, -0.16]], 0.0052, 26, 5), c, {}, 'plastic');
+            }
+            // 隔壁的浮標也一起來了
+            b.add(cyl(0.022, 0.03, 0.055, 14), '#ff4a2e', { x: 0.15, y: 0.2, z: 0.16, rz: -0.5 }, 'plastic');
+            b.add(cyl(0.03, 0.02, 0.055, 14), '#fff8e7', { x: 0.124, y: 0.152, z: 0.16, rz: -0.5 }, 'plastic');
+            b.add(cyl(0.006, 0.006, 0.07, 7), '#ffd23f', { x: 0.178, y: 0.252, z: 0.16, rz: -0.5 }, 'plastic');
+        } else if (kind === 'spots') {
+            for (const s of [-1, 1]) for (let i = 0; i < 7; i++) b.add(ball(0.0155 - i * 0.0009, 9), i % 2 ? '#7dffe0' : '#c8fff2', { x: s * (0.1 - Math.abs(i - 2) * 0.006) * fat, y: 0.045 + 0.018 * Math.sin(i * 1.4), z: 0.05 + i * 0.056 }, 'glow');
         } else {
             // 鎮店蝦：背上長的藤壺與青苔、身上掛的舊鉤子、頭上的金冠
             const spots: [number, number, number][] = [[0.07, 0.1, 0.16], [-0.06, 0.115, 0.22], [0.03, 0.135, 0.1], [-0.085, 0.07, 0.09], [0.095, 0.05, 0.25]];
@@ -353,7 +443,7 @@ export class Shrimp {
     roast([left, right]: readonly [number, number], up: number): void {
         const cook = (v: number) => Math.min(1, Math.max(0, v / GOOD[0])) ** 2.4;
         const burn = (v: number) => Math.min(0.94, Math.max(0, (v - GOOD[1] + 0.06) / (BURN - GOOD[1])));
-        this.cook.uCook.value.set(cook(left), cook(right));
+        this.cook.uCook.value.set(Math.max(this.done, cook(left)), cook(right));
         this.cook.uBurn.value.set(burn(left), burn(right));
         this.cook.uUp.value = up;
     }
@@ -397,22 +487,28 @@ export function shoalGeometry(): THREE.BufferGeometry {
     return joined(p);
 }
 
+/** 有特色的地方要拍得到：身體捲多少、從多高往下拍、轉多少、兩支螯怎麼擺 */
+const SHOTS: Partial<Record<SpeciesId, { curl?: number; down?: number; turn?: number; fists?: true }>> = {
+    tiger: { curl: 0.3 }, cray: { down: 0.62, turn: 0.75, curl: 0.3, fists: true }, lobster: { curl: 0.34, turn: 0.8 }, boxer: { curl: 0.7, turn: 0.55 },
+    half: { curl: 0.85, down: 0.3 }, glow: { curl: 0.95 }, rainbow: { curl: 0.2, down: 0.25 }, noodle: { curl: 0.4, down: 0.25 }, grudge: { turn: 0.62, down: 0.2 },
+};
 /** 圖鑑、戰利品卡用的照片：直接拍模型 */
 export function photograph(renderer: THREE.WebGLRenderer, env: THREE.Texture | null, species: SpeciesId, size = 320, color?: ColorId): Promise<string> {
     const scene = studio(env);
     const [min, max] = speciesOf(species).grams;
     const shrimp = new Shrimp(species, (min + max) / 2, color);
     shrimp.root.scale.setScalar(1);
-    shrimp.pose(0.52);
-    // 遙控器夾在兩螯中間，手不能舉開
-    if (species !== 'remote') shrimp.brandish();
-    shrimp.root.rotation.set(0.12, 0.92, 0.16, 'YXZ');
+    const { curl = 0.52, down = 0.12, turn = 0.92, fists } = SHOTS[species] ?? {};
+    shrimp.pose(curl);
+    // 遙控器、彈珠夾在兩螯中間，手不能舉開
+    if (species !== 'remote' && species !== 'marble' && !fists) shrimp.brandish();
+    shrimp.root.rotation.set(down, turn, 0.16, 'YXZ');
     scene.add(shrimp.root);
     const bounds = new THREE.Box3();
     shrimp.root.updateWorldMatrix(true, true);
     shrimp.root.traverse((o) => {
-        // 長鬚不算進構圖，不然蝦子會變很小
-        if (o instanceof THREE.Mesh && o.parent !== shrimp.root.children[2]) bounds.expandByObject(o, true);
+        // 長鬚不算進構圖，不然蝦子會變很小；龍蝦的兩根粗鬚就是牠的樣子，要算
+        if (o instanceof THREE.Mesh && (species === 'lobster' || o.parent !== shrimp.root.children[2])) bounds.expandByObject(o, true);
     });
     const url = snapshot(renderer, scene, framed(bounds), size);
     kept.get(shrimp.clear)?.dispose();

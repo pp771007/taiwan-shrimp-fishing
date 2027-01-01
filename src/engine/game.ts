@@ -1,8 +1,8 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, CLAW, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE, TRADE_EVERY_CAUGHT, TRADE_FROM_CAUGHT,
+    BUYBACK, CLAW, COLORS, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, GRUDGE, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE, TRADE_EVERY_CAUGHT, TRADE_FROM_CAUGHT,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
-    type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId,
+    type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type Species, type SpeciesId,
 } from './balance.ts';
 import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind, type Skin } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
@@ -57,6 +57,8 @@ export interface Save {
     champion: boolean;
     /** 上次遇到鎮店蝦是玩到什麼時候 */
     kingAt: number;
+    /** 有一隻扯斷線、帶著你的鉤子跑了，還沒釣回來 */
+    grudge: boolean;
     /** 遙控器：還沒釣到、在身上、還給老闆了 */
     remote: 'lost' | 'held' | 'returned';
     stats: {
@@ -92,9 +94,9 @@ export interface Save {
     prizes: Prize[];
 }
 
-/** 一個還沒領的獎：雙弓、彩帶蝦、贏了隔壁、贏過榜上第幾個人、蝦王賽冠軍、第一次釣到鎮店蝦、成就 */
+/** 一個還沒領的獎：第一次釣到變色的、雙弓、彩帶蝦、贏了隔壁、贏過榜上第幾個人、蝦王賽冠軍、第一次釣到鎮店蝦、成就 */
 export type Prize =
-    | { kind: 'double' | 'duel'; drink: DrinkId }
+    | { kind: 'double' | 'duel' | 'color'; drink: DrinkId }
     | { kind: 'ribbon'; drink: DrinkId; coins: number }
     | { kind: 'rank'; rank: number }
     | { kind: 'match'; first: boolean }
@@ -111,7 +113,7 @@ export type Prize =
 /** 這個獎領下去，多少錢、哪幾罐飲料 */
 export function lootOf(p: Prize): { coins: number; drinks: readonly DrinkId[] } {
     switch (p.kind) {
-        case 'double': case 'duel': return { coins: 0, drinks: [p.drink] };
+        case 'double': case 'duel': case 'color': return { coins: 0, drinks: [p.drink] };
         case 'ribbon': return { coins: p.coins, drinks: [p.drink] };
         case 'rank': {
             const { coins = 0, drinks = [] } = RIVALS[p.rank - 1]!.reward;
@@ -146,6 +148,19 @@ export function featOf({ dex, stats }: Save, c: Catch): Feat {
         top: stats.biggestG > 0 && c.g > stats.biggestG,
         size: size > 1 || size > sizeRank(c.species, best ?? 0) ? size : 0,
     };
+}
+
+/** 釣過變色的了 */
+export const knowsColor = ({ dex }: Save) => Object.values(dex).some((e) => e.colors?.length);
+
+/** 這一種現在不會來：要先做到什麼。`null` 是已經在池子裡了 */
+export type Gate = 'rank' | 'deed' | 'champion' | 'snap' | null;
+export function gateOf({ id, fromRank, deed }: Species, save: Save): Gate {
+    if (save.dex[id]) return null;
+    if (id === 'king') return save.champion ? null : 'champion';
+    if (id === 'grudge') return save.grudge ? null : 'snap';
+    if (deed) return save.deeds.includes(deed) ? null : 'deed';
+    return fromRank > save.rank ? 'rank' : null;
 }
 
 const freshWindow = (before: number): Save['window'] => ({ ms: 0, g: 0, count: 0, ribbons: 0, top: null, before });
@@ -185,6 +200,7 @@ export function newSave(): Save {
         soldG: 0,
         champion: false,
         kingAt: NEVER,
+        grudge: false,
         remote: 'lost',
         stats: { casts: 0, caught: 0, doubles: 0, bestStreak: 0, spent: 0, earned: 0, biggestG: 0, duels: 0, snaps: 0, eaten: 0, longestMs: 0, dark: 0, night: 0, noodles: 0, feasts: 0 },
         tasted: [],
@@ -232,7 +248,7 @@ export type GameEvent =
     | { type: 'kingCaught'; g: number }
     /** 看到你釣到他要的蝦，想跟你換 */
     | { type: 'wants'; id: NpcId }
-    | { type: 'gift'; why: 'double' | 'ribbon' | 'duel' }
+    | { type: 'gift'; why: 'double' | 'ribbon' | 'duel' | 'color' }
     | { type: 'newSpecies' | 'record' | 'newColor' | 'newSize'; species: SpeciesId }
     | { type: 'duelAsk' | 'duelGone' | 'duelOn' | 'duelMine' | 'duelTheirs' | 'duelHurry' | 'duelTime' | 'duelExtra'; id: NpcId }
     | { type: 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId; mine: number; theirs: number; /** 哨音一響就比完了 */ atWhistle: boolean; /** 加賽分出來的 */ extra: boolean }
@@ -778,6 +794,8 @@ export class Game {
             if (c.color && !colors.includes(c.color)) {
                 colors.push(c.color);
                 out.push({ type: 'newColor', species: c.species });
+                // 第一隻變色的：老闆送一罐七彩汽水，之後才會在別的獎裡出現
+                if (!knowsColor(save)) this.gift(save, out, 'color');
             }
             save.dex[c.species] = { count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g), ...(colors.length && { colors }) };
             save.net.push(c);
@@ -799,6 +817,7 @@ export class Game {
                 save.window.ribbons = Math.max(0, save.window.ribbons - 1);
                 this.gift(save, out, 'ribbon');
             }
+            if (c.species === 'grudge') save.grudge = false;
             if (c.species === 'remote' && save.remote === 'lost') save.remote = 'held';
             if (c.species === 'king') {
                 save.kingAt = save.playedMs;
@@ -949,8 +968,9 @@ export class Game {
         return this.weighIn();
     }
 
-    private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon' | 'duel'): void {
-        const drink = this.rng.weighted(DRINKS, (d) => d.weight).id;
+    private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon' | 'duel' | 'color'): void {
+        // 比贏一定是七彩汽水：想湊顏色的人，知道去哪裡拿
+        const drink = why === 'color' || (why === 'duel' && knowsColor(save)) ? 'rainbow' : this.rng.weighted(DRINKS.filter((d) => d.id !== 'rainbow' || knowsColor(save)), (d) => d.weight).id;
         save.prizes.push(why === 'ribbon' ? { kind: why, drink, coins: this.rng.pick(RIBBON_COINS) } : { kind: why, drink });
         out.push({ type: 'gift', why });
     }
@@ -1023,7 +1043,10 @@ export class Game {
         const { stats } = this.save;
         for (const e of events) {
             this.out.push(e);
-            if (e.type === 'lose' && e.why === 'burst') stats.snaps++;
+            if (e.type === 'lose' && e.why === 'burst') {
+                stats.snaps++;
+                this.save.grudge = true;
+            }
             if (e.type === 'landed') {
                 stats.longestMs = Math.max(stats.longestMs, e.ms);
                 // 收進網子的時候電可能已經來了，看的是拉上岸這一刻
@@ -1061,6 +1084,8 @@ export class Game {
             drink: () => this.save.sip?.drink ?? null,
             fed: () => this.save.fedMs > 0,
             rank: save.rank,
+            deeds: save.deeds,
+            lacks: (id) => COLORS.map((c) => c.id).filter((c) => !this.save.dex[id]?.colors?.includes(c)),
             seasoned: this.seasoned,
             lure: this.lure(),
             dark: () => this.blackoutMs > 0,
@@ -1082,6 +1107,8 @@ export class Game {
             this.out.push({ type: 'omen' });
             return 'king';
         }
+        // 新手常常斷線，先不來
+        if (save.grudge && this.seasoned > 0 && this.rng.chance(save.dex.grudge ? GRUDGE.again : GRUDGE.first)) return 'grudge';
         return save.window.ribbons > 0 && this.rng.chance(RIBBON_PER_CAST) ? 'ribbon' : null;
     }
 

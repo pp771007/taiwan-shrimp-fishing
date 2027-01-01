@@ -3,9 +3,10 @@
  * 不碰畫面。畫面每一格讀 `float`、`load`、`fight` 來畫，發生了什麼從 `events` 拿。
  */
 import {
-    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_CHANCE, FED_LIFT, SPECIES, speciesOf,
+    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_BOOST, COLOR_CHANCE, FED_LIFT, LOVED, SPECIES, speciesOf,
     type Bait, type BaitId, type ColorId, type DrinkId, type Hook, type MoveKind, type Rig, type Rod, type Species, type SpeciesId,
 } from './balance.ts';
+import type { DeedId } from './deeds.ts';
 import { clampCast, type Pool, type Seat } from './pool.ts';
 import { clamp, type Rng } from './rng.ts';
 
@@ -65,6 +66,10 @@ export interface FishingEnv {
     /** 烤蝦吃飽了，拉得比較快。跟飲料一樣用問的 */
     fed: () => boolean;
     rank: number;
+    /** 做到了哪些成就：有的蝦做到了才會來 */
+    deeds: readonly DeedId[];
+    /** 這一種還沒釣過哪幾個顏色 */
+    lacks: (id: SpeciesId) => readonly ColorId[];
     /** 0 第一次玩 … 1 老手：訊號多複雜 */
     seasoned: number;
     /** 下一隻指定是誰（彩帶蝦、鎮店蝦） */
@@ -452,10 +457,11 @@ export class Fishing {
     private choose(lure: SpeciesId | null): Species {
         if (lure) return speciesOf(lure);
         const env = this.env!;
-        const open = SPECIES.filter((s) => s.weight > 0 && s.fromRank <= env.rank);
+        const open = SPECIES.filter((s) => s.weight > 0 && s.fromRank <= env.rank && (!s.deed || env.deeds.includes(s.deed)));
         return this.rng.weighted(open, (s) => {
             let w = s.weight;
             if (env.bait.bigOnly) w *= s.big ? 2.9 : s.male ? 1.3 : 0.3;
+            else if (env.bait.id === s.loves) w *= LOVED;
             if (env.bait.id === 'greenTail' && s.weight < 20) w *= 1.7;
             return w;
         });
@@ -565,7 +571,7 @@ export class Fishing {
         const double = list[0]!.id !== 'king' && this.rng.chance(env.drink() === 'ramune' ? RAMUNE_DOUBLE : env.rig.double);
         if (double) list.push(this.choose(null));
         const catches = list.map((s): Catch => {
-            const color = COLORFUL.includes(s.id) && this.rng.chance(COLOR_CHANCE) ? this.rng.weighted(COLORS, (c) => c.weight).id : null;
+            const color = COLORFUL.includes(s.id) ? this.dye(s.id) : null;
             return { species: s.id, g: Math.round(this.weigh(s)), ...(color && { color }) };
         });
         const gripe = { shallow: 1.12, solid: 1, deep: 0.88, snag: 1.2 }[grade];
@@ -596,6 +602,15 @@ export class Fishing {
             ms: 0,
         };
         this.plan(this.fight, list);
+    }
+
+    /** 變不變色。喝了七彩汽水就常變，而且先變沒釣過的 */
+    private dye(id: SpeciesId): ColorId | null {
+        const env = this.env!;
+        const fizzy = env.drink() === 'rainbow';
+        if (!this.rng.chance(COLOR_CHANCE * (fizzy ? COLOR_BOOST : 1))) return null;
+        const lacks = fizzy ? env.lacks(id) : [];
+        return this.rng.weighted(lacks.length ? COLORS.filter((c) => lacks.includes(c.id)) : COLORS, (c) => c.weight).id;
     }
 
     /** 決定下一招：兩隻的話輪流亂來。剛學的時候只會彈 */

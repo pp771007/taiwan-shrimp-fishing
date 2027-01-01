@@ -89,6 +89,25 @@
 
 握竿：食指伸直搭在竿子上、拇指貼著側面，兩指往竿尾指；另外三指從底下鬆鬆托著，竿子的尾巴從手腕底下穿過去。揚竿是手腕頓一下，不是整隻手臂往上抬。
 
+## 蝦子
+
+| 真實情況 | 來源 | 遊戲裡 |
+|---|---|---|
+| 泰國蝦的公蝦分好幾型：螯小的、橘螯、藍螯、老藍螯，還有斷了螯、之後會再長的 | 讀：PMC3935996 | 獨臂蝦；藍螯大公蝦本來就有 |
+| 宜蘭有草蝦季，整池都放草蝦 | 影片標題與縮圖：來來、郁樂釣蝦場 | 草蝦 |
+| 有的池子放澳洲螯蝦：身體墨綠，螯又寬又扁、藍色帶橘紅邊 | 影片縮圖：爽極蝦、老蟹愛釣蝦 | 澳洲螯蝦，照縮圖做 |
+| 有龍蝦池，也有放帝王蟹、雪蟹的 | 讀：NOWnews；影片縮圖：鑫海 | 龍蝦，沒有大螯、兩根粗鬚。螃蟹沒放，這裡是釣蝦場 |
+
+別的遊戲怎麼讓人想收集：
+
+| 遊戲 | 做法 | 用在哪裡 |
+|---|---|---|
+| 貓咪收集 | 少見的貓要擺牠專屬的東西才會來 | 每種蝦有愛吃的餌 |
+| 寶可夢 朱／紫 | 異色平常 1/4096；三明治撐 30 分鐘、收齊圖鑑有護符，全部用上 1/512 | 七彩汽水八倍 |
+| 泰拉瑞亞 | 喝寶箱藥水 4 分鐘，釣到寶箱從 10% 變 25% | 一罐有時間的飲料提高機率 |
+| DREDGE | 怪魚白天 1%、晚上 3%，發光的釣點 35%；沒中會慢慢累積，但畫面上看不到 | 沒有照做累積：看不到的規則不放 |
+| Fisch（Roblox） | 祕密魚要對的地方、餌、天氣，有的要先解任務、等事件 | 有來歷的蝦要先做到一件事 |
+
 ## 衣服跟頭髮
 
 照真人的影片縮圖做（在 YouTube 搜尋，一種看十來張，抓共同的地方）：
@@ -114,8 +133,13 @@
 - 雙弓送紅茶、彩帶蝦：<https://bluesky525.pixnet.net/blog/post/34362033>
 - 一小時幾隻：<https://www.pttweb.cc/bbs/Gossiping/M.1674489795.A.30D>、<https://www.mirrormedia.mg/story/20250717bus005>、<https://vocus.cc/article/65d860b5fd89780001d6d3d4>
 
+- 泰國蝦公蝦的幾種型：<https://pmc.ncbi.nlm.nih.gov/articles/PMC3935996>
+- 池子裡放龍蝦、螃蟹：<https://www.nownews.com/news/3662541>
+- 收集的做法：<https://www.pocketgamer.com/neko-atsume/rare-cats-guide>、<https://game8.co/games/Pokemon-Scarlet-Violet/archives/392967>、<https://terraria.wiki.gg/wiki/Crate_Potion>、<https://steamah.com/dredge-aberrant-chance-other-stats-list/>、<https://dotesports.com/roblox/news/all-secret-fish-in-fisch>
+
 看過影片：
 
+- 澳洲螯蝦、草蝦、龍蝦的樣子（縮圖）：<https://www.youtube.com/watch?v=NaQ5aMUeXH4>、<https://www.youtube.com/watch?v=V9_2C076Rxc>、<https://www.youtube.com/watch?v=nXnMrz6EmhE>
 - 放蝦：<https://www.youtube.com/watch?v=qGaTbynvfsc>（1:31 起）、<https://www.youtube.com/watch?v=74BeeWh3umw>（12:08 起）、<https://www.youtube.com/watch?v=zfHpFCPqM-c>；客人喊放蝦了：<https://www.youtube.com/watch?v=-7q5KYCMFDY>（6:36 起）
 - 第一人稱握竿：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
 - 揚竿的手腕：<https://www.youtube.com/watch?v=MA_Qy8Bcb1s>

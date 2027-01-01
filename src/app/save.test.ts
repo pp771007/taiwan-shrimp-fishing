@@ -75,7 +75,7 @@ describe('帶走與放入存檔', () => {
     });
 
     it('沒領的獎關掉再開還在；看不懂的獎丟掉', () => {
-        const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }, { kind: 'grill' }, { kind: 'deeds', ids: ['first', 'dark'] }];
+        const prizes = [{ kind: 'double', drink: 'tea' }, { kind: 'color', drink: 'rainbow' }, { kind: 'ribbon', drink: 'sport', coins: 150 }, { kind: 'rank', rank: 3 }, { kind: 'match', first: true }, { kind: 'king' }, { kind: 'grill' }, { kind: 'deeds', ids: ['first', 'dark'] }];
         expect(cleanSave({ ...newSave(), prizes: [...prizes, { kind: 'rank', rank: 99 }, { kind: 'ribbon', drink: 'tea', coins: 9e9 }, null] })?.prizes).toEqual(prizes);
         expect(cleanSave({ ...newSave(), prizes: undefined })?.prizes).toEqual([]);
     });

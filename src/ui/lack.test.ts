@@ -16,7 +16,7 @@ describe('還沒做到的要看得到還差什麼', () => {
             expect(d.have(save)).toBe(have);
             expect(d.parts!(save).length).toBeGreaterThanOrEqual(d.goal);
         }
-        expect(lackOf(deed('drinks'), save)).toBe('還差沙士、提神飲料、彈珠汽水');
+        expect(lackOf(deed('drinks'), save)).toBe('還差沙士、提神飲料、彈珠汽水、七彩汽水');
         expect(lackOf(deed('seats'), save)).toBe('2 / 10');
     });
 

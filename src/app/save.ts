@@ -41,7 +41,7 @@ const prize = (raw: unknown): Prize[] => {
     const p = obj(raw);
     const drink = known(DRINKS, p.drink);
     switch (p.kind) {
-        case 'double': case 'duel': return drink ? [{ kind: p.kind, drink }] : [];
+        case 'double': case 'duel': case 'color': return drink ? [{ kind: p.kind, drink }] : [];
         case 'ribbon': {
             const coins = RIBBON_COINS.find((n) => n === p.coins);
             return drink && coins ? [{ kind: p.kind, drink, coins }] : [];
@@ -137,6 +137,8 @@ export function cleanSave(raw: unknown): Save | null {
         soldG: num(s.soldG, 0),
         champion: s.champion === true,
         kingAt: num(s.kingAt, base.kingAt, base.kingAt),
+        // 以前斷過線的，那隻也還在池子裡
+        grudge: typeof s.grudge === 'boolean' ? s.grudge : num(stats.snaps, 0) > 0,
         remote: s.remote === 'held' || s.remote === 'returned' ? s.remote : 'lost',
         stats: {
             casts: num(stats.casts, 0), caught: num(stats.caught, 0), doubles: num(stats.doubles, 0),

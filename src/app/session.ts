@@ -706,7 +706,9 @@ export class Session {
                 buzz(160);
                 this.yell(e.why === 'burst' ? '線斷了' : '掉了', 'bad', e.why === 'burst' ? '線變紅就放開' : '放太久，線鬆了');
                 this.showAgain('fight');
-                this.talk('lose', 0.5);
+                // 第一次有人帶著鉤子跑掉，一定要有人講：牠還會回來
+                if (e.why !== 'burst' || this.game.save.dex.grudge || this.knows('grudge')) this.talk('lose', 0.5);
+                else if (this.talk('grudge', 1)) this.learn('grudge');
                 break;
             case 'miss':
                 audio.play('reel');

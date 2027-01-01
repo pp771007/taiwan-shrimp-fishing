@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
-import { COLORFUL, COLORS, SIZES, SPECIES, colorOf, nameBits, sizeFrom, sizeRank, type ColorId, type Species, type SpeciesId } from '../engine/balance.ts';
+import { COLORFUL, COLORS, SIZES, SPECIES, baitOf, colorOf, nameBits, sizeFrom, sizeRank, type ColorId, type Species, type SpeciesId } from '../engine/balance.ts';
+import { deedOf } from '../engine/deeds.ts';
+import { gateOf } from '../engine/game.ts';
 import Icon from './Icon.vue';
+import Lack from './Lack.vue';
 import Pages from './Pages.vue';
 import Paper from './Paper.vue';
 import Words from './Words.vue';
@@ -11,8 +14,22 @@ import { jin, placeOf } from './text.ts';
 const s = useSession();
 const { g } = s;
 const open = ref<SpeciesId | null>(null);
-/** 釣過的才有照片可以一張一張滑過去 */
-const caught = computed(() => SPECIES.filter((x) => g.value.save.dex[x.id]));
+const caught = (x: Species) => g.value.save.dex[x.id];
+const gate = (x: Species) => gateOf(x, g.value.save);
+/** 藏起來的成就才會來的：做到之前什麼都不講 */
+const secret = (x: Species) => gate(x) === 'deed' && deedOf(x.deed!).hidden === true;
+/** 點得開、可以一張一張滑過去的 */
+const pages = computed(() => SPECIES.filter((x) => !secret(x)));
+/** 池子裡本來就有的、有來歷的，分兩區貼 */
+const LORE = SPECIES.findIndex((x) => x.id === 'ribbon');
+const AREAS = [{ name: '池子裡的', list: SPECIES.slice(0, LORE) }, { name: '有來歷的', list: SPECIES.slice(LORE) }];
+/** 有來歷的，照片背景也各有各的：夜光蝦要暗的才看得到亮 */
+const BACKS: Partial<Record<SpeciesId, string>> = {
+    ribbon: '#ffd9e4, #f08fb0', grudge: '#f4c7b4, #c0574a', half: '#ffe3a0, #e8873c', boxer: '#fff0a8, #e9b431', marble: '#e4f4ff, #7fb4e6',
+    noodle: '#f7ead0, #c8a66c', glow: '#16233a, #05080f', rainbow: '#fffdf4, #d8c8f4', king: '#ffe9a0, #b5651f',
+};
+const back = ({ id }: Species) => ({ '--back': BACKS[id] ?? '#bfe3dc, #57a094' });
+const count = (list: readonly Species[]) => list.filter(caught).length;
 /** 哪一張照片換成哪個顏色的 */
 const inked = reactive<Partial<Record<SpeciesId, ColorId>>>({});
 const colorsOf = (x: Species) => (COLORFUL.includes(x.id) ? COLORS : []);
@@ -25,10 +42,18 @@ const done = computed(() => {
     return Math.floor((have / all) * 100);
 });
 /** 還不會出現的：要做到什麼才釣得到 */
-const wayTo = (x: Species) => (x.id === 'king' ? (g.value.save.champion ? '' : '蝦王賽冠軍') : x.fromRank > g.value.save.rank ? `第 ${placeOf(x.fromRank)} 名` : '');
+const wayTo = (x: Species): string => {
+    switch (gate(x)) {
+        case 'rank': return `第 ${placeOf(x.fromRank)} 名`;
+        case 'deed': return secret(x) ? '？？？' : deedOf(x.deed!).how;
+        case 'champion': return '蝦王賽冠軍';
+        case 'snap': return '線斷過一次';
+        default: return '';
+    }
+};
 const look = (x: Species) => {
     open.value = x.id;
-    for (const { id } of caught.value) delete inked[id];
+    for (const { id } of pages.value) delete inked[id];
     s.audio.play('tap');
 };
 const dip = (id: SpeciesId, c: ColorId) => {
@@ -43,14 +68,25 @@ const dip = (id: SpeciesId, c: ColorId) => {
         <template #end><span class="pen">{{ done }}%</span></template>
         <template v-if="open">
         <button class="btn small all" @click="(open = null), s.audio.play('tap')"><Icon name="back" />看全部</button>
-        <Pages v-slot="{ page: x }" v-model="open" :pages="caught" class="row">
-        <div class="body"><div class="big">
+        <Pages v-slot="{ page: x }" v-model="open" :pages="pages" class="row">
+        <div class="body"><div v-if="!caught(x)" class="big unseen">
+            <img :src="s.photo(x.id)" alt="還沒釣到" />
+            <h3>？</h3>
+            <template v-if="wayTo(x)">
+                <p class="lock"><Icon name="lock" /><Words :text="wayTo(x)" /></p>
+                <Lack v-if="x.deed" :deed="deedOf(x.deed)" />
+                <p v-if="gate(x) === 'rank'" class="pen">你現在第 {{ placeOf(g.save.rank) }} 名</p>
+            </template>
+            <p v-else><Words :text="x.id === 'ribbon' ? ['放蝦的時候，', '有時候會混進來'] : ['已經在池子裡了']" /></p>
+            <p v-if="x.loves" class="loves">愛吃<Icon :name="`bait:${x.loves}`" />{{ baitOf(x.loves).name }}</p>
+        </div><div v-else class="big" :style="back(x)">
             <img :src="s.photo(x.id, inked[x.id])" :alt="x.name" />
             <h3><Words :text="nameBits({ species: x.id, color: inked[x.id] })" /></h3>
             <div v-if="colorsOf(x).length" class="inks">
                 <button v-for="c in colorsOf(x)" :key="c.id" class="ink" :class="[`ink-${c.id}`, { on: inked[x.id] === c.id }]" :disabled="!has(x, c.id)" @click="dip(x.id, c.id)"><i />{{ c.name }}</button>
             </div>
             <p><Words :text="x.note" /></p>
+            <p v-if="x.loves" class="loves">愛吃<Icon :name="`bait:${x.loves}`" />{{ baitOf(x.loves).name }}</p>
             <p class="pen">最重 {{ g.save.dex[x.id]!.bestG }} 克（{{ jin(g.save.dex[x.id]!.bestG) }}）</p>
             <p class="stamps"><span v-for="(z, i) in SIZES" :key="z.name"><i class="seal flat" :class="{ not: i >= size(x) }">{{ z.name }}</i><small v-if="i >= size(x)">{{ sizeFrom(x.id, i) }} 克</small></span></p>
             <p class="pen">釣過 {{ g.save.dex[x.id]!.count }} 隻</p>
@@ -60,16 +96,19 @@ const dip = (id: SpeciesId, c: ColorId) => {
         </template>
         <template v-else>
         <!-- 鎖著的寫第幾名才有：先講自己第幾名，點了看榜 -->
-        <button v-if="SPECIES.some((x) => x.id !== 'king' && wayTo(x))" class="btn small mine" @click="s.sheet.value = 'board'"><Icon name="podium" />你現在第 {{ placeOf(g.save.rank) }} 名 ›</button>
+        <button v-if="SPECIES.some((x) => gate(x) === 'rank')" class="btn small mine" @click="s.sheet.value = 'board'"><Icon name="podium" />你現在第 {{ placeOf(g.save.rank) }} 名 ›</button>
+        <template v-for="a in AREAS" :key="a.name">
+        <h3 class="area">{{ a.name }}<small>{{ count(a.list) }}／{{ a.list.length }}</small></h3>
         <div class="grid">
-            <button v-for="x in SPECIES" :key="x.id" class="one" :disabled="!g.save.dex[x.id]" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
+            <button v-for="x in a.list" :key="x.id" class="one" :class="{ unseen: !caught(x) }" :style="back(x)" :disabled="secret(x)" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
                 <img :src="s.photo(x.id)" alt="" />
                 <i v-if="size(x)" class="seal flat">{{ SIZES[size(x) - 1]!.name }}</i>
                 <span v-if="g.save.dex[x.id]">{{ x.name }}</span>
                 <span v-if="g.save.dex[x.id] && colorsOf(x).length" class="dots"><i v-for="c in colorsOf(x)" :key="c.id" :class="[`ink-${c.id}`, { not: !has(x, c.id) }]" /></span>
-                <span v-if="!g.save.dex[x.id]" class="dim"><template v-if="wayTo(x)"><Icon name="lock" />{{ wayTo(x) }}</template><template v-else>？</template></span>
+                <span v-if="!g.save.dex[x.id]" class="dim"><template v-if="wayTo(x)"><Icon name="lock" />{{ wayTo(x) }}</template><template v-else>？<Icon v-if="x.loves" :name="`bait:${x.loves}`" /></template></span>
             </button>
         </div>
+        </template>
         </template>
     </Paper>
 </template>
@@ -83,14 +122,24 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .one { gap: 4px; padding: 7px 6px 7px; font-size: 18px; line-height: 1.15; rotate: -1.3deg; }
 .one:nth-child(3n + 2) { rotate: 1deg; }
 .one:nth-child(4n) { rotate: 2deg; }
-.one img { width: 100%; height: 82px; background: linear-gradient(#bfe3dc, #5fa79b); object-fit: contain; }
-.one:disabled { cursor: default; background: #ddd9c8; }
-.one:disabled img { background: none; filter: brightness(0) opacity(0.24); }
+.one img { width: 100%; height: 82px; background: linear-gradient(var(--back)); object-fit: contain; }
+.one:disabled { cursor: default; }
+.unseen { background: #ddd9c8; }
+.unseen img { background: none; filter: brightness(0) opacity(0.24); }
 .one .icon { width: 22px; height: 22px; }
 .one .dim { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; min-height: 22px; font-size: 16px; }
 .big { gap: 2px; width: calc(100% - 12px); margin: 14px 6px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
 .big::before { top: -12px; width: 74px; height: 25px; }
 .one .seal { right: 0; bottom: auto; top: 58px; font-size: 16px; }
+/* 分區的名字用粉筆寫在牆上 */
+.area { display: flex; align-items: baseline; gap: 10px; padding-top: 4px; color: #fdfcf7; font-size: 25px; font-weight: 400; }
+.grid + .area { padding-top: 22px; }
+.area small { font-size: 19px; }
+.lock, .loves { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.lock { font-size: 21px; }
+.lock .icon { width: 26px; height: 26px; }
+.loves .icon { width: 34px; height: 34px; }
+.unseen .lack { width: 100%; text-align: left; }
 /* 照片白邊上的四個色點：釣到哪個顏色就塗滿 */
 .dots { display: flex; gap: 6px; padding-top: 1px; }
 .dots i, .ink i { width: 13px; height: 13px; border: 1.6px solid var(--ink); border-radius: 50%; background: var(--c); }
@@ -114,7 +163,7 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .stamps small { color: var(--dim); font-size: 15px; }
 .stamps .seal { position: static; font-size: 20px; }
 .stamps .not { border-color: #b7b2a0; border-style: dashed; color: #8b8674; }
-.big img { width: 100%; max-height: 38vh; aspect-ratio: 1.3; margin-bottom: 8px; background: linear-gradient(#bfe3dc, #4f9a8d); object-fit: contain; }
+.big img { width: 100%; max-height: 38vh; aspect-ratio: 1.3; margin-bottom: 8px; background: linear-gradient(var(--back)); object-fit: contain; }
 .big h3 { font-size: 31px; line-height: 1.2; }
 /* 矮的手機照片縮一點，名字才不用捲才看得到 */
 @media (max-height: 620px) { .big img { max-height: 24vh; } }
