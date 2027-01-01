@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef } from 'vue';
+import { onMounted, onUnmounted, shallowRef, watch } from 'vue';
 
-/** 搖桿，中間是一顆浮標：推得淺走得慢。電腦上方向鍵或 WASD 一樣。`push` 給的 `x`、`y`：畫面的右、上是正的 */
+/** 搖桿，中間是一顆浮標：推得淺走得慢。電腦上方向鍵或 WASD 一樣。`drag`：按在外面的手指離按下去的地方多遠（像素）。`push` 給的 `x`、`y`：畫面的右、上是正的 */
+const { drag = null } = defineProps<{ drag?: { x: number; y: number } | null }>();
 const emit = defineEmits<{ push: [x: number, y: number] }>();
 /** 浮標最多離開正中間多遠（像素） */
 const REACH = 34;
@@ -39,6 +40,7 @@ const stop = () => {
     pressed.clear();
     push(0, 0);
 };
+watch(() => drag, (now) => (now ? push(now.x / REACH, -now.y / REACH) : finger === null && stop()), { flush: 'sync' });
 const release = (e: PointerEvent) => {
     if (e.pointerId === finger) stop();
 };

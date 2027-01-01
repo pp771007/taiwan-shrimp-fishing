@@ -4,47 +4,40 @@ import type { SpeciesId } from '../engine/balance.ts';
 import type { NpcId } from '../engine/game.ts';
 import type { Look } from '../engine/look.ts';
 import { SEATS, type Seat } from '../engine/pool.ts';
-import { LENS_M, START, clear, retreat, route, standBehind, step, type Spot } from './floor.ts';
-import { blob, canvasTexture, chase, lerp, smooth01 } from './kit.ts';
+import { START, clear, route, standBehind, step, type Spot } from './floor.ts';
+import { blob, canvasTexture, chase } from './kit.ts';
 import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, MIRROR, ROLL, STOOL_Y } from './layout.ts';
 import { Person } from './people.ts';
 import { FONT } from './signs.ts';
 
 const DEG = Math.PI / 180;
-/** 剛站起來的時候往下看多少 */
-const HOME_PITCH = 10 * DEG;
-/** 抬頭要看得到高處的海報 */
-const PITCH = { min: -52 * DEG, max: 58 * DEG };
-/** 平常那麼遠的幾倍。拉到最近就是從自己的眼睛看出去，牆上的字才湊得過去看 */
-const ZOOM = { min: 0.1, max: 2.2 };
+/** 鏡頭在人的斜上方多遠（公尺）、往下看多少。夠高才看得過椅子和坐著的人；不貼到地板，也不到正上方，轉的時候才分得出前後 */
+const FAR_M = 4.6;
+const HOME_PITCH = 42 * DEG;
+const PITCH = { min: 14 * DEG, max: 75 * DEG };
+/** 平常那麼遠的幾倍 */
+const ZOOM = { min: 0.45, max: 1.7 };
 /**
  * 滑一點（CSS 像素）轉幾度，左右、上下一樣快。數字照抄 Roblox 的 `ROTATION_SPEED_TOUCH`、`ROTATION_SPEED_MOUSE`（CameraInput.lua），不要自己調。
  * Roblox 的上下比較慢，頭越抬越低又更慢；MineFun、Venge、Shell Shockers、Narrow One 都是兩邊一樣、不減速，看上下才不用一直滑
  */
 const TURN = { touch: 1 * DEG, mouse: 0.5 * DEG } as const;
-/** 鏡頭跟著人走的快慢（退到平常那麼遠的時候；靠得越近跟得越緊）。直拿左右很窄，慢了的話人會跑到畫面邊邊，前面反而看不到 */
-const FOLLOW_RATE = 23;
 const EASE_RATE = 14;
-/** 離開擋住鏡頭的東西以後，退回去的快慢 */
-const BACK_RATE = 9;
 const WHEEL_STEP = 0.0012;
 /** 一秒走幾公尺：從櫃台到最遠的椅子五秒左右 */
 const PACE = 2.3;
 const FACE_RATE = 13;
-/** 繞著頭頂上面一點轉：人在畫面下半，上半整片看得到路，背後是牆、鏡頭退不開的時候也不會滿眼都是後腦勺。拉近了換成眼睛的高度 */
-const OVER_Y = FLOOR_Y + 1.62;
-const EYE_Y = FLOOR_Y + 1.16;
+/** 繞著人的腰轉：往哪邊轉，人都在畫面正中間 */
+const WAIST_Y = FLOOR_Y + 0.75;
+/** 坐著的人頭頂比腰高多少：視線比這個高就擋不到 */
+const OVER_M = 0.55;
 /** 坐著的人離「鏡頭到自己」那條線這麼近，就會擋到自己 */
 const BLOCK_M = 0.42;
-/** 鏡頭離自己的頭這麼近就不畫自己 */
-const HIDE_M = 0.45;
-/** 鏡頭最高到哪裡，再高會撞到日光燈 */
-const LENS_TOP = 2.3;
 /** 這麼近就坐得到 */
 const REACH_M = 0.66;
 const PLACE_REACH_M = 0.8;
 /** 直拿的左右本來就窄，上下要開大一點，走路才看得到旁邊 */
-const FOV = { tall: 78, wide: 56 };
+const FOV = { tall: 60, wide: 44 };
 /** 號碼牌：多大、離椅面多高 */
 const TAG = { w: 0.27, h: 0.33, up: 0.62, near: 1.4 };
 /** 想換蝦的人頭上那一塊：多大、浮在椅面上面多高、圖畫多細 */
@@ -302,7 +295,7 @@ export class Stroll {
     /** 浮在空中的牌子 */
     readonly signs = new THREE.Group();
 
-    /** 自己。鏡頭湊太近的時候店裡不畫，鏡子裡還是要有 */
+    /** 自己 */
     me: Person | null = null;
     private readonly shade = blob(0.26, 0.26, 0.55);
     private readonly tags: Tag[];
@@ -326,9 +319,6 @@ export class Stroll {
     /** 平常那麼遠的幾倍 */
     private zoomed = 1;
     private wantZoom = 1;
-    /** 被牆擋住之後實際退多遠：靠過去馬上到，離開牆慢慢退 */
-    private back = LENS_M.tall;
-    private readonly focus = { ...START };
 
     constructor() {
         const mat = new THREE.MeshBasicMaterial({ map: tagTexture(), transparent: true, alphaTest: 0.4, toneMapped: false, side: THREE.DoubleSide });
@@ -366,13 +356,11 @@ export class Stroll {
         if (from === 'here') return;
         const seat = from === 'counter' ? null : from;
         Object.assign(this.at, seat ? standBehind(seat) : START);
-        Object.assign(this.focus, this.at);
         // 櫃台出來沿著走道看過去，右手邊就是池子
         this.yaw = seat ? seat.yaw : -Math.PI / 2;
         this.face = this.wantFace = this.yaw + Math.PI;
         this.pitch = HOME_PITCH;
         this.zoomed = this.wantZoom = 1;
-        this.back = LENS_M.tall;
         this.walked = 0;
     }
     leave(): void {
@@ -386,8 +374,7 @@ export class Stroll {
     }
 
     /**
-     * 往右滑就往右看，往上滑就往上看，別的遊戲都這樣。鏡頭要離人近（`LENS_M`）才行得通：
-     * 以前離三公尺，繞著人轉的時候近的東西和遠的東西往相反方向跑，牆又一直把鏡頭推近，怎麼滑都像轉反
+     * 往右滑就往右看，往上滑就往上看，別的遊戲都這樣。
      * 只有玩家自己滑才會轉，走路的時候鏡頭不會自己轉過去。不緩衝，放開也不滑行：慢半拍的話，來回轉的時候也像轉反
      */
     turn(dx: number, dy: number, by: keyof typeof TURN): void {
@@ -399,6 +386,10 @@ export class Stroll {
     }
     wheel(delta: number): void {
         this.zoom(Math.exp(delta * WHEEL_STEP));
+    }
+    /** 搖桿正推著 */
+    get steered(): boolean {
+        return this.stick.x !== 0 || this.stick.y !== 0;
     }
     /** 搖桿往哪邊推（畫面的右、上是正的，推到底是 1） */
     steer(x: number, y: number): void {
@@ -587,30 +578,18 @@ export class Stroll {
 
     /** 這個人是不是擋在鏡頭跟自己中間 */
     behind(who: Spot): boolean {
-        const { focus, yaw, back } = this;
-        const [dx, dz] = [who.x - focus.x, who.z - focus.z];
+        const { at, yaw, pitch } = this;
+        const [dx, dz] = [who.x - at.x, who.z - at.z];
         const along = dx * Math.sin(yaw) + dz * Math.cos(yaw);
-        return along > 0 && along < back && Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < BLOCK_M;
+        return along > 0 && along * Math.tan(pitch) < OVER_M && Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < BLOCK_M;
     }
-    /** 鏡頭該在哪 */
+    /** 鏡頭該在哪：離人永遠一樣遠，只有玩家自己拉近拉遠才會變。退到牆外面也沒關係，那面牆會收起來（`walls.ts`）。被牆推近又退開，轉一圈就頭暈 */
     lens(dt: number, tall: boolean, want: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }): void {
-        const { focus, at } = this;
-        const usual = tall ? LENS_M.tall : LENS_M.wide;
-        const follow = 1 - Math.exp((-FOLLOW_RATE * usual * dt) / Math.max(ZOOM.min, this.back));
-        focus.x += (at.x - focus.x) * follow;
-        focus.z += (at.z - focus.z) * follow;
+        const { at, yaw, pitch } = this;
         this.zoomed = chase(this.zoomed, this.wantZoom, EASE_RATE, dt);
-        const flat = Math.cos(this.pitch);
-        const [dx, dz] = [Math.sin(this.yaw) * flat, Math.cos(this.yaw) * flat];
-        const room = retreat(focus.x, focus.z, this.yaw, this.zoomed * usual * flat) / flat;
-        this.back = room < this.back ? room : chase(this.back, room, BACK_RATE, dt);
-        const mid = lerp(EYE_Y, OVER_Y, smooth01((this.zoomed - 0.2) / 0.5));
-        const tilt = Math.sin(this.pitch) * this.back;
-        // 抬頭的時候鏡頭留在原來的高度，只有臉往上仰：跟著降下去的話，會變成在自己的背後往上看
-        const y = Math.min(LENS_TOP, mid + Math.max(0, tilt));
-        want.pos.set(focus.x + dx * this.back, y, focus.z + dz * this.back);
-        want.look.set(focus.x, tilt > 0 ? mid : y - tilt, focus.z);
+        const far = FAR_M * this.zoomed;
+        want.look.set(at.x, WAIST_Y, at.z);
+        want.pos.set(at.x + Math.sin(yaw) * Math.cos(pitch) * far, WAIST_Y + Math.sin(pitch) * far, at.z + Math.cos(yaw) * Math.cos(pitch) * far);
         want.fov = tall ? FOV.tall : FOV.wide;
-        if (this.me) this.me.root.visible = this.shade.visible = Math.hypot(this.back * flat, y - EYE_Y) > HIDE_M;
     }
 }

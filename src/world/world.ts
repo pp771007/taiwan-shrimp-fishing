@@ -14,7 +14,7 @@ import { catchLight } from './lamps.ts';
 import { Coals, DISH_Z } from './coals.ts';
 import { GOOD, sideLook, type Grill } from '../engine/grill.ts';
 import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './layout.ts';
-import { backoff, type PourSpot } from './floor.ts';
+import { type PourSpot } from './floor.ts';
 import { Dog, Person, brewPortrait } from './people.ts';
 import { grasp } from './wardrobe.ts';
 import { glance, halfWidth, pourSpot } from './glance.ts';
@@ -26,6 +26,7 @@ import { frugal, rest } from './matrices.ts';
 import { Mirror } from './mirror.ts';
 import { Plate, STILL } from './plate.ts';
 import { Stroll } from './stroll.ts';
+import { Walls } from './walls.ts';
 import { FLOAT_TOP } from './floats.ts';
 import { DROOP_M, FLOAT_ABOVE_HOOK, Tackle } from './tackle.ts';
 import { Water } from './water.ts';
@@ -241,6 +242,7 @@ export class World {
     private readonly mirror = new Mirror();
     /** 鏡頭停住的時候，不會動的只拍一次 */
     private readonly plate: Plate;
+    private readonly walls: Walls;
     private pasted = false;
     /** 這台照鏡子太吃力，整場都用不會動的玻璃 */
     private dull = false;
@@ -399,6 +401,7 @@ export class World {
         );
         rest(this.kingFrame, this.roll, this.mirror.root, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.crumbs.mesh);
         frugal(scene);
+        this.walls = new Walls(this.hall.games.root, this.hall.group, this.mirror.root);
         this.plate = new Plate(scene, this.hall.group, [this.hemi, this.sun, this.signLight, this.warm]);
         this.camera.layers.enable(STILL);
         this.tackle.root.visible = false;
@@ -688,7 +691,6 @@ export class World {
         }
         const far = way.y < 0 ? Math.min(TAP_REACH_M, (FLOOR_Y - eye.y) / way.y) : TAP_REACH_M;
         way.multiplyScalar(far);
-        way.multiplyScalar(backoff(eye.x, eye.z, way.x, way.z));
         stroll.go({ x: eye.x + way.x, z: eye.z + way.z });
     }
 
@@ -1069,6 +1071,7 @@ export class World {
         this.mirror.on = this.view === 'seats' && this.quality !== 'low' && !this.dull;
         this.mirror.tick(dt, this.camera.position);
         this.mirror.draw(this.renderer, this.scene, this.camera, this.brushPast(), this.stroll.signs, () => this.plate.draw(this.renderer, this.scene, this.camera, this.hemi.intensity + this.warm.intensity * 100));
+        this.walls.close();
         if (this.mirror.live) this.plate.skip();
         // 貼上底片以後只要畫一半的東西，不可以跟之前的混在一起算
         if (this.plate.live !== this.pasted) {
@@ -1079,6 +1082,8 @@ export class World {
 
     private brushPast(): readonly THREE.Object3D[] {
         this.close.length = 0;
+        // 收起來的牆鏡子裡還是要有。走去別的畫面的路上，鏡頭還在牆外面
+        if (this.view === 'seats' || this.hop) this.close.push(...this.walls.open(this.camera.position));
         if (this.view !== 'seats') return this.close;
         const { x, y, z } = this.camera.position;
         for (const { person, seat } of this.people) {
@@ -1090,8 +1095,6 @@ export class World {
             boss.root.visible = Math.hypot(boss.root.position.x - x, HEAD_Y - y, boss.root.position.z - z) > BRUSH_M;
             if (!boss.root.visible) this.close.push(boss.root);
         }
-        const { me } = this.stroll;
-        if (me && !me.root.visible) this.close.push(me.root);
         return this.close;
     }
 

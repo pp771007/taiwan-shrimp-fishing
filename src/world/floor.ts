@@ -10,8 +10,6 @@ interface Solid extends Spot {
     /** 一半的長寬 */
     hx: number;
     hz: number;
-    /** 比人高，鏡頭也過不去 */
-    tall?: boolean;
 }
 
 /** 人有多胖。店裡最窄的地方是池子兩邊的椅子跟烤蝦台中間，要過得去 */
@@ -25,11 +23,11 @@ const SOLIDS: readonly Solid[] = [
     ...SEATS.map((s) => ({ x: s.x, z: s.z, hx: 0.2, hz: 0.2 })),
     // 櫃台後面是老闆站的，整塊不能進去
     { x: COUNTER.x, z: (COUNTER.z + COUNTER.d / 2 - ROOM.z) / 2 + 0.02, hx: COUNTER.w / 2 + 0.12, hz: (COUNTER.z + COUNTER.d / 2 + ROOM.z) / 2 + 0.04 },
-    { x: FRIDGE.x, z: FRIDGE.z, hx: 0.45, hz: 0.4, tall: true },
+    { x: FRIDGE.x, z: FRIDGE.z, hx: 0.45, hz: 0.4 },
     { x: GRILL.x, z: GRILL.z, hx: 0.87, hz: 0.45 },
     // 兩台電動、夾娃娃機
-    { x: -4.43, z: ROOM.z - 0.46, hx: 0.85, hz: 0.5, tall: true },
-    { ...CLAW_AT, hx: 0.45, hz: 0.44, tall: true },
+    { x: -4.43, z: ROOM.z - 0.46, hx: 0.85, hz: 0.5 },
+    { ...CLAW_AT, hx: 0.45, hz: 0.44 },
     // 睡在門邊的狗
     { x: 2.5, z: ROOM.z - 1.0, hx: 0.3, hz: 0.28 },
     { x: EXTINGUISHER.x, z: EXTINGUISHER.z, hx: EXTINGUISHER.w / 2 + 0.02, hz: EXTINGUISHER.d / 2 + 0.02 },
@@ -168,33 +166,4 @@ export function route(a: Spot, b: Spot, room = BODY_M): Spot[] {
     const out: Spot[] = [];
     for (let i = best.at; i >= 0; i = from[i]!) out.unshift(CORNERS[i]!);
     return out.length ? [...out, b] : [];
-}
-
-/** 鏡頭從人身上往後退（dx, dz），退到幾成就會穿牆或卡進高的東西裡 */
-export function backoff(x: number, z: number, dx: number, dz: number): number {
-    const gap = 0.2;
-    let t = 1;
-    if (dx) t = Math.min(t, (Math.sign(dx) * (ROOM.x - gap) - x) / dx);
-    if (dz) t = Math.min(t, (Math.sign(dz) * (ROOM.z - gap) - z) / dz);
-    for (const s of SOLIDS) if (s.tall) t = Math.min(t, hit(s, 0.12, x, z, dx, dz));
-    return Math.max(0, t);
-}
-
-/**
- * 走路的時候鏡頭平常離人多遠。店裡大部分地方背後就剩這麼多，再遠的話一轉就被牆推近、轉過去又退開，看久了頭暈。
- * 而且鏡頭繞著人轉，比人近的東西會往手指的反方向跑：離這麼近，畫面上才幾乎沒有比人近的東西
- */
-export const LENS_M = { tall: 1.6, wide: 1.8 };
-/** 轉一弧度，鏡頭最多拉近幾公尺。再小的話，沿著走道看出去也會被兩旁的牆拉近 */
-const SQUEEZE = 2.5;
-const PEEK_STEP = 0.05;
-/** 朝 `yaw` 那邊最多退幾公尺。會先看兩旁：快轉到牆邊就先慢慢靠近，轉到了才縮的話，人會突然變大 */
-export function retreat(x: number, z: number, yaw: number, far: number): number {
-    const free = (a: number) => far * backoff(x, z, Math.sin(a) * far, Math.cos(a) * far);
-    let best = free(yaw);
-    const peek = Math.ceil(far / SQUEEZE / PEEK_STEP);
-    // 看的角度是固定的格子，不跟著鏡頭轉：跟著轉的話，掃過櫃子邊邊時距離會一跳一跳
-    const here = Math.round(yaw / PEEK_STEP);
-    for (let i = here - peek; i <= here + peek; i++) best = Math.min(best, free(i * PEEK_STEP) + SQUEEZE * Math.abs(i * PEEK_STEP - yaw));
-    return best;
 }
