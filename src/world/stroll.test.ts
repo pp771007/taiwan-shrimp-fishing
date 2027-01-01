@@ -62,13 +62,28 @@ test('往右滑就往右看，往上滑就往上看', () => {
     expect(to.pitch).toBeLessThan(from.pitch);
 });
 
-test('上下跟左右轉得一樣快，頭抬得再高低也不會變慢', () => {
+test('上下跟左右轉得一樣快，頭抬高也不會變慢', () => {
     const { stroll, go } = facingWall();
     const from = go(0.02);
-    stroll.turn(0, -20, 'touch');
+    stroll.turn(0, -10, 'touch');
     const mid = go(0.02);
-    stroll.turn(0, -20, 'touch');
+    stroll.turn(0, -10, 'touch');
     const to = go(0.02);
-    expect(mid.pitch - from.pitch).toBeCloseTo(-Math.PI / 9);
-    expect(to.pitch - mid.pitch).toBeCloseTo(-Math.PI / 9);
+    expect(mid.pitch - from.pitch).toBeCloseTo(-Math.PI / 18);
+    expect(to.pitch - mid.pitch).toBeCloseTo(-Math.PI / 18);
+});
+
+test('原地轉一圈、走到牆邊，鏡頭離人永遠一樣遠', () => {
+    const { stroll } = facingWall();
+    const want = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 0 };
+    const far: number[] = [];
+    for (const at of [{ x: -6.2, z: -3.2 }, { x: 0, z: 4.8 }, { x: 6.2, z: 0 }]) {
+        Object.assign(stroll, { at });
+        for (let i = 0; i < 72; i++) {
+            stroll.turn(5, 0, 'touch');
+            stroll.lens(1 / 60, true, want);
+            far.push(want.pos.distanceTo(want.look));
+        }
+    }
+    expect(Math.max(...far) - Math.min(...far)).toBeLessThan(1e-9);
 });

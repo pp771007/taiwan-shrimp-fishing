@@ -121,10 +121,8 @@ const traits = computed(() => {
 .fame { position: absolute; top: -10px; left: 0; transition: opacity 0.18s; pointer-events: none; }
 .fame.off { opacity: 0; }
 .walk { position: absolute; bottom: calc(var(--edge-b) + 6px); left: calc(var(--edge-l) + 4px); }
-/* 拇指按偏一點也算按到搖桿，不然會變成轉鏡頭 */
-.walk::before { content: ''; position: absolute; inset: -20px; border-radius: 50%; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* 牆上那種黃底紅框的告示，貼在搖桿右邊。只有鈕按得到：右手拇指就在這裡，從紙上開始拖也要能轉鏡頭 */
+/* 牆上那種黃底紅框的告示，貼在搖桿右邊。只有鈕按得到：右手拇指就在這裡，從紙上開始拖也要能走路 */
 .foot { z-index: 2; position: absolute; inset: auto var(--edge-r) var(--edge-b) calc(var(--edge-l) + 132px); padding: 20px 20px 18px; pointer-events: none !important; }
 /* 只剪這張紙，不剪上面的鈕：鈕也跟著剪的話，瀏覽器第一次畫要多準備十幾種畫法，走到一半會頓 */
 .foot::after { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--grain), var(--yellow); clip-path: var(--cut); }

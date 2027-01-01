@@ -9,7 +9,7 @@ const EDGE = 0.055;
 /** 走近鏡子，從一片白亮變成照得到東西的快慢 */
 const CLEAR_RATE = 5;
 /** 鏡頭離鏡子這麼近才照：倒影要把店裡多畫一遍，再遠鏡子只剩一小條，看不出照了什麼 */
-const NEAR_M = 5;
+const NEAR_M = 6.3;
 
 /** 燙在鏡子上的紅字，和玻璃上斜斜的反光 */
 function print(): THREE.CanvasTexture {
@@ -86,7 +86,7 @@ export class Mirror {
 
     /**
      * 畫這一格。倒影直接先畫在鏡子那一塊畫面上，不另外開一張貼圖：跟店裡用同一批編好的材質，走近才不會頓。
-     * `close` 是離鏡頭太近、這一格沒畫的人，鏡子裡還是要有；`signs` 是浮在空中的牌子，鏡子裡不該有；`plain` 是照不到鏡子的時候怎麼畫
+     * `close` 是擋在鏡頭前面、這一格沒畫的人和牆，鏡子裡還是要有；`signs` 是浮在空中的牌子，鏡子裡不該有；`plain` 是照不到鏡子的時候怎麼畫
      */
     draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, close: readonly THREE.Object3D[], signs: THREE.Object3D, plain: () => void): void {
         camera.updateMatrixWorld();
