@@ -8,6 +8,7 @@ import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts'
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
+import { heftOf } from './heft.ts';
 import { brew, chase, finish, lerp, onWall, scatter, smooth01, studio, texturedPlane } from './kit.ts';
 import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
@@ -106,6 +107,11 @@ const SLACK_M = 0.01;
 /** 拉到底的時候鉤子離水面多高：整隻離水就好，再高竿尾會跑出畫面 */
 const LIFT_TOP_M = 0.4;
 const LIFT_FROM_M = -0.3;
+/** 最沉的那種，中鉤那一下把線往下扯多少、竿子多彎多少 */
+const PLUNGE_M = 0.17;
+const HEFT_BEND = 0.3;
+/** 往下墜撐多久才慢慢回來（秒） */
+const PLUNGE_S = 0.9;
 /** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
 const SECOND_LOWER_M = 0.11;
 async function picture(url: Promise<string>): Promise<HTMLImageElement> {
@@ -309,6 +315,10 @@ export class World {
     private heave = 0;
     /** 蝦子一彈，把鉤子和竿尾一起往下扯多少 */
     private tug = 0;
+    /** 鉤到的有多沉；兩隻的時候只算看得到的那隻，不然還沒出水就洩底 */
+    heft = 0;
+    /** 剛中鉤往下墜的那一下，1 → 0 */
+    private plunge = 0;
     private loose = 0;
     private nudged = 0;
     private lowered = 0;
@@ -830,6 +840,8 @@ export class World {
                 this.drops.burst(this.held.x, 0, this.held.z, 30, 1.9);
                 break;
             case 'hooked':
+                this.heft = heftOf(this.game.fishing.fight!.catches[0]!.g);
+                this.plunge = 1;
                 this.whip = 1;
                 this.shake = 0.5;
                 this.water.ripple(x, z, 0.55);
@@ -1346,6 +1358,7 @@ export class World {
         this.whip = Math.max(0, this.whip - dt * 2.6);
         const inWater = phase === 'soak' || phase === 'bite';
         const fighting = phase === 'fight';
+        this.plunge = Math.max(0, this.plunge - dt / PLUNGE_S);
         if (fighting) this.swim(dt, t);
         const target = new THREE.Vector3();
         if (inWater) {
@@ -1377,7 +1390,7 @@ export class World {
             tip.y = this.tip.y = hook.y + Math.sqrt(LINE_M ** 2 - across ** 2) - this.loose * SLACK_M;
             // 快斷的時候整條線跟竿尾一起發抖
             if (f.fight!.red) tip.addScaledVector(right, Math.sin(t * 74) * 0.004);
-            load += this.heave * 0.16 + this.tug * 3 + this.whip * 0.3;
+            load += this.heave * 0.16 + this.tug * 3 + this.whip * 0.3 + this.heft * HEFT_BEND;
         } else tip.y -= load * 0.2;
         const pull = fighting ? this.knot().sub(tip) : inWater ? this.bob.clone().sub(tip) : new THREE.Vector3(0, -1, 0);
         // 手肘在鏡頭外的右下角
@@ -1401,10 +1414,15 @@ export class World {
         return { x: lerp(spot.x + rx * slide, seat.x + fx * reach, lift), z: lerp(spot.z + rz * slide, seat.z + fz * reach, lift) };
     }
 
+    /** 中鉤那一下往下沉多少：很快墜到底，再慢慢浮回來 */
+    private get sag(): number {
+        return this.heft * PLUNGE_M * smooth01((1 - this.plunge) * 7) * smooth01(this.plunge * 1.6);
+    }
+
     /** 鉤子現在在哪：蝦子彈的時候會被往下扯 */
     private hookAt(): THREE.Vector3 {
         const at = this.held.clone();
-        at.y -= this.tug;
+        at.y -= this.tug + this.sag;
         return at;
     }
 

@@ -668,7 +668,8 @@ export class Session {
             case 'hooked': {
                 const how = GRADE_SAY[e.grade];
                 audio.play('hook');
-                buzz(70);
+                // 越重震越久
+                buzz(70 + Math.round(this.world.heft * 180));
                 this.learn('strike');
                 this.bubble.value = null;
                 if (how) this.yell(how.text, how.tone);
@@ -704,7 +705,7 @@ export class Session {
             case 'lose':
                 audio.play(e.why);
                 buzz(160);
-                this.yell(e.why === 'burst' ? '線斷了' : '掉了', 'bad', e.why === 'burst' ? '線變紅就放開' : '放太久，線鬆了');
+                this.yell(`${nameOf(e)}跑了`, 'bad', e.why === 'burst' ? '線斷了，變紅就要放開' : '放太久，線鬆了');
                 this.showAgain('fight');
                 // 第一次有人帶著鉤子跑掉，一定要有人講：牠還會回來
                 if (e.why !== 'burst' || this.game.save.dex.grudge || this.knows('grudge')) this.talk('lose', 0.5);

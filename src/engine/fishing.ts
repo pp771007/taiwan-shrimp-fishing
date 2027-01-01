@@ -51,7 +51,8 @@ export type FishEvent =
     | { type: 'hooked'; grade: Grade }
     /** 頭剛離開水面，這時候才看得出是哪一隻、什麼顏色 */
     | { type: 'seen'; color: ColorId | null }
-    | { type: 'lose'; why: LoseWhy; species: SpeciesId }
+    /** 跑掉的是誰；底下還掛著第二隻的話不講，沒出水之前他不知道有兩隻 */
+    | { type: 'lose'; why: LoseWhy; species: SpeciesId; color?: ColorId | undefined }
     | { type: 'landed'; ms: number; catches: Catch[] };
 
 /** 下這一竿時的裝備與狀態，由外面（一局）提供 */
@@ -708,7 +709,8 @@ export class Fishing {
 
     private lose(why: LoseWhy): void {
         this.empty();
-        this.events.push({ type: 'lose', why, species: this.fight!.catches[0]!.species });
+        const { species, color } = this.fight!.catches[0]!;
+        this.events.push({ type: 'lose', why, species, color });
         this.enter('busy', MISS_MS);
     }
 }

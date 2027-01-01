@@ -173,6 +173,21 @@ describe('釣', () => {
         expect(seen.some((e) => e.type === 'lose' && e.why === 'burst')).toBe(true);
     });
 
+    it('跑掉了會說是誰、什麼顏色；底下還有第二隻不洩底', () => {
+        const game = seated();
+        const f = game.fishing;
+        run(game, () => {
+            if (f.phase === 'ready') game.cast(...ahead(game), 1000);
+            if (f.beat?.kind === 'take' && f.beatT > 700) f.strike();
+            return f.phase === 'fight';
+        });
+        f.fight!.catches = [{ species: 'male', g: 100, color: 'gold' }, { species: 'female', g: 50 }];
+        f.fight!.tension = 9;
+        game.drain();
+        game.tick(20);
+        expect(game.drain().filter((e) => e.type === 'lose')).toEqual([{ type: 'lose', why: 'burst', species: 'male', color: 'gold' }]);
+    });
+
     it('拉完一隻之後手指沒放開，下一竿不會一直把蝦嚇跑', () => {
         const game = seated();
         catchOne(game);
