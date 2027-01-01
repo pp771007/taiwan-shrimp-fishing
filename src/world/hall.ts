@@ -495,7 +495,7 @@ function wallThings(group: THREE.Group, ticker: Ticker, tv: Television): { glow:
 }
 
 /** 櫃台：玻璃檯面、電子秤、收銀機、招財貓、釣具、蝦網 */
-/** 冰箱裡的五種飲料，跟領到的一樣：紅茶、沙士、運動飲料、提神飲料、彈珠汽水 */
+/** 冰箱裡的飲料，跟領到的一樣：紅茶、沙士、運動飲料、提神飲料、彈珠汽水。最下面那層一半是七彩汽水 */
 function drinkModels(): Batch[] {
     const bottle = (body: string, tag: string, cap: string, shape: readonly (readonly [number, number])[], band: readonly [number, number, number]) => new Batch()
         .add(lathe(shape, 10), body, {}, 'plastic')
@@ -515,7 +515,9 @@ function drinkModels(): Batch[] {
         .add(cyl(0.0278, 0.0278, 0.036, 10, true), '#c22a22', { y: 0.04 }, 'plastic');
     const ramune = bottle('#7fe3e6', '#ffffff', '#3aa7ff', [[0, 0], [0.026, 0], [0.029, 0.01], [0.029, 0.072], [0.0135, 0.098], [0.0185, 0.114], [0.0125, 0.13], [0.0145, 0.158]], [0.02, 0.058, 0.029])
         .add(ball(0.0145, 8), '#eafcff', { y: 0.114, z: 0.006 }, 'plastic');
-    return [ramune, tonic, sport, pop, tea];
+    const rainbow = bottle('#fff6fb', '#ff6f91', '#8a62e8', [[0, 0], [0.026, 0], [0.029, 0.01], [0.029, 0.085], [0.024, 0.11], [0.0115, 0.138], [0.0115, 0.162]], [0.055, 0.076, 0.029]);
+    for (const [i, c] of ['#3aa7ff', '#5fd07a', '#ffd23f'].entries()) rainbow.add(cyl(0.0298, 0.0298, 0.0125, 10, true), c, { y: 0.023 + i * 0.0125 }, 'plastic');
+    return [ramune, tonic, sport, pop, tea, rainbow];
 }
 
 function fridge(group: THREE.Group): THREE.Mesh {
@@ -530,7 +532,8 @@ function fridge(group: THREE.Group): THREE.Mesh {
     for (let i = 0; i < 5; i++) b.add(box(0.6, 0.009, 0.01, 0), '#173a72', { y: 0.05 + i * 0.02, z: 0.322 });
     b.add(box(0.76, 1.42, 0.01, 0), '#e9fbff', { y: 0.865, z: -0.085 }, 'glow');
     b.add(box(0.74, 0.02, 0.03, 0.006), '#ffffff', { y: 1.555, z: 0.27 }, 'glow');
-    const models = drinkModels();
+    const [rainbow, ...models] = drinkModels().reverse() as [Batch, ...Batch[]];
+    models.reverse();
     const tags = ['#3aa7ff', '#c22a22', '#2f7fd0', '#6b3a20', '#e2703a'];
     const rnd = scatter(31);
     models.forEach((model, row) => {
@@ -544,7 +547,7 @@ function fridge(group: THREE.Group): THREE.Mesh {
             for (const z of [0.2, 0.115]) {
                 // 賣掉幾瓶，後面那排才看得到缺口
                 if (z < 0.2 && rnd() < 0.18) continue;
-                b.stamp(model, { x: FRIDGE.x + x + (rnd() - 0.5) * 0.006, y: FLOOR_Y + y, z: FRIDGE.z + z, ry: (rnd() - 0.5) * 0.5 });
+                b.stamp(row === 0 && i >= 4 ? rainbow : model, { x: FRIDGE.x + x + (rnd() - 0.5) * 0.006, y: FLOOR_Y + y, z: FRIDGE.z + z, ry: (rnd() - 0.5) * 0.5 });
             }
         }
     });

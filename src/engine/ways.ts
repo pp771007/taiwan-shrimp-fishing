@@ -101,7 +101,7 @@ export type Snack = { bait: BaitId; n: number } | { drink: DrinkId; n: number };
 export function goodOf(good: Good): { snack?: Snack; skin?: Skin } {
     const [kind, id] = good.split(':') as [string, string];
     if (kind === 'bait') return { snack: { bait: id as BaitId, n: SNACK.baits[id as BaitId]! } };
-    if (kind === 'drink') return { snack: { drink: id as DrinkId, n: SNACK.cans } };
+    if (kind === 'drink') return { snack: { drink: id as DrinkId, n: id === 'rainbow' ? 1 : SNACK.cans } };
     return { skin: { kind, id } as Skin };
 }
 export const isSnack = (good: unknown): good is Good => typeof good === 'string' && (Object.keys(SNACK.baits).some((id) => good === `bait:${id}`) || DRINKS.some(({ id }) => good === `drink:${id}`));

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSession } from '../app/session.ts';
-import { DUEL_ASK_MS } from '../engine/game.ts';
+import { drinkOf } from '../engine/balance.ts';
+import { DUEL_ASK_MS, knowsColor } from '../engine/game.ts';
+import Icon from './Icon.vue';
 import SkinPic from './SkinPic.vue';
 import Words from './Words.vue';
 import { skinName } from './text.ts';
@@ -16,9 +18,10 @@ const left = computed(() => Math.max(0, (duel.value?.leftMs ?? 0) / DUEL_ASK_MS)
 <template>
     <div v-if="duel" class="dare solid">
         <img class="face" :src="s.face(duel.id)" alt="" />
-        <div class="say"><b><Words :text="dare" /></b><p><Words :text="`比兩分鐘，釣得多的贏${duel.stake ? skinName(duel.stake) : '一罐飲料'}`" /></p></div>
+        <div class="say"><b><Words :text="dare" /></b><p><Words :text="['比兩分鐘，', '釣得多的', `贏${duel.stake ? skinName(duel.stake) : knowsColor(g.save) ? drinkOf('rainbow').name : '一罐飲料'}`]" /></p></div>
         <div class="bet">
             <SkinPic v-if="duel.stake" :skin="duel.stake" />
+            <Icon v-else-if="knowsColor(g.save)" name="drink:rainbow" class="can" />
             <button class="btn red" @click="s.acceptDuel()">來比</button>
         </div>
         <i class="wait" :style="{ scale: `${left} 1` }" />
@@ -32,6 +35,7 @@ const left = computed(() => Math.max(0, (duel.value?.leftMs ?? 0) / DUEL_ASK_MS)
 .say b { font-size: 21px; font-weight: 400; }
 .say p { color: var(--dim); font-size: 17px; }
 .bet { --pic: 76px; display: grid; justify-items: center; gap: 8px; margin-left: auto; }
+.bet .can { width: 54px; height: 54px; }
 .bet .pic { rotate: 3deg; }
 .wait { position: absolute; right: 22px; bottom: 5px; left: 22px; height: 4px; border-radius: 2px; background: var(--red); transform-origin: 0 50%; }
 /* 擺中間，螢幕不夠寬就往右讓，左下角四個東西都要按得到 */

@@ -3,8 +3,9 @@ import type { DeedId } from '../engine/deeds.ts';
 import type { NpcId } from '../engine/game.ts';
 
 /** 什麼時候開口：閒著、剛放完蝦、很久沒放蝦、別人喊沒蝦的時候回嘴、自己中了、你中了、雙弓、大隻的、跑掉、拉太早、停電、鎮店蝦、下戰帖、比輸你、比贏你、垃圾車來了、別人喊垃圾車的時候接一句 */
+/** `grudge`：扯斷線的那隻帶著鉤子跑了，還會回來 */
 /** `crowned`、`reign`：蝦王賽你拿冠軍、他拿冠軍 */
-export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat' | 'truck' | 'trash' | 'crowned' | 'reign';
+export type Cue = 'idle' | 'stock' | 'dry' | 'jeer' | 'own' | 'win' | 'flock' | 'double' | 'big' | 'lose' | 'early' | 'dark' | 'king' | 'dare' | 'beaten' | 'beat' | 'truck' | 'trash' | 'crowned' | 'reign' | 'grudge';
 /** 拿到蝦的人說的一句 */
 export const THANKS: Partial<Record<NpcId, string>> = {
     uncle: '這支我削了一個月，你拿去。',
@@ -63,6 +64,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         trash: ['放著，我收竿再去倒。'],
         crowned: ['三十年了，換你坐這張椅子。', '少年仔，今天你是蝦王。'],
         reign: ['蝦王還是我啦。'],
+        grudge: ['那隻把你的鉤子帶走了，會再回來。'],
     },
     kid: {
         idle: ['阿公說釣到才能吃冰。', '我可以摸你的蝦嗎？', '那隻蝦剛剛看我！'],
@@ -83,6 +85,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['我贏了！阿公我贏了！'],
         truck: ['垃圾車來了！垃圾車來了！'],
         trash: ['阿公，垃圾還在家裡！'],
+        grudge: ['牠咬著你的鉤子跑掉了耶！'],
     },
     him: {
         idle: ['我以前釣很多，今天讓妳。', '老闆說好釣，他每次都說好釣。', '今天大跌倒，不要問。'],
@@ -101,6 +104,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['看到沒，這就是手感。'],
         truck: ['欸，垃圾車來了！'],
         trash: ['你去倒啦，我在等訊號。'],
+        grudge: ['鉤子還在牠嘴上，牠記得你。'],
     },
     her: {
         idle: ['你不是說你很會嗎？', '釣這麼久，用買的比較便宜。', '等一下要吃鹽酥雞喔。'],
@@ -117,6 +121,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['嘿嘿，承讓。'],
         truck: ['垃圾車來了，你去倒。'],
         trash: ['你又忘記拿出來了喔？'],
+        grudge: ['牠帶著你的鉤子，還會再來吧？'],
     },
     pro: {
         idle: ['先看流水，再看人。', '我的鉤子一支三千。', '沒訊號就換點，不要死守。'],
@@ -137,6 +142,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         trash: ['專心，垃圾明天再倒。'],
         crowned: ['冠軍給你，我回去練。'],
         reign: ['冠軍，正常發揮。'],
+        grudge: ['鉤子掛在牠嘴邊，下次認得出來。'],
     },
     rider: {
         idle: ['客人說不急，那我就不急。', '等紅燈也是等，等蝦也是等。', '剛剛放槍，當作沒看到喔。'],
@@ -156,6 +162,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         beat: ['已送達。'],
         truck: ['垃圾車來了，借過借過！'],
         trash: ['我剛剛還跟在它後面。'],
+        grudge: ['牠把鉤子外帶了，等牠回頭單。'],
     },
     teacher: {
         idle: ['腰打直，眼睛看前面。', '以前學生比蝦子難帶。'],
@@ -172,6 +179,7 @@ export const LINES: Record<NpcId, Partial<Record<Cue, readonly string[]>>> = {
         trash: ['資源回收要分類喔。'],
         crowned: ['滿分，全體鼓掌！'],
         reign: ['冠軍示範，看清楚。'],
+        grudge: ['牠帶走你的鉤子，改天要補交。'],
     },
     chef: {
         idle: ['這池的可以做胡椒蝦。', '火要大，蝦要活。'],

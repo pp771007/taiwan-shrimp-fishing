@@ -1,6 +1,6 @@
 // 收支模擬：三種程度的人各釣幾百小時，看一小時釣幾隻、幾斤、回本多少，以及多久爬到榜首。
 //   npm run sim
-import { BAITS, DRINKS, DUEL_FROM_CAUGHT, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
+import { BAITS, DRINKS, DUEL_FROM_CAUGHT, HOOKS, HOUR_MS, JIN_G, RIGS, RIVALS, RODS, SPECIES, TICKETS, baitOf, speciesOf } from '../src/engine/balance.ts';
 import { GATHER_SPEED } from '../src/engine/fishing.ts';
 import { Game, newSave, worthOf, type GameEvent, type Save } from '../src/engine/game.ts';
 import { SEATS } from '../src/engine/pool.ts';
@@ -211,7 +211,7 @@ function tempers(skill: Skill, gear: keyof typeof GEARS) {
     for (let i = 0; i < 160; i++) {
         const game = new Game(newSave(), 8000 + i * 7);
         veteran(game);
-        Object.assign(game.save, GEARS[gear], { rank: 6, ticketMs: HOUR_MS });
+        Object.assign(game.save, GEARS[gear], { rank: 7, ticketMs: HOUR_MS, deeds: SPECIES.flatMap((s) => s.deed ?? []), grudge: true });
         game.save.baits[game.save.bait] = 999;
         game.sit(rng.pick(SEATS.filter((s) => !game.npcs.some((n) => n.seat.id === s.id))).id);
         let on: { id: string; ms: number } | null = null;

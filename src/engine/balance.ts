@@ -3,6 +3,8 @@
  * 真實蝦場的依據（價格、行話、裝備取捨）見 docs/research.md。
  */
 
+import type { DeedId } from './deeds.ts';
+
 /** 遊戲裡一小時 = 真實五分鐘 */
 export const HOUR_MS = 300_000;
 export const JIN_G = 600;
@@ -11,7 +13,8 @@ export const LIANG_PER_JIN = 16;
 // ------ 蝦子
 
 export type SpeciesId =
-    | 'female' | 'roe' | 'male' | 'blue' | 'soft' | 'kuruma' | 'ribbon' | 'remote' | 'bigbro' | 'king';
+    | 'female' | 'roe' | 'male' | 'blue' | 'soft' | 'kuruma' | 'ribbon' | 'remote' | 'bigbro' | 'king'
+    | 'stub' | 'tiger' | 'cray' | 'lobster' | 'grudge' | 'boxer' | 'half' | 'marble' | 'rainbow' | 'glow' | 'noodle';
 
 /** 拉扯時會使的招：彈尾巴（線馬上就斷）、夾住池底（拉久一點才拔得開）、拖著線跑（線緊得快） */
 export type MoveKind = 'flick' | 'grip' | 'run';
@@ -28,6 +31,10 @@ export interface Species {
     weight: number;
     /** 高手榜爬到第幾階才開始出現 */
     fromRank: number;
+    /** 做到這一項成就才會來 */
+    deed?: DeedId;
+    /** 最愛吃哪一種餌：用那種餌比較常來 */
+    loves?: BaitId;
     /** 0 老實 … 1 狡猾：試探次數、會不會搬餌、停留多短 */
     cunning: number;
     /** 拉扯的力氣 */
@@ -45,19 +52,35 @@ export interface Species {
     big: boolean;
 }
 
-/** 公蝦母蝦佔八成，其他的才稀奇；越少見回蝦越貴，平均一隻的價錢不變 */
+/** 公蝦母蝦佔七八成，其他的才稀奇；越少見回蝦越貴。前面是池子裡本來就有的，後面是有來歷的，圖鑑照這個順序貼 */
 export const SPECIES: readonly Species[] = [
     { id: 'female', name: '母蝦', note: '蝦場的基本盤，肉甜。', grams: [40, 66], pricePerJin: 320, weight: 45, fromRank: 0, cunning: 0.15, strength: 0.75, moves: { flick: 1 }, every: [1300, 2000], flickFor: [320, 480], combo: [1, 1], frail: 1, male: false, big: false },
     { id: 'male', name: '公蝦', note: '螯長力氣大，會夾住池底不放。', grams: [68, 118], pricePerJin: 340, weight: 43, fromRank: 0, cunning: 0.35, strength: 1, moves: { flick: 1, grip: 1.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
-    { id: 'roe', name: '紅頭母蝦', note: '頭裡滿滿的膏。一次彈兩下。', grams: [50, 82], pricePerJin: 460, weight: 10, fromRank: 1, cunning: 0.3, strength: 0.85, moves: { flick: 1 }, every: [1200, 1900], flickFor: [260, 380], combo: [2, 2], frail: 1, male: false, big: false },
-    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。線紅得快。', grams: [45, 78], pricePerJin: 850, weight: 3, fromRank: 4, cunning: 0.25, strength: 0.9, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1.5, male: false, big: false },
-    { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一彈就是三下。', grams: [34, 60], pricePerJin: 1100, weight: 2, fromRank: 5, cunning: 0.1, strength: 1, moves: { flick: 1 }, every: [1500, 2300], flickFor: [280, 400], combo: [3, 3], frail: 1, male: false, big: false },
-    { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，會拖著線往旁邊跑。', grams: [130, 215], pricePerJin: 630, weight: 4, fromRank: 3, cunning: 0.6, strength: 1.3, moves: { flick: 0.5, run: 1.4 }, every: [900, 1500], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
+    { id: 'stub', name: '獨臂蝦', note: '打架斷了一支螯，過一陣子會再長。', grams: [60, 104], pricePerJin: 330, weight: 6, fromRank: 0, cunning: 0.25, strength: 0.85, moves: { flick: 1 }, every: [1200, 1900], flickFor: [340, 500], combo: [1, 1], frail: 1, male: true, big: false },
+    { id: 'roe', name: '紅頭母蝦', note: '頭裡滿滿的膏。一次彈兩下。', grams: [50, 82], pricePerJin: 460, weight: 10, fromRank: 1, loves: 'pork', cunning: 0.3, strength: 0.85, moves: { flick: 1 }, every: [1200, 1900], flickFor: [260, 380], combo: [2, 2], frail: 1, male: false, big: false },
+    { id: 'tiger', name: '草蝦', note: '黑殼一圈一圈的，一路彈到上岸。', grams: [44, 92], pricePerJin: 560, weight: 5, fromRank: 2, loves: 'liver', cunning: 0.2, strength: 0.95, moves: { flick: 1 }, every: [1100, 1700], flickFor: [260, 380], combo: [2, 3], frail: 1, male: false, big: false },
+    { id: 'blue', name: '藍螯大公蝦', note: '螯比身體長，會拖著線往旁邊跑。', grams: [130, 215], pricePerJin: 630, weight: 4, fromRank: 3, loves: 'shrimpMeat', cunning: 0.6, strength: 1.3, moves: { flick: 0.5, run: 1.4 }, every: [900, 1500], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
+    { id: 'soft', name: '軟殼蝦', note: '剛脫殼，整隻都能吃。線紅得快。', grams: [45, 78], pricePerJin: 850, weight: 3, fromRank: 4, loves: 'liver', cunning: 0.25, strength: 0.9, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1.5, male: false, big: false },
+    { id: 'cray', name: '澳洲螯蝦', note: '螯又寬又扁，夾住池底就不走。', grams: [80, 140], pricePerJin: 620, weight: 2.5, fromRank: 4, loves: 'gut', cunning: 0.45, strength: 1.2, moves: { flick: 0.4, grip: 2 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
+    { id: 'kuruma', name: '斑節蝦', note: '海水池混進來的，一彈就是三下。', grams: [34, 60], pricePerJin: 1100, weight: 2, fromRank: 5, loves: 'pork', cunning: 0.1, strength: 1, moves: { flick: 1 }, every: [1500, 2300], flickFor: [280, 400], combo: [3, 3], frail: 1, male: false, big: false },
+    { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 1450, weight: 0.8, fromRank: 5, loves: 'shrimpMeat', cunning: 0.55, strength: 1.2, moves: { flick: 1, grip: 0.8, run: 0.8 }, every: [900, 1600], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
+    { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 1600, weight: 0.6, fromRank: 6, loves: 'shrimpMeat', cunning: 0.8, strength: 1.6, moves: { flick: 1, grip: 1, run: 1 }, every: [820, 1350], flickFor: [420, 640], combo: [1, 2], frail: 1, male: true, big: true },
+    { id: 'lobster', name: '龍蝦', note: '沒有螯，兩根鬚比身體還長。', grams: [260, 400], pricePerJin: 1150, weight: 0.5, fromRank: 7, loves: 'shrimpMeat', cunning: 0.7, strength: 1.65, moves: { flick: 1, run: 1.4 }, every: [850, 1400], flickFor: [420, 640], combo: [2, 2], frail: 1, male: false, big: true },
     { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 320, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, moves: { flick: 1, grip: 0.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
-    { id: 'remote', name: '遙控器蝦', note: '電視為什麼一直停在股市台，答案在這。', grams: [100, 150], pricePerJin: 1450, weight: 0.8, fromRank: 5, cunning: 0.55, strength: 1.2, moves: { flick: 1, grip: 0.8, run: 0.8 }, every: [900, 1600], flickFor: [420, 640], combo: [1, 1], frail: 1, male: true, big: true },
-    { id: 'bigbro', name: '大哥蝦', note: '戴金項鍊的。旁邊的蝦都讓牠先吃。', grams: [200, 300], pricePerJin: 1600, weight: 0.6, fromRank: 6, cunning: 0.8, strength: 1.6, moves: { flick: 1, grip: 1, run: 1 }, every: [820, 1350], flickFor: [420, 640], combo: [1, 2], frail: 1, male: true, big: true },
+    { id: 'grudge', name: '冤家蝦', note: '嘴邊掛的，是你上次斷掉的鉤子。', grams: [90, 150], pricePerJin: 420, weight: 0, fromRank: 0, cunning: 0.6, strength: 1.15, moves: { flick: 1, grip: 0.6, run: 0.8 }, every: [1000, 1600], flickFor: [380, 560], combo: [1, 2], frail: 1, male: true, big: false },
+    { id: 'half', name: '半熟蝦', note: '從烤網上跳回池子，一邊已經熟了。', grams: [45, 80], pricePerJin: 680, weight: 2, fromRank: 0, deed: 'feast', loves: 'liver', cunning: 0.2, strength: 0.7, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1, male: false, big: false },
+    { id: 'boxer', name: '拳擊蝦', note: '聽說你贏了隔壁三場，牠不服氣。', grams: [80, 130], pricePerJin: 430, weight: 2, fromRank: 0, deed: 'duels', loves: 'pork', cunning: 0.4, strength: 1.25, moves: { flick: 1 }, every: [1100, 1700], flickFor: [260, 380], combo: [2, 3], frail: 1, male: true, big: false },
+    { id: 'marble', name: '彈珠蝦', note: '撿到汽水瓶裡的彈珠，抱著不放。', grams: [50, 90], pricePerJin: 640, weight: 2, fromRank: 0, deed: 'drinks', loves: 'gut', cunning: 0.3, strength: 0.95, moves: { flick: 1, run: 0.6 }, every: [1200, 1900], flickFor: [320, 480], combo: [1, 1], frail: 1, male: false, big: false },
+    { id: 'noodle', name: '米粉蝦', note: '身上纏了三個人的線，解不開。', grams: [70, 110], pricePerJin: 430, weight: 2, fromRank: 0, deed: 'noodle', loves: 'gut', cunning: 0.3, strength: 1, moves: { flick: 0.6, grip: 1.4 }, every: [1100, 1800], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
+    { id: 'glow', name: '夜光蝦', note: '停電那天才發現，牠自己會亮。', grams: [40, 75], pricePerJin: 760, weight: 2, fromRank: 0, deed: 'dark', loves: 'pork', cunning: 0.35, strength: 0.9, moves: { flick: 1 }, every: [1200, 1900], flickFor: [280, 400], combo: [1, 2], frail: 1, male: false, big: false },
+    { id: 'rainbow', name: '彩虹蝦', note: '四種顏色你都看過了，就差牠。', grams: [70, 120], pricePerJin: 1100, weight: 1.5, fromRank: 0, deed: 'colors', loves: 'liver', cunning: 0.5, strength: 1.15, moves: { flick: 1, run: 1 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 2], frail: 1, male: true, big: false },
     { id: 'king', name: '鎮店蝦', note: '開幕那天就在池底了。身上掛著別人的鉤子。', grams: [520, 720], pricePerJin: 1700, weight: 0, fromRank: 99, cunning: 0.95, strength: 1.85, moves: { flick: 1, grip: 1, run: 1 }, every: [720, 1250], flickFor: [420, 640], combo: [1, 3], frail: 1, male: true, big: true },
 ];
+
+/** 用牠最愛的餌，多常來幾倍。跟泰國蝦肉對大隻的一樣多 */
+export const LOVED = 3;
+/** 帶著你的鉤子跑掉的那隻：線斷過才有，還沒釣過的時候比較常回來。每次下竿的機率 */
+export const GRUDGE = { first: 0.1, again: 0.02 };
 
 export const speciesOf = (id: SpeciesId): Species => SPECIES.find((s) => s.id === id)!;
 
@@ -71,8 +94,10 @@ export const COLORS: readonly { id: ColorId; name: string; weight: number; worth
 ];
 export const COLOR_CHANCE = 1 / 40;
 export const colorOf = (id: ColorId) => COLORS.find((c) => c.id === id)!;
-/** 身上有東西的（彩帶、遙控器、金項鍊、鎮店蝦）不變色 */
-export const COLORFUL: readonly SpeciesId[] = ['female', 'male', 'roe', 'soft', 'kuruma', 'blue'];
+/** 喝了七彩汽水，變色的多常來幾倍。照《寶可夢 朱／紫》：平常 1/4096，能加的全部用上 1/512，剛好八倍 */
+export const COLOR_BOOST = 8;
+/** 身上有東西的（彩帶、遙控器、金項鍊……）、自己就很少見的不變色 */
+export const COLORFUL: readonly SpeciesId[] = ['female', 'male', 'roe', 'tiger', 'soft', 'cray', 'kuruma', 'blue'];
 interface Named {
     species: SpeciesId;
     color?: ColorId | undefined;
@@ -199,7 +224,7 @@ export const BALANCE_TANGLE_MAX = 0.6;
 
 // ------ 飲料：雙弓或彩帶蝦換來的，買不到
 
-export type DrinkId = 'tea' | 'sarsaparilla' | 'sport' | 'energy' | 'ramune';
+export type DrinkId = 'tea' | 'sarsaparilla' | 'sport' | 'energy' | 'ramune' | 'rainbow';
 export interface Drink {
     id: DrinkId;
     name: string;
@@ -214,6 +239,7 @@ export const DRINKS: readonly Drink[] = [
     { id: 'sport', name: '運動飲料', effect: ['蝦子比較沒力'], weight: 20 },
     { id: 'energy', name: '提神飲料', effect: ['真的吃餌時', '浮標會發亮'], weight: 14 },
     { id: 'ramune', name: '彈珠汽水', effect: ['比較容易', '一次兩隻'], weight: 10 },
+    { id: 'rainbow', name: '七彩汽水', effect: ['變色的蝦常常來，', '沒釣過的先來'], weight: 20 },
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 

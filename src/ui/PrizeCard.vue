@@ -2,7 +2,7 @@
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { useSession } from '../app/session.ts';
 import { PAYS, THANKS } from '../app/lines.ts';
-import { CLAW, RIVALS, baitOf, drinkOf } from '../engine/balance.ts';
+import { CLAW, RIVALS, SPECIES, baitOf, drinkOf } from '../engine/balance.ts';
 import { deedOf, type Skin } from '../engine/deeds.ts';
 import { lootOf, type Prize } from '../engine/game.ts';
 import { prizeOf } from '../engine/look.ts';
@@ -18,11 +18,13 @@ const props = defineProps<{ prize: Prize }>();
 const s = useSession();
 const p = props.prize;
 const { coins, drinks } = lootOf(p);
-const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', ribbon: '彩帶上綁著', duel: '贏來的', snack: '夾到了' };
+const SMALL: Partial<Record<Prize['kind'], string>> = { double: '老闆請你', ribbon: '彩帶上綁著', duel: '贏來的', color: '第一隻變色的', snack: '夾到了' };
 const why = SMALL[p.kind];
 const snack = p.kind === 'snack' ? goodOf(p.good).snack! : undefined;
 const rival = p.kind === 'rank' ? RIVALS[p.rank - 1]! : null;
 const deeds = p.kind === 'deeds' ? p.ids.map(deedOf) : [];
+/** 做到這幾項之後才會來的蝦：先看得到影子 */
+const comers = SPECIES.filter((x) => deeds.some((d) => d.id === x.deed));
 /** 新開放的地方：去哪裡、做什麼 */
 const NEW: Record<WayId, { icon: string; name: string; text: string[] }> = {
     claw: { icon: 'claw', name: '夾娃娃機開放', text: ['就在店裡，', `一次 ${CLAW.price}，保夾 ${CLAW.sure}`] },
@@ -98,7 +100,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
             <button class="btn red big wide" @click="claim">領取</button>
         </div>
 
-        <div v-else ref="box" class="board award" :class="{ open, many: skins.length > 2, trio: coins && skins.length === 2 }" role="dialog" aria-modal="true">
+        <div v-else ref="box" class="board award" :class="{ open, many: skins.length + comers.length > 2, trio: coins && skins.length === 2 }" role="dialog" aria-modal="true">
             <h2 class="title">{{ title }}</h2>
             <div v-if="rival" class="who faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /><i class="seal" aria-hidden="true">蝦場<br />之印</i></div>
             <div v-else-if="giver" class="who faces"><img :src="s.face(giver)" alt="" /></div>
@@ -111,6 +113,7 @@ const bits = Array.from({ length: BITS }, (_, i) => {
                     <div v-if="p.kind === 'grill'" class="thing stove"><span><Icon name="grill" /><Icon v-for="n in 3" :key="n" name="fire" class="flame" /></span><Words :text="['烤得漂亮，', '拉蝦就快一半']" /></div>
                     <div v-for="w in ways" :key="w.icon" class="thing way"><Icon :name="w.icon" /><b v-if="ways.length > 1">{{ w.name }}</b><span><Words :text="w.text" /></span></div>
                     <Trophy v-for="{ skin, how } in skins" :key="`${skin.kind}:${skin.id}`" class="thing" :skin="skin" :how="how" :off="!open" />
+                    <div v-for="x in comers" :key="x.id" class="thing comer"><img :src="s.photo(x.id)" alt="" /><span><Words :text="['池子裡', '多了一種蝦']" /></span></div>
                 </div>
                 <svg v-if="!direct" class="cloth" viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true">
                     <path d="M14 20Q80 4 150 7t136 13l12 112q-13 15-26 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-14 15-28 1-13 14-24-1z" fill="#c01f1a" />
@@ -159,6 +162,9 @@ const bits = Array.from({ length: BITS }, (_, i) => {
 .thing .price { font-size: 24px; rotate: none; }
 /* 掀開之前布角露出來的地方看不到裡面是什麼 */
 .award:not(.open) .goods { visibility: hidden; }
+/* 還沒釣到，只看得到影子 */
+.comer img { width: 104px; height: 84px; object-fit: contain; filter: brightness(0) opacity(0.5); }
+.many .comer img { width: 76px; height: 62px; }
 /* 烤網上的蝦，底下三把火 */
 .stove { gap: 6px; font-size: 21px; }
 .stove span:first-child { position: relative; display: block; width: 150px; height: 138px; }
