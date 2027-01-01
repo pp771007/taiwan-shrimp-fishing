@@ -102,7 +102,7 @@ const dip = (id: SpeciesId, c: ColorId) => {
         <div class="grid">
             <button v-for="x in a.list" :key="x.id" class="one" :class="{ unseen: !caught(x) }" :style="back(x)" :disabled="secret(x)" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
                 <img :src="s.photo(x.id)" alt="" />
-                <i v-if="size(x)" class="seal flat">{{ SIZES[size(x) - 1]!.name }}</i>
+                <i v-if="size(x)" class="seal flat" :class="{ lit: x.id === 'glow' }">{{ SIZES[size(x) - 1]!.name }}</i>
                 <span v-if="g.save.dex[x.id]">{{ x.name }}</span>
                 <span v-if="g.save.dex[x.id] && colorsOf(x).length" class="dots"><i v-for="c in colorsOf(x)" :key="c.id" :class="[`ink-${c.id}`, { not: !has(x, c.id) }]" /></span>
                 <span v-if="!g.save.dex[x.id]" class="dim"><template v-if="wayTo(x)"><Icon name="lock" />{{ wayTo(x) }}</template><template v-else>？<Icon v-if="x.loves" :name="`bait:${x.loves}`" /></template></span>
@@ -131,6 +131,8 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .big { gap: 2px; width: calc(100% - 12px); margin: 14px 6px; padding: 12px 12px 16px; rotate: -0.8deg; text-align: center; }
 .big::before { top: -12px; width: 74px; height: 25px; }
 .one .seal { right: 0; bottom: auto; top: 58px; font-size: 16px; }
+/* 黑底上，紅印泥疊上去就看不見了 */
+.one .lit { color: #ff6a5c; mix-blend-mode: normal; }
 /* 分區的名字用粉筆寫在牆上 */
 .area { display: flex; align-items: baseline; gap: 10px; padding-top: 4px; color: #fdfcf7; font-size: 25px; font-weight: 400; }
 .grid + .area { padding-top: 22px; }
