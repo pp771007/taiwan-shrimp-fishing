@@ -22,7 +22,7 @@ const at = computed({ get: () => tab.value.id, set: (id) => (s.sheet.value = id)
 /** 拿到的排前面：在這裡換。還沒做到的寫怎麼拿；藏起來的只看得到還有幾個 */
 const got = computed(() => DEEDS.filter((d) => g.value.earned.includes(d.id)));
 const todo = computed(() => DEEDS.filter((d) => !got.value.includes(d) && !d.hidden));
-const secrets = computed(() => DEEDS.filter((d) => !got.value.includes(d) && d.hidden).length);
+const secrets = computed(() => DEEDS.filter((d) => !got.value.includes(d) && d.hidden));
 const rows = computed(() => honors(g.value.save));
 /** 名次低的時候自己在最底下，一打開就要看得到。不用 scrollIntoView：它會連左右一起捲，把別頁換成這頁 */
 const list = useTemplateRef<HTMLElement>('list');
@@ -71,7 +71,7 @@ const rest = computed(() => {
                         <Lack :deed="d" />
                     </div>
                 </li>
-                <li v-if="secrets" class="line todo secret" :aria-label="`還有 ${secrets} 個不說`"><b v-for="i in secrets" :key="i">？</b></li>
+                <li v-for="d in secrets" :key="d.id" class="line todo secret"><b>？</b><p class="grow"><Words :text="d.hidden!" /></p></li>
             </ul>
         </div>
         <div v-else-if="page.id === 'records'" class="body">
@@ -145,8 +145,7 @@ h3 { font-size: 22px; line-height: 1.2; }
 .got { --pic: 72px; --go: #fff; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; margin: 6px 0 14px; font-family: 'Shrimp Hand', serif; }
 ul { --pic: 62px; margin: 0; padding: 0; border-top: 1.5px solid #d8443a; font-family: 'Shrimp Hand', serif; list-style: none; }
 .todo { gap: 11px; padding-block: 8px; }
-.secret { justify-content: flex-start; }
-.secret b { display: grid; place-items: center; width: 52px; height: 52px; border: 3px dashed #8d150e; color: #8d150e; font-size: 30px; font-weight: 400; }
+.secret b { display: grid; flex: none; place-items: center; width: 52px; height: 52px; margin-inline: 5px; border: 3px dashed #8d150e; color: #8d150e; font-size: 30px; font-weight: 400; }
 /* 最窄的手機只留名字跟重量，九個人才看得到一半以上 */
 @media (max-width: 350px) {
     .line { gap: 5px; padding-block: 3px; }

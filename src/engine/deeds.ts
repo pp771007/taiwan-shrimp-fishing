@@ -46,8 +46,8 @@ export interface Deed {
     /** 光看 `how` 還不知道怎麼做的時候，補一句 */
     tip?: (save: Save) => string | null;
     reward: Reward;
-    /** 做到之前不講是什麼 */
-    hidden?: true;
+    /** 藏起來的：做到之前不講是什麼，只給這一句，看得出方向、看不出答案 */
+    hidden?: string;
 }
 const giants = ({ dex }: Save) => (Object.keys(dex) as SpeciesId[]).filter((id) => sizeRank(id, dex[id]!.bestG) === SIZES.length).length;
 /** 還差最少就能蓋「巨無霸」的是哪一種 */
@@ -74,10 +74,10 @@ const LIST = [
     { id: 'seats', how: '在 10 個位子釣到蝦', goal: 10, ...gotOf(seatParts), reward: { kind: 'title', id: 'seats' } },
     { id: 'colors', how: '四種變色蝦都釣到', goal: COLORS.length, ...gotOf(colorParts), reward: { kind: 'paint', id: 'four' } },
     { id: 'champion', how: '拿到蝦王賽冠軍', goal: 1, have: (s) => Number(s.champion), tip: (s) => (s.rank < RIVALS.length ? '高手榜第 1 名才能報名' : null), reward: { kind: 'paint', id: 'gold' } },
-    { id: 'dark', how: '停電時釣到蝦', goal: 1, have: (s) => s.stats.dark, reward: { kind: 'float', id: 'glow' }, hidden: true },
-    { id: 'remote', how: '把遙控器還給老闆', goal: 1, have: (s) => Number(s.remote === 'returned'), reward: { kind: 'watch', id: 'tv' }, hidden: true },
-    { id: 'night', how: '半夜 12 點後釣到蝦', goal: 1, have: (s) => s.stats.night, reward: { kind: 'watch', id: 'moon' }, hidden: true },
-    { id: 'noodle', how: '跟隔壁的線纏在一起', goal: 1, have: (s) => s.stats.noodles, reward: { kind: 'title', id: 'noodle' }, hidden: true },
+    { id: 'dark', how: '停電時釣到蝦', goal: 1, have: (s) => s.stats.dark, reward: { kind: 'float', id: 'glow' }, hidden: '店裡突然暗下來，竿子別急著放。' },
+    { id: 'remote', how: '把遙控器還給老闆', goal: 1, have: (s) => Number(s.remote === 'returned'), reward: { kind: 'watch', id: 'tv' }, hidden: '老闆的電視好久沒轉台了。' },
+    { id: 'night', how: '半夜 12 點後釣到蝦', goal: 1, have: (s) => s.stats.night, reward: { kind: 'watch', id: 'moon' }, hidden: '有些事，夜貓子才碰得到。' },
+    { id: 'noodle', how: '跟隔壁的線纏在一起', goal: 1, have: (s) => s.stats.noodles, reward: { kind: 'title', id: 'noodle' }, hidden: '隔壁的線，有時候會來找你的線。' },
 ] as const satisfies readonly Deed[];
 export type DeedId = (typeof LIST)[number]['id'];
 export const DEEDS: readonly (Deed & { id: DeedId })[] = LIST;

@@ -56,14 +56,14 @@ export function lackOf(d: Deed, save: Save): string {
     if (left.length && left.length === d.goal - now) return `還差${left.map((p) => p.name).join('、')}`;
     return d.goal > 1 ? `${Math.min(d.goal, now)} / ${d.goal}` : '';
 }
-/** 贏來的衣服帽子怎麼拿，還差多少。藏起來的不說 */
+/** 贏來的衣服帽子怎麼拿，還差多少。藏起來的只給一句提示 */
 export function wayToWear(prize: string, save: Save): string {
     if (prize === 'champion') return `${save.rank < RIVALS.length ? '高手榜第 1 名，再' : ''}拿到蝦王賽冠軍就有`;
     if (prize === 'king') return `${save.champion ? '' : '先當蝦王賽冠軍，再'}釣到鎮店蝦就有`;
     const rival = RIVALS.find((r) => r.id === prize);
     if (rival) return `一小時釣 ${money(rival.hourG)} 克，贏過${rival.name}就有。你最多 ${money(save.best.g)} 克`;
     const deed = DEEDS.find((d) => d.id === prize)!;
-    if (deed.hidden) return '？？？';
+    if (deed.hidden) return deed.hidden;
     return [`${deed.how}就有`, lackOf(deed, save) || deed.tip?.(save)].filter(Boolean).join('，');
 }
 

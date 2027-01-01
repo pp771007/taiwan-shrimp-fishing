@@ -105,6 +105,7 @@
 | 貓咪收集 | 少見的貓要擺牠專屬的東西才會來 | 每種蝦有愛吃的餌 |
 | 寶可夢 朱／紫 | 異色平常 1/4096；三明治撐 30 分鐘、收齊圖鑑有護符，全部用上 1/512 | 七彩汽水八倍 |
 | 泰拉瑞亞 | 喝寶箱藥水 4 分鐘，釣到寶箱從 10% 變 25% | 一罐有時間的飲料提高機率 |
+| Vampire Survivors | 祕密選單裡每個祕密給一句謎語般的提示 | 藏起來的成就各有一句提示 |
 | DREDGE | 怪魚白天 1%、晚上 3%，發光的釣點 35%；沒中會慢慢累積，但畫面上看不到 | 沒有照做累積：看不到的規則不放 |
 | Fisch（Roblox） | 祕密魚要對的地方、餌、天氣，有的要先解任務、等事件 | 有來歷的蝦要先做到一件事 |
 
@@ -135,7 +136,7 @@
 
 - 泰國蝦公蝦的幾種型：<https://pmc.ncbi.nlm.nih.gov/articles/PMC3935996>
 - 池子裡放龍蝦、螃蟹：<https://www.nownews.com/news/3662541>
-- 收集的做法：<https://www.pocketgamer.com/neko-atsume/rare-cats-guide>、<https://game8.co/games/Pokemon-Scarlet-Violet/archives/392967>、<https://terraria.wiki.gg/wiki/Crate_Potion>、<https://steamah.com/dredge-aberrant-chance-other-stats-list/>、<https://dotesports.com/roblox/news/all-secret-fish-in-fisch>
+- 收集的做法：<https://www.pocketgamer.com/neko-atsume/rare-cats-guide>、<https://game8.co/games/Pokemon-Scarlet-Violet/archives/392967>、<https://terraria.wiki.gg/wiki/Crate_Potion>、<https://steamah.com/dredge-aberrant-chance-other-stats-list/>、<https://dotesports.com/roblox/news/all-secret-fish-in-fisch>、<https://rogueranker.com/vampire-survivors-secrets/>
 
 看過影片：
 
