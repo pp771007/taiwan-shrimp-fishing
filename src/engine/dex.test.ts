@@ -79,6 +79,17 @@ describe('圖鑑', () => {
         expect(duel({})).not.toEqual({ kind: 'duel', drink: 'rainbow' });
     });
 
+    it('雙弓跟彩帶蝦不送七彩汽水', () => {
+        const game = seated({ dex: { male: { count: 1, bestG: 90, colors: ['pink'] } } });
+        for (let i = 0; i < 100; i++) {
+            keep(game, { species: 'ribbon', g: 90 });
+            keep(game, { species: 'male', g: 90 }, { species: 'male', g: 90 });
+        }
+        const got = game.save.prizes.flatMap((p) => (p.kind === 'double' || p.kind === 'ribbon' ? [p.drink] : []));
+        expect(got).toHaveLength(200);
+        expect(got).not.toContain('rainbow');
+    });
+
     it('扯斷線的那隻帶著鉤子跑了，會再回來，釣到就兩清', () => {
         const game = seated({ stats: { ...newSave().stats, caught: 40 } });
         const lured = () => {

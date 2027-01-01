@@ -230,6 +230,7 @@ export interface Drink {
     name: string;
     /** 窄的地方從哪裡換行 */
     effect: readonly string[];
+    /** 雙弓、彩帶蝦抽到的機會；0 是這兩種不送 */
     weight: number;
 }
 export const DRINK_MS = 90_000;
@@ -239,7 +240,7 @@ export const DRINKS: readonly Drink[] = [
     { id: 'sport', name: '運動飲料', effect: ['蝦子比較沒力'], weight: 20 },
     { id: 'energy', name: '提神飲料', effect: ['真的吃餌時', '浮標會發亮'], weight: 14 },
     { id: 'ramune', name: '彈珠汽水', effect: ['比較容易', '一次兩隻'], weight: 10 },
-    { id: 'rainbow', name: '七彩汽水', effect: ['變色的蝦常常來，', '沒釣過的先來'], weight: 20 },
+    { id: 'rainbow', name: '七彩汽水', effect: ['變色的蝦常常來，', '沒釣過的先來'], weight: 0 },
 ];
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 

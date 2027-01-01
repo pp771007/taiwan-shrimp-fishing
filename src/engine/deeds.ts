@@ -68,7 +68,7 @@ const LIST = [
     { id: 'streak', how: '連中 10 竿', goal: 10, have: (s) => s.stats.bestStreak, tip: () => '中間落空就從頭算', reward: { kind: 'title', id: 'streak' } },
     { id: 'giant', how: '釣到「巨無霸」', goal: 1, have: giants, tip: nearGiant, reward: { kind: 'float', id: 'prawn' } },
     { id: 'doubles', how: '雙弓 5 次', goal: 5, have: (s) => s.stats.doubles, tip: (s) => (s.stats.doubles ? null : '一竿釣到兩隻就是雙弓'), reward: { kind: 'paint', id: 'candy' } },
-    { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, ...gotOf(drinkParts), tip: (s) => (!s.tasted.includes('rainbow') && s.tasted.length === DRINKS.length - 1 ? '釣到變色的蝦，老闆會送七彩汽水' : '雙弓、彩帶蝦、贏隔壁都會送'), reward: { kind: 'float', id: 'marble' } },
+    { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, ...gotOf(drinkParts), tip: (s) => (s.tasted.includes('rainbow') || s.tasted.length < DRINKS.length - 1 ? '雙弓、彩帶蝦都會送' : Object.values(s.dex).some((e) => e.colors?.length) ? '贏隔壁就送七彩汽水' : '釣到變色的蝦，老闆會送七彩汽水'), reward: { kind: 'float', id: 'marble' } },
     { id: 'duels', how: '贏隔壁 3 場', goal: 3, have: (s) => s.stats.duels, tip: (s) => (s.stats.caught < DUEL_FROM_CAUGHT ? `釣到 ${DUEL_FROM_CAUGHT} 隻，就有人找你比` : null), reward: { kind: 'glasses', id: 'flame' } },
     { id: 'feast', how: '三隻蝦都烤得漂亮', goal: 1, have: (s) => s.stats.feasts, tip: (s) => (s.grillOpen ? null : `存到 ${GRILL_FROM_COINS.toLocaleString('en-US')} 才能烤蝦`), reward: { kind: 'hat', id: 'toque' } },
     { id: 'seats', how: '在 10 個位子釣到蝦', goal: 10, ...gotOf(seatParts), reward: { kind: 'title', id: 'seats' } },
