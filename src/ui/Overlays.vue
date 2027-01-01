@@ -69,7 +69,7 @@ onUnmounted(() => onFrame.delete(follow));
         <div v-if="bubble" ref="box" class="bubble"><p :key="bubble.key"><Words :text="bubble.text" /></p></div>
 
         <Transition name="pop">
-            <div v-if="shout" ref="words" :key="shout.key" class="shout" :class="shout.tone" role="status"><b class="sign huge">{{ shout.text }}</b><span v-if="shout.sub">{{ shout.sub }}</span></div>
+            <div v-if="shout" ref="words" :key="shout.key" class="shout" :class="shout.tone" role="status"><b class="sign huge" :style="{ '--n': shout.text.length }">{{ shout.text }}</b><span v-if="shout.sub">{{ shout.sub }}</span></div>
         </Transition>
 
         <TransitionGroup name="pop" tag="div" class="notes">
@@ -89,7 +89,7 @@ onUnmounted(() => onFrame.delete(follow));
 .bubble p { text-wrap: pretty; animation: pop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1); }
 
 .shout { position: absolute; top: 27%; left: 50%; width: max-content; max-width: 100%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.shout b { --o: #3b2219; color: #fff; font-size: min(44px, 11vw); line-height: 1.05; rotate: -3deg; }
+.shout b { --o: #3b2219; color: #fff; font-size: min(44px, 11vw, 88vw / var(--n)); line-height: 1.05; rotate: -3deg; }
 .shout.bad b { --o: #a3150f; }
 .shout.good b { --o: #126845; color: #ffe95a; }
 .shout.plain b { font-size: 34px; }
