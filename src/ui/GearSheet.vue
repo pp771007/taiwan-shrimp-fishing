@@ -46,7 +46,7 @@ const shelves = computed(() => new Map<Tab, Row[]>((['bait', 'rod', 'hook', 'rig
 /** 整頁都還用不到的先不放：第一次打開只有餌跟竿，名次上去、拿到第一個獎品才多出來 */
 const tabs = computed(() => TABS.filter(({ id }) => (id === 'charm' ? g.value.save.closet.some((k) => k.startsWith('charm:')) : id === 'float' || id === 'paint' ? g.value.earned.length > 0 : shelves.value.get(id)!.some((r) => r.price > 0 && !locked(r)))));
 const tab = ref<Tab>('bait');
-/** 還沒拿到的寫怎麼拿；藏起來的只掛一個問號，樣子跟名字都不講 */
+/** 還沒拿到的寫怎麼拿；藏起來的掛一個問號、給一句提示，樣子跟名字都不講 */
 const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
     const skin: FlairSkin = { kind, id };
     const deed = DEEDS.find((d) => d.reward.kind === kind && d.reward.id === id);
@@ -54,7 +54,7 @@ const looksOf = (kind: Dress) => FLAIR[kind].flatMap(({ id, name }) => {
     const way = wayOf(kind, id);
     // 那個地方還沒開放，先不提
     if (way && !has && !isOpen(g.value.save, way)) return [];
-    return [{ skin, name, has, using: s.wearing(skin), secret: !has && !!deed?.hidden, deed: has ? undefined : deed, how: way && !has ? wayTo(way, skin, g.value.save) : undefined }];
+    return [{ skin, name, has, using: s.wearing(skin), secret: has ? undefined : deed?.hidden, deed: has ? undefined : deed, how: way && !has ? wayTo(way, skin, g.value.save) : undefined }];
 });
 const looks = computed(() => ({ float: looksOf('float'), paint: looksOf('paint'), charm: looksOf('charm') }));
 const locked = (r: Row) => !r.has && r.fromRank > g.value.save.rank;
@@ -78,7 +78,7 @@ const use = (r: Row) => (tab.value === 'bait' ? s.useBait(r.id as BaitId) : buy(
         <Pages v-slot="{ page: { id } }" v-model="tab" :pages="tabs">
         <div v-if="id === 'float' || id === 'paint' || id === 'charm'" class="body">
             <div v-for="r in looks[id]" :key="r.skin.id" class="line" :class="{ using: r.using }">
-                <template v-if="r.secret"><b class="pack secret" role="img" aria-label="還有一個不說">？</b></template>
+                <template v-if="r.secret"><b class="pack secret">？</b><p class="grow dim"><Words :text="r.secret" /></p></template>
                 <template v-else>
                     <SkinPic :skin="r.skin" />
                     <div class="grow"><h3>{{ r.name }}</h3><template v-if="r.deed"><p class="dim">{{ r.deed.how }}</p><Lack :deed="r.deed" /></template><p v-else-if="r.how" class="dim"><Words :text="r.how" /></p></div>

@@ -29,10 +29,10 @@ describe('還沒做到的要看得到還差什麼', () => {
         expect(deed('giant').tip!(save)).toBe(`最接近的是公蝦，再重 ${sizeFrom('male', 2) - 110} 克`);
     });
 
-    it('藏起來的什麼都不漏', () => {
+    it('藏起來的只給一句提示，不漏答案', () => {
         for (const d of DEEDS.filter((x) => x.hidden)) {
             expect(d.parts ?? d.tip).toBeUndefined();
-            expect(wayToWear(d.id, newSave())).toBe('？？？');
+            expect(wayToWear(d.id, newSave())).toBe(d.hidden);
         }
     });
 

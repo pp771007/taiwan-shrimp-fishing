@@ -16,10 +16,8 @@ const { g } = s;
 const open = ref<SpeciesId | null>(null);
 const caught = (x: Species) => g.value.save.dex[x.id];
 const gate = (x: Species) => gateOf(x, g.value.save);
-/** 藏起來的成就才會來的：做到之前什麼都不講 */
-const secret = (x: Species) => gate(x) === 'deed' && deedOf(x.deed!).hidden === true;
-/** 點得開、可以一張一張滑過去的 */
-const pages = computed(() => SPECIES.filter((x) => !secret(x)));
+/** 藏起來的成就才會來的：做到之前只給一句提示，點開才看得到 */
+const secret = (x: Species) => (gate(x) === 'deed' ? deedOf(x.deed!).hidden : undefined);
 /** 池子裡本來就有的、有來歷的，分兩區貼 */
 const LORE = SPECIES.findIndex((x) => x.id === 'ribbon');
 const AREAS = [{ name: '池子裡的', list: SPECIES.slice(0, LORE) }, { name: '有來歷的', list: SPECIES.slice(LORE) }];
@@ -53,7 +51,7 @@ const wayTo = (x: Species): string => {
 };
 const look = (x: Species) => {
     open.value = x.id;
-    for (const { id } of pages.value) delete inked[id];
+    for (const { id } of SPECIES) delete inked[id];
     s.audio.play('tap');
 };
 const dip = (id: SpeciesId, c: ColorId) => {
@@ -68,13 +66,13 @@ const dip = (id: SpeciesId, c: ColorId) => {
         <template #end><span class="pen">{{ done }}%</span></template>
         <template v-if="open">
         <button class="btn small all" @click="(open = null), s.audio.play('tap')"><Icon name="back" />看全部</button>
-        <Pages v-slot="{ page: x }" v-model="open" :pages="pages" class="row">
+        <Pages v-slot="{ page: x }" v-model="open" :pages="SPECIES" class="row">
         <div class="body"><div v-if="!caught(x)" class="big unseen">
             <img :src="s.photo(x.id)" alt="還沒釣到" />
             <h3>？</h3>
             <template v-if="wayTo(x)">
-                <p class="lock"><Icon name="lock" /><Words :text="wayTo(x)" /></p>
-                <Lack v-if="x.deed" :deed="deedOf(x.deed)" />
+                <p class="lock"><Icon name="lock" /><span><Words :text="secret(x) ?? wayTo(x)" /></span></p>
+                <Lack v-if="x.deed && !secret(x)" :deed="deedOf(x.deed)" />
                 <p v-if="gate(x) === 'rank'" class="pen">你現在第 {{ placeOf(g.save.rank) }} 名</p>
             </template>
             <p v-else><Words :text="x.id === 'ribbon' ? ['放蝦的時候，', '有時候會混進來'] : ['已經在池子裡了']" /></p>
@@ -100,7 +98,7 @@ const dip = (id: SpeciesId, c: ColorId) => {
         <template v-for="a in AREAS" :key="a.name">
         <h3 class="area">{{ a.name }}<small>{{ count(a.list) }}／{{ a.list.length }}</small></h3>
         <div class="grid">
-            <button v-for="x in a.list" :key="x.id" class="one" :class="{ unseen: !caught(x) }" :style="back(x)" :disabled="secret(x)" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
+            <button v-for="x in a.list" :key="x.id" class="one" :class="{ unseen: !caught(x) }" :style="back(x)" :aria-label="g.save.dex[x.id] ? x.name : ['還沒釣到', wayTo(x)].filter(Boolean).join('，')" @click="look(x)">
                 <img :src="s.photo(x.id)" alt="" />
                 <i v-if="size(x)" class="seal flat" :class="{ lit: x.id === 'glow' }">{{ SIZES[size(x) - 1]!.name }}</i>
                 <span v-if="g.save.dex[x.id]">{{ x.name }}</span>
@@ -123,7 +121,6 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .one:nth-child(3n + 2) { rotate: 1deg; }
 .one:nth-child(4n) { rotate: 2deg; }
 .one img { width: 100%; height: 82px; background: linear-gradient(var(--back)); object-fit: contain; }
-.one:disabled { cursor: default; }
 .unseen { background: #ddd9c8; }
 .unseen img { background: none; filter: brightness(0) opacity(0.24); }
 .one .icon { width: 22px; height: 22px; }

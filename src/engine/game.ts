@@ -970,7 +970,7 @@ export class Game {
 
     private gift(save: Save, out: GameEvent[], why: 'double' | 'ribbon' | 'duel' | 'color'): void {
         // 比贏一定是七彩汽水：想湊顏色的人，知道去哪裡拿
-        const drink = why === 'color' || (why === 'duel' && knowsColor(save)) ? 'rainbow' : this.rng.weighted(DRINKS.filter((d) => d.id !== 'rainbow' || knowsColor(save)), (d) => d.weight).id;
+        const drink = why === 'color' || (why === 'duel' && knowsColor(save)) ? 'rainbow' : this.rng.weighted(DRINKS, (d) => d.weight).id;
         save.prizes.push(why === 'ribbon' ? { kind: why, drink, coins: this.rng.pick(RIBBON_COINS) } : { kind: why, drink });
         out.push({ type: 'gift', why });
     }

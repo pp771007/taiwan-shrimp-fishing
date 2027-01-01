@@ -46,8 +46,8 @@ export interface Deed {
     /** 光看 `how` 還不知道怎麼做的時候，補一句 */
     tip?: (save: Save) => string | null;
     reward: Reward;
-    /** 做到之前不講是什麼 */
-    hidden?: true;
+    /** 藏起來的：做到之前不講是什麼，只給這一句，看得出方向、看不出答案 */
+    hidden?: string;
 }
 const giants = ({ dex }: Save) => (Object.keys(dex) as SpeciesId[]).filter((id) => sizeRank(id, dex[id]!.bestG) === SIZES.length).length;
 /** 還差最少就能蓋「巨無霸」的是哪一種 */
@@ -68,16 +68,16 @@ const LIST = [
     { id: 'streak', how: '連中 10 竿', goal: 10, have: (s) => s.stats.bestStreak, tip: () => '中間落空就從頭算', reward: { kind: 'title', id: 'streak' } },
     { id: 'giant', how: '釣到「巨無霸」', goal: 1, have: giants, tip: nearGiant, reward: { kind: 'float', id: 'prawn' } },
     { id: 'doubles', how: '雙弓 5 次', goal: 5, have: (s) => s.stats.doubles, tip: (s) => (s.stats.doubles ? null : '一竿釣到兩隻就是雙弓'), reward: { kind: 'paint', id: 'candy' } },
-    { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, ...gotOf(drinkParts), tip: (s) => (!s.tasted.includes('rainbow') && s.tasted.length === DRINKS.length - 1 ? '釣到變色的蝦，老闆會送七彩汽水' : '雙弓、彩帶蝦、贏隔壁都會送'), reward: { kind: 'float', id: 'marble' } },
+    { id: 'drinks', how: '每種飲料都喝過', goal: DRINKS.length, ...gotOf(drinkParts), tip: (s) => (s.tasted.includes('rainbow') || s.tasted.length < DRINKS.length - 1 ? '雙弓、彩帶蝦都會送' : Object.values(s.dex).some((e) => e.colors?.length) ? '贏隔壁就送七彩汽水' : '釣到變色的蝦，老闆會送七彩汽水'), reward: { kind: 'float', id: 'marble' } },
     { id: 'duels', how: '贏隔壁 3 場', goal: 3, have: (s) => s.stats.duels, tip: (s) => (s.stats.caught < DUEL_FROM_CAUGHT ? `釣到 ${DUEL_FROM_CAUGHT} 隻，就有人找你比` : null), reward: { kind: 'glasses', id: 'flame' } },
     { id: 'feast', how: '三隻蝦都烤得漂亮', goal: 1, have: (s) => s.stats.feasts, tip: (s) => (s.grillOpen ? null : `存到 ${GRILL_FROM_COINS.toLocaleString('en-US')} 才能烤蝦`), reward: { kind: 'hat', id: 'toque' } },
     { id: 'seats', how: '在 10 個位子釣到蝦', goal: 10, ...gotOf(seatParts), reward: { kind: 'title', id: 'seats' } },
     { id: 'colors', how: '四種變色蝦都釣到', goal: COLORS.length, ...gotOf(colorParts), reward: { kind: 'paint', id: 'four' } },
     { id: 'champion', how: '拿到蝦王賽冠軍', goal: 1, have: (s) => Number(s.champion), tip: (s) => (s.rank < RIVALS.length ? '高手榜第 1 名才能報名' : null), reward: { kind: 'paint', id: 'gold' } },
-    { id: 'dark', how: '停電時釣到蝦', goal: 1, have: (s) => s.stats.dark, reward: { kind: 'float', id: 'glow' }, hidden: true },
-    { id: 'remote', how: '把遙控器還給老闆', goal: 1, have: (s) => Number(s.remote === 'returned'), reward: { kind: 'watch', id: 'tv' }, hidden: true },
-    { id: 'night', how: '半夜 12 點後釣到蝦', goal: 1, have: (s) => s.stats.night, reward: { kind: 'watch', id: 'moon' }, hidden: true },
-    { id: 'noodle', how: '跟隔壁的線纏在一起', goal: 1, have: (s) => s.stats.noodles, reward: { kind: 'title', id: 'noodle' }, hidden: true },
+    { id: 'dark', how: '停電時釣到蝦', goal: 1, have: (s) => s.stats.dark, reward: { kind: 'float', id: 'glow' }, hidden: '店裡突然暗下來，竿子別急著放。' },
+    { id: 'remote', how: '把遙控器還給老闆', goal: 1, have: (s) => Number(s.remote === 'returned'), reward: { kind: 'watch', id: 'tv' }, hidden: '老闆的電視好久沒轉台了。' },
+    { id: 'night', how: '半夜 12 點後釣到蝦', goal: 1, have: (s) => s.stats.night, reward: { kind: 'watch', id: 'moon' }, hidden: '有些事，夜貓子才碰得到。' },
+    { id: 'noodle', how: '跟隔壁的線纏在一起', goal: 1, have: (s) => s.stats.noodles, reward: { kind: 'title', id: 'noodle' }, hidden: '隔壁的線，有時候會來找你的線。' },
 ] as const satisfies readonly Deed[];
 export type DeedId = (typeof LIST)[number]['id'];
 export const DEEDS: readonly (Deed & { id: DeedId })[] = LIST;
