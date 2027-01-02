@@ -1,6 +1,6 @@
 /** 把店、人、手上的傢伙、鏡頭接到一局遊戲上。規則一律問 `Game`，這裡只負責看起來怎樣 */
 import * as THREE from 'three';
-import { rodOf } from '../engine/balance.ts';
+import { rodOf, type MoveKind } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import type { Game, GameEvent, NpcId } from '../engine/game.ts';
 import { PLAIN, type Look } from '../engine/look.ts';
@@ -112,6 +112,9 @@ const LIFT_FROM_M = -0.3;
 /** 最沉的那種，中鉤那一下把線往下扯多少、竿子多彎多少 */
 const PLUNGE_M = 0.17;
 const HEFT_BEND = 0.3;
+/** 按著拉，手往上提多少；牠使招的時候手被扯下去多少（都是畫面半個高的幾成） */
+const HEAVE = 0.32;
+const WRENCH = { flick: 0.1, grip: 0.14, spring: 240, damp: 16 } as const;
 /** 往下墜撐多久才慢慢回來（秒） */
 const PLUNGE_S = 0.9;
 /** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
@@ -318,6 +321,9 @@ export class World {
     private haul = 0;
     /** 按著的時候手往上抬 */
     private heave = 0;
+    /** 蝦子把手扯下去多少、正在動多快：撐回來的時候會過頭一點再停 */
+    private wrench = 0;
+    private wrenching = 0;
     /** 蝦子一彈，把鉤子和竿尾一起往下扯多少 */
     private tug = 0;
     /** 鉤到的有多沉；兩隻的時候只算看得到的那隻，不然還沒出水就洩底 */
@@ -1423,7 +1429,8 @@ export class World {
         // 看戰利品的時候手放下去，不要擋在蝦子前面
         this.lowered = chase(this.lowered, this.rival ? AWAY_HAND : phase === 'landed' ? 0.75 : phase === 'soak' || phase === 'bite' ? 0.14 : 0, 7, dt);
         this.heave = chase(this.heave, phase === 'fight' && f.holding ? 1 : 0, 9, dt);
-        const grip = this.camera.position.clone().addScaledVector(fwd, depth).addScaledVector(right, hw * (0.56 + this.lowered * 0.25)).addScaledVector(up, -hh * (0.74 + this.lowered - this.heave * 0.05));
+        this.brace(dt, phase === 'fight' ? f.fight!.move : null);
+        const grip = this.camera.position.clone().addScaledVector(fwd, depth).addScaledVector(right, hw * (0.56 + this.lowered * 0.25)).addScaledVector(up, -hh * (0.74 + this.lowered - this.heave * HEAVE + this.wrench));
 
         // 竿尾要去哪
         if (phase !== this.lastPhase) {
@@ -1557,6 +1564,13 @@ export class World {
         this.held.lerp(new THREE.Vector3(inside(x, POOL.x), lerp(LIFT_FROM_M, LIFT_TOP_M, fight.lift), inside(z, POOL.z)), 1 - Math.exp(-dt * 12));
         const busy = move === 'flick' || move === 'run';
         if (this.held.y < 0.06 && Math.random() < dt * (busy ? 16 : 6)) this.water.ripple(this.held.x, this.held.z, busy ? 0.34 : 0.22);
+    }
+
+    /** 手撐著：彈一下被扯下去，夾住池底是一直往下墜。快要使招的時候手不動，先看到的還是線 */
+    private brace(dt: number, move: MoveKind | null): void {
+        const to = move === 'flick' ? WRENCH.flick * mightOf(this.heft) : move === 'grip' ? WRENCH.grip : 0;
+        this.wrenching += ((to - this.wrench) * WRENCH.spring - this.wrenching * WRENCH.damp) * dt;
+        this.wrench += this.wrenching * dt;
     }
 
     private drawBob(dt: number, t: number, inWater: boolean, rx: number, rz: number): void {
