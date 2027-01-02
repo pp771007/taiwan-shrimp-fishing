@@ -5,6 +5,7 @@ import { DOOR, FLOOR_Y, ROOM, WINDOWS } from './layout.ts';
 import { GarbageTruck } from './garbage-truck.ts';
 import { FONT } from './signs.ts';
 import { skyAt } from './sky.ts';
+import { overcast } from './weather.ts';
 
 type G = CanvasRenderingContext2D;
 
@@ -27,14 +28,31 @@ function onRoad(car: THREE.Object3D, x: number, z: number, way: number): void {
     car.rotation.y = Math.atan2(way, way * slope);
 }
 
+/** 門外那一片雨：離門口多遠、多大片（公尺）；眼睛在浮標上的時候淡到幾成 */
+const CURTAIN = { z: ROOM.z + 0.45, w: 4.6, h: 3.1, calm: 0.5 };
+
+const HASH = /* glsl */ `
+uniform vec3 uLight;
+uniform float uRain, uTime, uLit, uPower;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+// 一條一條往下掉的雨。每一直排自己錯開、快慢不同，才不會看出格子。many：幾成的格子有雨，thin：多細
+float streaks(vec2 p, float speed, float many, float thin) {
+    float lane = floor(p.x);
+    float y = p.y + uTime * speed * (0.85 + 0.3 * hash(vec2(lane, 7.0))) + hash(vec2(lane, 3.0)) * 40.0;
+    float luck = hash(vec2(lane, floor(y)));
+    float side = abs(fract(p.x) - 0.3 - 0.4 * fract(luck * 57.0));
+    float along = fract(y);
+    return step(1.0 - many, luck) * smoothstep(thin, 0.0, side) * smoothstep(0.0, 0.15, along) * smoothstep(1.0, 0.45, along);
+}`;
+
 /** 天、房子、燈一次算好。`share`：貼圖佔下面幾成，0 是沒有天（馬路） */
-const FRAG = /* glsl */ `
+const FRAG = /* glsl */ `${HASH}
 uniform sampler2D uBase;
 uniform sampler2D uLamps;
-uniform vec3 uTop, uLow, uLight, uCloud;
-uniform float uGlow, uLit, uPower, uStars, uMoon, uTime, uShare, uWide, uHorizon;
+uniform vec3 uTop, uLow, uCloud;
+uniform float uGlow, uStars, uMoon, uShare, uWide, uHorizon;
 varying vec2 vUv;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+varying vec3 vAt;
 float noise(vec2 p) {
     vec2 i = floor(p), g = fract(p);
     g = g * g * (3.0 - 2.0 * g);
@@ -62,12 +80,61 @@ vec3 sky(vec2 uv) {
     float c = noise(q) * 0.55 + noise(q * 2.3 + 4.0) * 0.3 + noise(q * 5.1) * 0.15;
     return mix(col, uCloud, smoothstep(0.5, 0.78, c) * smoothstep(0.0, 0.22, up) * 0.82);
 }
+#ifdef ROAD
+uniform sampler2D uTown, uTownLamps;
+// 濕的柏油路：顏色變深，像鏡子一樣映著對面的房子和招牌，雨滴下去一圈一圈
+vec3 wet(vec3 col) {
+    vec2 cell = vAt.xz * 7.0;
+    vec2 spot = fract(cell) - 0.3 - 0.4 * vec2(hash(floor(cell)), hash(floor(cell) + 9.0));
+    float age = fract(uTime * 1.7 + hash(floor(cell) + 4.0));
+    float far = length(spot);
+    float ring = smoothstep(0.07, 0.0, abs(far - age * 0.42)) * (1.0 - age) * step(hash(floor(cell) + floor(uTime * 1.7 + hash(floor(cell) + 4.0))), 0.25 + 0.6 * uRain);
+    float puddle = smoothstep(0.35, 0.65, noise(vAt.xz * vec2(1.3, 2.1)));
+    vec3 up = normalize(vec3((noise(vAt.xz * 9.0 + uTime) - 0.5) * 0.05, 1.0, (noise(vAt.xz * 9.0 - uTime) - 0.5) * 0.05) + vec3(spot.x, 0.0, spot.y) * ring * 0.5);
+    vec3 eye = normalize(vAt - cameraPosition);
+    vec3 way = reflect(eye, up);
+    // 反射出去會打在那圈街景的哪裡
+    vec2 from = vAt.xz - vec2(0.0, ROUND_Z);
+    float a = dot(way.xz, way.xz), b = dot(from, way.xz), c = dot(from, from) - ROUND_R * ROUND_R;
+    float go = (sqrt(max(0.0, b * b - a * c)) - b) / a;
+    vec2 hit = from + way.xz * go;
+    vec2 uv = vec2(atan(-hit.x, hit.y) / (2.0 * ROUND_TURN) + 0.5, (vAt.y + way.y * go - ROUND_Y) / ROUND_H / TOWN_SHARE);
+    vec3 seen = mix(uLow, uTop, 0.35);
+    if (uv.y < 1.0) {
+        vec4 town = texture2D(uTown, uv, mix(3.5, 1.5, puddle));
+        seen = mix(seen, town.rgb * uLight, town.a) + texture2D(uTownLamps, uv, mix(3.5, 1.5, puddle)).rgb * uLit * uPower * 1.5;
+    }
+    float shine = 0.06 + 0.94 * pow(1.0 - abs(eye.y), 4.0);
+    vec3 damp = mix(col * mix(0.62, 0.42, puddle), seen, shine * mix(0.55, 1.0, puddle)) + ring * (uLight * 0.1 + 0.03);
+    return mix(col, damp, min(1.0, uRain * 3.0));
+}
+#endif
 void main() {
-    float v = uShare > 0.0 ? vUv.y / uShare : vUv.y;
-    vec4 base = v < 1.0 ? texture2D(uBase, vec2(vUv.x, v)) : vec4(0.0);
+    vec2 uv = vUv;
+#ifdef GLASS
+    // 玻璃上的水：一道一道往下流，後面的景被它折歪
+    if (uRain > 0.0) {
+        float lane = floor(uv.x * 26.0);
+        float y = uv.y * 1.6 + uTime * (0.12 + 0.25 * hash(vec2(lane, 1.0))) + hash(vec2(lane, 2.0)) * 9.0;
+        float bend = fract(uv.x * 26.0) - 0.5 + 0.18 * sin(uv.y * 30.0 + lane);
+        uv.x += bend * smoothstep(0.35, 0.1, abs(bend)) * smoothstep(0.0, 0.05, fract(y)) * smoothstep(0.7, 0.1, fract(y)) * 0.09 * min(1.0, uRain * 2.0);
+    }
+#endif
+    float v = uShare > 0.0 ? uv.y / uShare : uv.y;
+    vec4 base = v < 1.0 ? texture2D(uBase, vec2(uv.x, v)) : vec4(0.0);
     vec3 col = base.rgb * uLight;
-    if (uShare > 0.0 && base.a < 0.995) col = mix(sky(vUv), col, base.a);
-    if (v < 1.0) col += texture2D(uLamps, vec2(vUv.x, v)).rgb * uLit * uPower;
+    if (uShare > 0.0 && base.a < 0.995) col = mix(sky(uv), col, base.a);
+    if (v < 1.0) col += texture2D(uLamps, vec2(uv.x, v)).rgb * uLit * uPower;
+    if (uRain > 0.0) {
+#ifdef ROAD
+        col = wet(col);
+#else
+        // 遠的地方被雨遮得灰灰的
+        col = mix(col, uLow * 0.8, 0.3 * uRain);
+        vec2 p = vec2(vUv.x * uWide * 9.0 + vUv.y * 2.0, vUv.y * 9.0);
+        col += (streaks(p, 9.0, 0.25 + 0.45 * uRain, 0.16) + 0.7 * streaks(p * 1.9 + 5.0, 13.0, 0.25 + 0.45 * uRain, 0.2)) * (uLight * 0.16 + 0.03);
+#endif
+    }
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
 }`;
@@ -75,20 +142,37 @@ void main() {
 const VERT = /* glsl */ `
 uniform float uBack;
 varying vec2 vUv;
+varying vec3 vAt;
 void main() {
     vUv = uv;
+    vAt = (modelMatrix * vec4(position, 1.0)).xyz;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     gl_Position.z = mix(gl_Position.z, gl_Position.w, uBack);
+}`;
+
+/** 靠近門口的雨：近的粗、遠的細，屋簷再滴一排大的 */
+const SHEET = /* glsl */ `${HASH}
+uniform float uThick;
+varying vec2 vUv;
+void main() {
+    vec2 p = vUv * vec2(${CURTAIN.w.toFixed(1)}, ${CURTAIN.h.toFixed(1)});
+    p.x += p.y * 0.06;
+    float fine = streaks(p * vec2(26.0, 2.2), 13.0, 0.2 + 0.5 * uRain, 0.16);
+    float near = streaks(p * vec2(13.0, 1.3) + 3.0, 8.5, 0.1 + 0.4 * uRain, 0.09);
+    float eaves = streaks(vec2(vUv.x * ${CURTAIN.w.toFixed(1)} * 7.0, vUv.y * 9.0), 24.0, 0.12 + 0.2 * uRain, 0.1);
+    float a = (fine * 0.3 + near * 0.4 + eaves * 0.55) * min(1.0, uRain * 2.5) * uThick;
+    gl_FragColor = vec4(uLight * 0.8 + vec3(0.22, 0.21, 0.2) * uLit * uPower, a);
+    #include <colorspace_fragment>
 }`;
 
 /** 天色是大家共用的，換一次全部跟著變 */
 const air = {
     uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() },
-    uGlow: { value: 0 }, uLit: { value: 0 }, uPower: { value: 1 }, uStars: { value: 0 }, uMoon: { value: 0 }, uTime: { value: 0 },
+    uGlow: { value: 0 }, uLit: { value: 0 }, uPower: { value: 1 }, uStars: { value: 0 }, uMoon: { value: 0 }, uTime: { value: 0 }, uRain: { value: 0 },
 };
 
 /** 同一個景畫兩張：白天看到的樣子、天黑以後會亮的東西 */
-function outside(w: number, h: number, draw: (day: G, lamp: G) => void, look: { share: number; wide: number; horizon: number; back?: number }): THREE.ShaderMaterial {
+function outside(w: number, h: number, draw: (day: G, lamp: G) => void, look: { share: number; wide: number; horizon: number; back?: number; kind?: 'GLASS' }): THREE.ShaderMaterial {
     let day!: G;
     const base = canvasTexture(w, h, (g) => (day = g));
     const lamps = canvasTexture(w, h, (g) => {
@@ -99,6 +183,7 @@ function outside(w: number, h: number, draw: (day: G, lamp: G) => void, look: { 
     return new THREE.ShaderMaterial({
         uniforms: { ...air, uBase: { value: base }, uLamps: { value: lamps }, uShare: { value: look.share }, uWide: { value: look.wide }, uHorizon: { value: look.horizon }, uBack: { value: look.back ?? 0 } },
         vertexShader: VERT, fragmentShader: FRAG, toneMapped: false, fog: false,
+        ...(look.kind && { defines: { [look.kind]: '' } }),
     });
 }
 
@@ -466,6 +551,9 @@ export class Street {
     private way = 1;
     private turn = 0;
     private bright = 0;
+    private rainy = 0;
+    private calm = false;
+    private readonly curtain: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
     private readonly garbage = new GarbageTruck();
 
     constructor() {
@@ -482,16 +570,29 @@ export class Street {
         root.add(wall);
 
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.6).rotateX(-Math.PI / 2).rotateY(Math.PI), outside(1024, 512, road, { share: 0, wide: 1, horizon: 0, back: 0.99 }));
+        // 下雨的時候映著街景，要知道那圈街景在哪、畫了什麼
+        const glsl = (n: number) => n.toFixed(4);
+        ground.material.defines = { ROAD: '', ROUND_Z: glsl(ROOM.z - back), ROUND_R: glsl(r), ROUND_TURN: glsl(turn), ROUND_Y: glsl(y), ROUND_H: glsl(h), TOWN_SHARE: glsl(TOWN.share) };
+        Object.assign(ground.material.uniforms, { uTown: wall.material.uniforms.uBase, uTownLamps: wall.material.uniforms.uLamps });
         ground.position.set(0, FLOOR_Y - 0.03, ROOM.z + 2.3);
         root.add(ground);
 
-        const view = outside(420, 256, rooftops, { share: 0.7, wide: 4, horizon: 0.3 });
+        const view = outside(420, 256, rooftops, { share: 0.7, wide: 4, horizon: 0.3, kind: 'GLASS' });
         for (const s of [-1, 1]) {
             const pane = new THREE.Mesh(new THREE.PlaneGeometry(WINDOWS.w, WINDOWS.h), view);
             pane.position.set(s * (ROOM.x - 0.021), WINDOWS.y, WINDOWS.z(s));
             pane.rotation.y = (-s * Math.PI) / 2;
             root.add(pane);
         }
+
+        // 只有面向店裡的那一面：鏡頭退到門外的時候不會隔著雨看
+        this.curtain = new THREE.Mesh(
+            new THREE.PlaneGeometry(CURTAIN.w, CURTAIN.h).rotateY(Math.PI),
+            new THREE.ShaderMaterial({ uniforms: { ...air, uThick: { value: 1 } }, vertexShader: 'varying vec2 vUv;\nvoid main() {\n    vUv = uv;\n    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}', fragmentShader: SHEET, transparent: true, depthWrite: false, toneMapped: false, fog: false }),
+        );
+        this.curtain.position.set(0, FLOOR_Y + CURTAIN.h / 2, CURTAIN.z);
+        this.curtain.visible = false;
+        root.add(this.curtain);
 
         const b = new Batch();
         const line = (x: number, ry: number): Place => ({ x, y: FLOOR_Y - 0.03, z: ROOM.z + 1.72, ry });
@@ -548,7 +649,7 @@ export class Street {
     }
 
     tell(now: Date): void {
-        const s = skyAt(now);
+        const s = overcast(skyAt(now), this.rainy);
         const put = (c: THREE.Color, [r, g, b]: readonly [number, number, number]) => c.setRGB(r, g, b, THREE.SRGBColorSpace);
         put(air.uTop.value, s.top);
         put(air.uLow.value, s.low);
@@ -568,6 +669,13 @@ export class Street {
         air.uPower.value = k;
     }
 
+    /** 雨多大。天色等 `tell` 每秒換一次的時候跟著變 */
+    rain(amount: number, calm: boolean): void {
+        this.rainy = air.uRain.value = amount;
+        this.calm = calm;
+        this.curtain.visible = amount > 0;
+    }
+
     /** 垃圾車開到哪、警示燈要不要收斂，見 `Hall.truck` */
     truck(x: number | null, calm: boolean): void {
         const { root } = this.garbage;
@@ -579,6 +687,8 @@ export class Street {
     tick(dt: number): void {
         this.now += dt;
         air.uTime.value = this.now;
+        const thick = this.curtain.material.uniforms.uThick!;
+        thick.value += ((this.calm ? CURTAIN.calm : 1) - thick.value) * Math.min(1, dt * 2);
         if (this.garbage.root.visible) this.garbage.tick(dt, this.now, this.bright);
         const car = this.riders[this.turn]!;
         if (this.x === null) {

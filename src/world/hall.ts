@@ -32,6 +32,8 @@ export interface Hall {
     tell: (now: Date) => void;
     /** 垃圾車離門口正中間幾公尺，還沒到是負的；`null` 沒有車。`calm`：玩家在看浮標，警示燈不要搶眼 */
     truck: (x: number | null, calm: boolean) => void;
+    /** 外面雨多大：0 沒下 → 1 最大。`calm`：玩家在看浮標，門口的雨淡一點 */
+    rain: (amount: number, calm: boolean) => void;
     tick: (dt: number, t: number) => void;
 }
 
@@ -884,6 +886,7 @@ export function buildHall(): Hall {
             street.tell(now);
         },
         truck: (x, calm) => street.truck(x, calm),
+        rain: (amount, calm) => street.rain(amount, calm),
         tick(dt, t) {
             if (power > 0.5) {
                 ticker.tick(dt);
