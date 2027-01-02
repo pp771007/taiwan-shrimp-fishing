@@ -26,6 +26,7 @@ import { keepPrint, prints } from './attic.ts';
 import { Darkroom, type Shoot } from './darkroom.ts';
 import { ASKS, BETS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
+import type { Step } from './shutter.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
 
@@ -1488,16 +1489,23 @@ export class Session {
         return this.darkroom.wash(this.faceKey(id), () => portrait(this.world.renderer, id === 'me' ? this.game.save.me.look : id, 176), now);
     }
     /** 拉開鐵門之前先把每一類照片拍過一張，畫法準備好了後面才不會頓。榜上的人都要先拍：捏一個人要花一點時間，進店以後才做會頓 */
-    async prepare(): Promise<void> {
+    async prepare(next: (step: Exclude<Step, 'shop'>, part?: number) => Promise<void>): Promise<void> {
         this.stockClaw();
-        await this.world.warmUp();
+        await this.world.warmUp(next);
         const { renderer, env } = this.world;
-        await Promise.allSettled([
-            ...honors(this.game.save).flatMap((r) => r.faces).map((id) => this.pose(id, true)),
-            ...(['female', 'soft'] as const).map((id) => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
-            this.pose('me', true),
-            ...([{ kind: 'float', id: 'classic' }, { kind: 'watch', id: 'tv' }, { kind: 'paint', id: 'marble' }] as const).map((what) => this.display(what, true)),
-        ]);
+        const shots = [
+            ...honors(this.game.save).flatMap((r) => r.faces).map((id) => () => this.pose(id, true)),
+            ...(['female', 'soft'] as const).map((id) => () => this.darkroom.wash(`${id}:`, () => photograph(renderer, env, id, 360), true)),
+            () => this.pose('me', true),
+            ...([{ kind: 'float', id: 'classic' }, { kind: 'watch', id: 'tv' }, { kind: 'paint', id: 'marble' }] as const).map((what) => () => this.display(what, true)),
+        ];
+        const washing: Promise<unknown>[] = [];
+        for (const shoot of shots) {
+            await next('photos', 1 / shots.length);
+            // 顯示卡半路被收走也照樣開店，用到的時候再洗
+            washing.push(shoot().catch(() => undefined));
+        }
+        await Promise.all(washing);
         await this.syncRoll();
         // 剛洗好的大頭照也要在鐵門後面畫過一次
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));

@@ -3,6 +3,7 @@ import { SESSION, Session } from './app/session.ts';
 import { fillAttic, unpackAttic } from './app/attic.ts';
 import { attachBack } from './app/back.ts';
 import { attachGestures } from './app/gestures.ts';
+import { jam, next, rollUp } from './app/shutter.ts';
 import { attachStroll } from './app/strolling.ts';
 import { watchForUpdate } from './pwa.ts';
 import App from './ui/App.vue';
@@ -12,18 +13,18 @@ import './ui/skin.css';
 import './ui/looks.css';
 import { loadFonts } from './world/signs.ts';
 
-const shutter = document.getElementById('shutter')!;
 const stage = document.getElementById('stage') as HTMLCanvasElement;
 
 async function open(): Promise<void> {
     await Promise.all([loadFonts(), unpackAttic()]);
+    await next('shop');
     const session = new Session(stage);
     attachGestures(session, stage);
     attachStroll(session, stage);
     attachBack(session);
     watchForUpdate();
     createApp(App).provide(SESSION, session).mount('#app');
-    await session.prepare();
+    await session.prepare(next);
     session.start();
     fillAttic();
     window.addEventListener('resize', () => session.world.resize());
@@ -34,13 +35,11 @@ async function open(): Promise<void> {
         session.persist();
     });
     window.addEventListener('pagehide', () => session.persist());
-    // 第一格要編譯所有材質，等它真的畫出來再拉開鐵門
-    requestAnimationFrame(() => requestAnimationFrame(() => shutter.classList.add('up')));
-    shutter.addEventListener('transitionend', () => shutter.remove());
+    void rollUp();
     if (import.meta.env.DEV) Object.assign(window, { session });
 }
 
 open().catch((e: unknown) => {
-    shutter.classList.add('broken');
+    jam();
     throw e;
 });
