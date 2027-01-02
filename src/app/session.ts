@@ -968,9 +968,9 @@ export class Session {
         if (who) this.speak(who.id, this.lineOf(who.id, cue), cue);
         return !!who;
     }
-    /** 沒有人在講話，而且講了不會吵到看浮標的人 */
+    /** 沒有人在講話，而且講了不會吵到看浮標的人；有人正要搬走，別人不搶話 */
     private get quiet(): boolean {
-        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !this.scold.value && !this.game.match?.done && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
+        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !this.scold.value && !this.world.moving && !this.game.match?.done && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
     }
     /** 有人喊沒蝦、喊垃圾車來了，老闆或旁邊的人回一句 */
     private retort(to: Bubble['who'], cue: Cue, boss: BossCue): void {

@@ -759,6 +759,10 @@ export class World {
         if (id === 'boss') return this.pour.out ? this.pour.boss : this.boss;
         return (this.mover.who === id && this.mover.body) || this.people.find((p) => p.person.id === id)?.person;
     }
+    /** 有人正在走去別的位子 */
+    get moving(): boolean {
+        return this.mover.who !== null;
+    }
     /** 老闆不在櫃台：提著桶子在店裡走 */
     get bossOut(): boolean {
         return this.pour.out;
@@ -806,9 +810,8 @@ export class World {
         return this.camera.getWorldDirection(new THREE.Vector3()).z;
     }
 
-    /** 這個人現在有沒有在畫面裡。正在走去別的位子的人不算：沒空聊天 */
+    /** 這個人現在有沒有在畫面裡 */
     sees(id: string): boolean {
-        if (this.mover.who === id) return false;
         const person = this.personOf(id);
         if (!person?.root.visible) return false;
         const v = person.top(new THREE.Vector3()).project(this.camera);
