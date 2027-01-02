@@ -2,6 +2,7 @@
 import { Clips } from './clips.ts';
 import { Desk, pitch } from './desk.ts';
 import { Jukebox, type Mood } from './music.ts';
+import { Rain } from './rain.ts';
 import { Truck } from './truck.ts';
 
 export type Sound =
@@ -289,6 +290,8 @@ export class Audio {
     private desk: Desk | null = null;
     private songs: Jukebox | null = null;
     private garbage: Truck | null = null;
+    private shower: Rain | null = null;
+    private rainy = 0;
     private strain: { gain: GainNode; filter: BiquadFilterNode } | null = null;
     private creak: OscillatorNode | null = null;
     private creakGain: GainNode | null = null;
@@ -318,6 +321,8 @@ export class Audio {
         }
         this.songs = new Jukebox(d);
         this.garbage = new Truck(d);
+        this.shower = new Rain(d);
+        this.shower.fall(this.rainy);
         this.strain = d.loop('bandpass', 700, 4);
         void this.clips.ready.then(() => {
             this.sizzleGain = d.clipLoop('sizzle', SIZZLE_S);
@@ -379,6 +384,13 @@ export class Audio {
         this.garbage?.hush(on);
     }
 
+    /** 外面雨多大：0 沒下 → 1 最大。`hushed`：要專心聽別的，雨聲退到後面 */
+    rain(amount: number, hushed: boolean): void {
+        this.rainy = amount;
+        this.shower?.fall(amount);
+        this.shower?.hush(hushed);
+    }
+
     /** 磅秤的數字在跳：`v` 0 剛開始 → 1 到了，越來越高 */
     count(v: number): void {
         if (this.desk?.ctx.state === 'running') this.desk.tone({ f: 520 + v * 760, dur: 0.035, gain: 0.12, type: 'triangle' });
@@ -405,8 +417,9 @@ export class Audio {
         if (this.desk) this.bubbles?.gain.gain.setTargetAtTime(near * 0.045, this.desk.now, 0.6);
     }
 
-    /** 每一格叫一次：零星的水泡 */
+    /** 每一格叫一次：零星的水泡、雨一陣大一陣小 */
     tick(dt: number): void {
+        this.shower?.tick(dt);
         if (!this.desk || this.indoors <= 0) return;
         this.blip -= dt;
         if (this.blip > 0) return;

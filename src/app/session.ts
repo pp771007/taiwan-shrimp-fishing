@@ -2,6 +2,7 @@
 import { inject, ref, shallowRef, triggerRef, watch, type InjectionKey } from 'vue';
 import { Audio, type Sound } from '../audio/audio.ts';
 import { TRIP_S, route } from '../audio/truck.ts';
+import { rainAt } from '../world/weather.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
 import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
@@ -256,6 +257,8 @@ export class Session {
     private shoutLeft = 0;
     private chat = 9;
     private truckIn = between(TRUCK_S.first);
+    /** 外面雨多大。量順暢度、錄影的時候換掉它，就能要下就下 */
+    rain: (now: Date) => number = rainAt;
     /** 垃圾車這一趟走到第幾秒；沒有車是 `null` */
     private trip: number | null = null;
     private wowLeft = 0;
@@ -333,6 +336,9 @@ export class Session {
         game.late = now.getHours() < LATE_TILL;
         game.season = feastOf(now);
         game.unlock();
+        const rain = this.rain(now);
+        this.world.hall.rain(rain, this.watching);
+        this.audio.rain(rain, this.watching || this.world.pouring || game.blackoutMs > 0 || game.fishing.stalked);
     }
 
     /** 有紙、有框蓋在上面：底下的畫面用手指按不到，鍵盤也不能動到 */
