@@ -158,6 +158,13 @@
 - 蝦一彈，是竿尾往下點一下。
 - 最後竿子立起來，另一隻手捏住線，蝦掛在底下。
 
+蝦離水以後怎麼動（逐格看 10 支影片、18 隻）：
+
+- 多半掛著不動，大螯一直張開、揮動，身體慢慢轉。掛了 12 秒都沒甩的超大公蝦（5:23 起）：<https://www.youtube.com/watch?v=tiiWlxMwMoo>
+- 7 隻清楚看到甩尾，其中 5 隻只甩一下。一下大約 0.2 到 0.3 秒，捲起來 0.1 秒；有水滴飛出來的（4:01）：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
+- 第一下在離水後 0 到 6.5 秒，不固定（14:19）：<https://www.youtube.com/watch?v=uRvSowTU5hU>；甩兩下的隔 0.7 秒（8:07）：<https://www.youtube.com/watch?v=ppx5KMkuHQc>
+- 看不出大隻甩得比較兇；小隻的樣本太少。水裡被拉的時候竿尾幾乎都沒拍到。
+
 雙弓多久一次（批踢踢釣蝦板）：
 
 - 34 隻 0 次：<https://www.ptt.cc/bbs/FishShrimp/M.1346511730.A.85C.html>

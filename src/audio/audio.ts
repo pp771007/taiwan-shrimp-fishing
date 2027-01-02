@@ -7,7 +7,7 @@ import { Truck } from './truck.ts';
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit' | 'weigh' | 'beep' | 'till'
     | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'nibble' | 'two' | 'scatter' | 'gather'
-    | 'hook' | 'flick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
+    | 'hook' | 'flick' | 'thrash' | 'kick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'unveil' | 'drink' | 'flip' | 'flare' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle'
@@ -97,6 +97,16 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     },
     flick: (d) => {
         for (let i = 0; i < 4; i++) d.clip({ name: 'splash', rate: vary(1.5, 0.2), at: i * 0.075, dur: 0.11, gain: 0.9, room: 0.15 });
+    },
+    // 大隻的彈：打水打得比較沉、比較久
+    thrash: (d) => {
+        d.tone({ f: 150, to: 70, dur: 0.16, gain: 0.3 });
+        for (let i = 0; i < 5; i++) d.clip({ name: 'splash', rate: vary(1.05, 0.15), at: i * 0.085, dur: 0.17, gain: 1.15, room: 0.2 });
+    },
+    // 提在手上甩一下：尾巴啪一聲，幾滴水
+    kick: (d) => {
+        d.hiss({ f: 1500, to: 2600, q: 0.9, dur: 0.06, gain: 0.34 });
+        d.clip({ name: 'splash', rate: vary(1.7, 0.2), at: 0.05, dur: 0.1, gain: 0.5, room: 0.12 });
     },
     // 夾住：悶悶的一聲，竿子吱一下
     grip: (d) => {

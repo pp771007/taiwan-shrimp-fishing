@@ -18,6 +18,7 @@ import { photograph } from '../world/shrimp.ts';
 import { SHOW_MS, type Stage } from '../world/pour.ts';
 import { showcase, type Shown } from '../world/showcase.ts';
 import type { Place } from '../world/stroll.ts';
+import { mightOf } from '../world/heft.ts';
 import { World } from '../world/world.ts';
 import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
@@ -257,6 +258,10 @@ export class Session {
         this.world = new World(canvas, this.game);
         this.world.setGame(this.game);
         this.world.onPour = (stage, nth) => this.pour(stage, nth);
+        this.world.onKick = (might) => {
+            this.audio.play('kick');
+            buzz(Math.round(18 * might));
+        };
         const { counter } = this.world.hall;
         counter.onBeat = (beat) => this.dealt(beat);
         counter.onCount = (v) => this.audio.count(v);
@@ -682,8 +687,9 @@ export class Session {
                 this.yell(`${colorOf(e.color).name}的！`, 'good');
                 break;
             case 'flick':
-                audio.play('flick');
-                buzz([30, 30, 30, 30, 30]);
+                audio.play(this.world.heft > 0.4 ? 'thrash' : 'flick');
+                // 越大隻震越重
+                buzz([30, 30, 30, 30, 30].map((ms, i) => (i % 2 ? ms : Math.round(ms * mightOf(this.world.heft)))));
                 break;
             case 'grip':
                 audio.play('grip');
