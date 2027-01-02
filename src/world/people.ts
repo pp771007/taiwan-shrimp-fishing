@@ -1,5 +1,6 @@
 /** 店裡的人：同一副 Q 版骨架，靠髮型、衣服、配件認人 */
 import * as THREE from 'three';
+import type { Catch } from '../engine/fishing.ts';
 import type { NpcId } from '../engine/game.ts';
 import { coverOf, lookKey, type Look } from '../engine/look.ts';
 import { FLOOR_Y, STOOL_Y } from './layout.ts';
@@ -10,7 +11,7 @@ import { foot } from './feet.ts';
 import { glove } from './gloves.ts';
 import { hair } from './hair.ts';
 import { cap, goggles, headband, headcloth, helmet, schoolHat, winBand, type Hat } from './hats.ts';
-import { Batch, Roll, advance, ball, box, brew, chase, cyl, lathe, pill, ring, rush, snapshot, tube, type Work } from './kit.ts';
+import { Batch, Roll, advance, ball, box, brew, chase, cyl, lathe, pill, ring, rush, snapshot, studio as backdrop, tube, type Work } from './kit.ts';
 import { hips, legSit, legWalk, legsStand, skirtsOn } from './legs.ts';
 import { glasses, type Bodies, type Half, type Outfit } from './outfit.ts';
 import { Shrimp } from './shrimp.ts';
@@ -784,6 +785,57 @@ export function* portrait(renderer: THREE.WebGLRenderer, who: PersonId | Look, s
         if (turn === mine) turn = null;
     }
 }
+
+/** 圖鑑裡自己釣到的那一張：兩手捧著那隻，越重看起來越大 */
+export function* trophy(renderer: THREE.WebGLRenderer, env: THREE.Texture, { species, g, color }: Catch, look: Look, size: number): Work<Promise<string>> {
+    const mine = { ahead: true };
+    try {
+        yield* seat(mine, look, TROPHY.face);
+        const shrimp = new Shrimp(species, g, color);
+        yield;
+        // 做蝦的那一格可能有人插隊換了衣服
+        yield* seat(mine, look, TROPHY.face);
+        const { person } = me!;
+        const scene = booth(env);
+        scene.add(person.root, shrimp.root);
+        person.root.rotation.y = 0;
+        const top = person.top(new THREE.Vector3()).y;
+        const cam = new THREE.PerspectiveCamera(TROPHY.fov, 1, 0.1, 10);
+        cam.position.set(0, top - TROPHY.down, TROPHY.dist);
+        const scale = Math.min(TROPHY.most, shrimp.root.scale.x * TROPHY.grow);
+        shrimp.root.scale.setScalar(scale);
+        shrimp.pose(0.16);
+        if (species !== 'marble') shrimp.brandish();
+        shrimp.root.rotation.set(0.1, TROPHY.turn, 0, 'YXZ');
+        const at = new THREE.Vector3(0, top - TROPHY.chest, TROPHY.out);
+        shrimp.root.position.copy(at).addScaledVector(ALONG, -scale * 0.2);
+        // 手在頭的下面和肚子下面
+        const under = at.y - scale * 0.13;
+        person.reach(0, new THREE.Vector3(-scale * 0.44, under, at.z - 0.015));
+        person.reach(1, new THREE.Vector3(scale * 0.14, under, at.z - 0.015));
+        person.cheer(cam.position, 9);
+        for (let i = 0; i < 12; i++) person.tick(0.1, 0.2, false);
+        const shot = snapshot(renderer, scene, cam, size);
+        scene.remove(person.root, shrimp.root);
+        // 大頭照也是拍這個人，手和頭要放回去
+        person.calm();
+        for (const i of [0, 1] as const) person.reach(i, null);
+        person.watch(new THREE.Vector3(0, 0, 5), 9);
+        for (let i = 0; i < 12; i++) person.tick(0.1, 0.2, false);
+        lastPrey.get(shrimp.clear)?.dispose();
+        lastPrey.set(shrimp.clear, shrimp);
+        return shot;
+    } finally {
+        if (turn === mine) turn = null;
+    }
+}
+const TROPHY = { face: 384, fov: 27, dist: 1.95, down: 0.39, chest: 0.6, out: 0.33, turn: 1.02, grow: 1.55, most: 0.44 } as const;
+/** 蝦頭朝哪邊 */
+const ALONG = new THREE.Vector3(1, 0, 0);
+let stage: THREE.Scene | null = null;
+const booth = (env: THREE.Texture) => (stage ??= backdrop(env));
+/** 實心、半透明各留一隻到下一張拍完，顯示卡才不會把畫法丟掉 */
+const lastPrey = new Map<boolean, Shrimp>();
 
 /** 挑造型的那一整排照片。做衣服、捏人、拍照各算一步 */
 export class Album {

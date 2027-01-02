@@ -4,7 +4,7 @@ import {
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
-import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type NpcId, type Prize, type Save } from '../engine/game.ts';
+import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type NpcId, type Prize, type Save, type Snap } from '../engine/game.ts';
 import { ALL_THINGS, FEASTS, STAKES, TRADES, WAY_IDS, isSnack, isThing, lacking, pickAsker, skinKey } from '../engine/ways.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 import { SEATS } from '../engine/pool.ts';
@@ -95,11 +95,19 @@ export function cleanSave(raw: unknown): Save | null {
     const bait = known(BAITS, s.bait) ?? base.bait;
     const sipDrink = known(DRINKS, sip.drink);
     const dex: Save['dex'] = {};
+    const looks = Array.isArray(s.looks) ? s.looks.slice(0, SPECIES.length * 2).map((look) => cleanMe({ look }).look) : [];
     for (const { id } of SPECIES) {
         const e = obj(obj(s.dex)[id]);
         const count = Math.floor(num(e.count, 0));
         const colors = COLORFUL.includes(id) && Array.isArray(e.colors) ? COLORS.map((c) => c.id).filter((c) => (e.colors as unknown[]).includes(c)) : [];
-        if (count > 0) dex[id] = { count, bestG: num(e.bestG, 0), ...(colors.length && { colors }) };
+        const snap = (raw: unknown): Snap | undefined => {
+            const x = obj(raw);
+            const color = COLORFUL.includes(id) ? known(COLORS, x.color) : undefined;
+            const look = num(x.look, -1, -1);
+            return looks[look] && num(x.g, 0) > 0 ? { g: num(x.g, 0, 0, 5000), ...(color && { color }), at: num(x.at, 0, 0, 8.64e15), look } : undefined;
+        };
+        const [first, top] = [snap(e.first), snap(e.best)];
+        if (count > 0) dex[id] = { count, bestG: num(e.bestG, 0), ...(colors.length && { colors }), ...(first && { first }), ...(top && { best: top }) };
     }
     const caught = (c: unknown): Save['net'] => {
         const species = known<SpeciesId>(SPECIES, obj(c).species);
@@ -130,6 +138,7 @@ export function cleanSave(raw: unknown): Save | null {
         // 舊存檔已經用過烤蝦台了，不收回來
         grillOpen: typeof s.grillOpen === 'boolean' ? s.grillOpen : num(stats.caught, 0) > 0,
         dex,
+        looks,
         trip: { g: num(trip.g, 0), count: num(trip.count, 0) },
         window: { ms: num(window.ms, 0), g: num(window.g, 0), count: num(window.count, 0), ribbons: Math.floor(num(window.ribbons, 0, 0, 3)), top: caught(window.top)[0] ?? null, before: num(window.before, num(best.g, 0)) },
         hours: Array.isArray(s.hours) ? s.hours.map((n) => num(n, 0)).slice(-HOURS_KEPT) : [],
