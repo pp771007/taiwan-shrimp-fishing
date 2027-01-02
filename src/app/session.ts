@@ -24,7 +24,7 @@ import { feastOf } from '../world/almanac.ts';
 import { honors } from '../ui/text.ts';
 import { keepPrint, prints } from './attic.ts';
 import { Darkroom, type Shoot } from './darkroom.ts';
-import { ASKS, BETS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, type BossCue, type Cue } from './lines.ts';
+import { ASKS, BETS, BOSS, HINTS, LINES, NPC_NAMES, POUR_SHOUTS, SCOLDS, type BossCue, type Cue } from './lines.ts';
 import { readSave, writeSave } from './save.ts';
 import { buzz, settings } from './settings.ts';
 import { TapGuard } from './tap-guard.ts';
@@ -99,6 +99,12 @@ export interface Finale {
     /** 輸贏蓋上去了 */
     sealed: boolean;
 }
+/** 誰被你的線煩到，正在唸你。`moves`：唸完會走去別的位子 */
+export interface Scold {
+    id: NpcId;
+    text: string;
+    moves: boolean;
+}
 /** 示範的手在浮標旁邊做什麼 */
 export type Guide = 'drag' | 'hold' | 'release';
 
@@ -142,6 +148,8 @@ const EXTRA_SEAL_S = 1.8;
 const FINALE_S = { duel: 4, race: 5 } as const;
 /** 蓋完這麼久才點得掉：正在點浮標的手指停不下來 */
 const FINALE_MIN_S = 0.5;
+/** 唸人：鏡頭轉過去、他站起來多久才開口；走開的背影看多久 */
+const SCOLD_S = { rise: 1.15, sit: 0.75, leave: 1.5 } as const;
 /** 最後幾秒，一秒響一下 */
 const TOCK_S = 5;
 /** 磅秤的數字跳多久：普通的要比收網子快；值得慶祝的慢慢來 */
@@ -199,6 +207,8 @@ export class Session {
     readonly card = shallowRef<Card | null>(null);
     readonly finale = shallowRef<Finale | null>(null);
     private finaleS = 0;
+    readonly scold = shallowRef<Scold | null>(null);
+    private scoldS = 0;
     /** 加賽的規則還要停幾秒 */
     private ruleS = 0;
     /** 比完那一刻單子也到了：等看完輸贏再結帳 */
@@ -258,6 +268,7 @@ export class Session {
         this.world = new World(canvas, this.game);
         this.world.setGame(this.game);
         this.world.onPour = (stage, nth) => this.pour(stage, nth);
+        this.world.onSettled = (id) => this.game.settled(id);
         this.world.onKick = (might) => {
             this.audio.play('kick');
             buzz(Math.round(18 * might));
@@ -363,6 +374,7 @@ export class Session {
         this.game.tick(dt * 1000 * this.speed());
         if (this.tocks < tockBefore) this.audio.play('tock');
         this.playFinale(dt);
+        this.playScold(dt);
         this.ruleS -= dt;
         this.sinceGo += dt;
         for (const e of this.game.drain()) {
@@ -483,6 +495,40 @@ export class Session {
         if (match.won) this.syncMe();
         this.push({ kind: 'matchEnd', match });
     }
+    /** 你的線一直跨過去，他受不了了：轉頭看他唸一句，時間停著。有獎沒領、老闆在倒蝦的時候先等一下 */
+    private playScold(dt: number): void {
+        const { value: now } = this.scold;
+        if (!now) {
+            const id = this.screen.value === 'fish' && this.idle && !this.covered && !this.owed && !this.flights.value.length && !this.hourSlip && !this.world.bossOut ? this.game.fedUp : null;
+            if (!id) return;
+            const { nth, to } = this.game.scold(id);
+            this.bubble.value = this.shout.value = null;
+            this.scoldS = 0;
+            this.scold.value = { id, text: SCOLDS[id][nth % SCOLDS[id].length]!, moves: to !== null };
+            this.world.faceScold(id, to);
+            this.persist();
+            return;
+        }
+        const was = this.scoldS;
+        this.scoldS += dt;
+        const from = now.moves ? SCOLD_S.rise : SCOLD_S.sit;
+        const till = from + bubbleMs(now.text) / 1000;
+        const passes = (at: number) => was < at && this.scoldS >= at;
+        if (passes(from)) this.speak(now.id, now.text);
+        if (passes(till)) this.world.sendOff();
+        if (this.scoldS >= till + (now.moves ? SCOLD_S.leave : 0.2)) this.closeScold();
+    }
+    /** 點一下就不聽了，他自己會走 */
+    skipScold(): void {
+        if (this.scoldS >= FINALE_MIN_S) this.closeScold();
+    }
+    private closeScold(): void {
+        if (!this.scold.value) return;
+        this.scold.value = null;
+        this.bubble.value = null;
+        this.world.sendOff();
+        this.world.faceDuel(null);
+    }
     private settleTicket(hour: HourResult): void {
         // 先領獎再算錢：領完可能就夠續一小時了
         for (const prize of this.game.save.prizes) this.push({ kind: 'prize', prize, key: ++this.key });
@@ -491,7 +537,7 @@ export class Session {
 
     private speed(): number {
         // 看輸贏的時候時間停著，跟看戰利品一樣
-        if (this.finale.value || this.ruling) return 0;
+        if (this.finale.value || this.scold.value || this.ruling) return 0;
         if (this.screen.value !== 'fish' || this.game.match) return 1;
         const { value: guide } = this.guide;
         if (this.wowLeft > 0) return SLOW_TWO;
@@ -585,7 +631,7 @@ export class Session {
     /** 手上沒事：線不在水裡、沒在瞄、老闆沒在倒蝦；或是人在店裡、在櫃台 */
     private get idle(): boolean {
         const at = this.screen.value;
-        if (this.finale.value) return false;
+        if (this.finale.value || this.scold.value) return false;
         return at === 'fish' ? this.game.fishing.phase === 'ready' && !this.world.aiming && !this.world.pouring : at === 'seats' || (at === 'counter' && !this.dealing.value);
     }
     /** 磅單等手上沒事才遞：不蓋住浮標，也不打斷正在瞄的那一竿。等不到就離開座位的，人在店裡或櫃台再給 */
@@ -737,6 +783,10 @@ export class Session {
                 this.yell('線被剪斷了', 'bad', '往下鑽就要快按');
                 this.showAgain('strike');
                 audio.play('burst');
+                break;
+            case 'knock':
+                audio.play('knock');
+                buzz([25, 90, 25]);
                 break;
             case 'noodle': this.yell('炒米粉', 'bad', '跟隔壁的線纏住了'); audio.play('tangle'); break;
             case 'stock':
@@ -920,7 +970,7 @@ export class Session {
     }
     /** 沒有人在講話，而且講了不會吵到看浮標的人 */
     private get quiet(): boolean {
-        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !this.game.match?.done && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
+        return CHATTY.includes(this.screen.value) && !this.bubble.value && !this.finale.value && !this.scold.value && !this.game.match?.done && !(this.screen.value === 'fish' && this.watching && !this.world.pouring);
     }
     /** 有人喊沒蝦、喊垃圾車來了，老闆或旁邊的人回一句 */
     private retort(to: Bubble['who'], cue: Cue, boss: BossCue): void {
@@ -998,6 +1048,7 @@ export class Session {
 
     private go(screen: Screen): void {
         this.closeFinale();
+        this.closeScold();
         this.screen.value = screen;
         this.sinceGo = 0;
         this.sheet.value = null;

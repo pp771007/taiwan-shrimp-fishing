@@ -9,7 +9,7 @@ import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.
 import { GRILL_ROOM } from './grill.ts';
 import { CLOSET, PLAIN, wearKey, type Look, type Me, type Way, type Wear, type WearKind } from './look.ts';
 import { WAITS, WAY_IDS, feastReady, lacking, offers, spotted, stakes, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
-import { Pool, SEATS, clampCast, reachOf, type Seat } from './pool.ts';
+import { Pool, SEATS, clampCast, crosses, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
 export const SAVE_VERSION = 1;
@@ -92,6 +92,8 @@ export interface Save {
     askFrom: number;
     /** 還沒領的獎，先拿到的在前面 */
     prizes: Prize[];
+    /** 跨到別人的線，被誰唸過幾次：下次換一句 */
+    scolds: Partial<Record<NpcId, number>>;
 }
 
 /** 一個還沒領的獎：第一次釣到變色的、雙弓、彩帶蝦、贏了隔壁、贏過榜上第幾個人、蝦王賽冠軍、第一次釣到鎮店蝦、成就 */
@@ -217,6 +219,7 @@ export function newSave(): Save {
         askFrom: TRADE_FROM_CAUGHT,
         clawPlays: 0,
         prizes: [],
+        scolds: {},
     };
 }
 
@@ -232,6 +235,8 @@ export interface Npc {
     nextMs: number;
     /** 正在拉蝦 */
     pullingMs: number;
+    /** 站起來換位子，還沒坐下：線不在水裡。坐下了會提早歸零 */
+    upMs: number;
 }
 
 export type GameEvent =
@@ -254,6 +259,8 @@ export type GameEvent =
     | { type: 'duelWon' | 'duelLost' | 'duelDraw'; id: NpcId; mine: number; theirs: number; /** 哨音一響就比完了 */ atWhistle: boolean; /** 加賽分出來的 */ extra: boolean }
     | { type: 'rankUp'; rank: number }
     | { type: 'npc'; id: NpcId }
+    /** 剛剛那一竿跨在他的線上，收回來敲到他的竿子 */
+    | { type: 'knock'; id: NpcId }
     | { type: 'blackout'; on: boolean };
 
 export interface Match {
@@ -317,6 +324,14 @@ const NPC_EVERY: Record<NpcId, readonly [number, number]> = {
     chef: [19_000, 36_000],
 };
 const NPC_PULL_MS = 3200;
+/** 跨到同一個人的線幾次，他就受不了 */
+const FED_UP = 2;
+/** 不搬的人：阿土伯永遠坐同一張，情侶要坐隔壁 */
+const STAYS: readonly NpcId[] = ['uncle', 'him', 'her'];
+/** 走過去坐下最久多久 */
+const MOVE_MS = 30_000;
+/** 搬去的位子離玩家至少幾公尺：坐隔壁等一下又會跨到 */
+const APART_M = 2.6;
 /** 招牌正下方那張 */
 const UNCLE_SEAT = 9;
 /** 下竿離別人的浮標這麼近會炒米粉 */
@@ -354,6 +369,10 @@ export class Game {
     private warned = false;
     private out: GameEvent[] = [];
     private readonly rng: Rng;
+    /** 這一竿跨在誰的線上；這張單跨過每個人幾次、有沒有人唸過了 */
+    private crossing: NpcId | null = null;
+    private readonly knocks = new Map<NpcId, number>();
+    private scolded = false;
 
     constructor(save: Save, seed: number) {
         this.save = save;
@@ -657,6 +676,7 @@ export class Game {
     sit(id: number): boolean {
         if (this.npcs.some((n) => n.seat.id === id)) return false;
         this.save.seat = id;
+        this.crossing = null;
         this.fishing.leave();
         return true;
     }
@@ -676,6 +696,7 @@ export class Game {
         if (!this.isFishing) return false;
         if (!this.fishing.cast(x, z)) return false;
         this.save.stats.casts++;
+        this.crossing = this.over(this.fishing.spot);
         return true;
     }
 
@@ -684,6 +705,55 @@ export class Game {
         this.keep(got, this.save, this.out, this.match);
         if (this.duel?.on && got.length) this.scoreDuel('mine', got.length);
         return got;
+    }
+
+    // ------ 跨到別人的線
+
+    /** 線下在這裡，會從誰的線上面跨過去。兩邊都當作從椅子直直到浮標 */
+    private over(spot: { x: number; z: number }): NpcId | null {
+        const me = this.seat!;
+        return this.npcs.find((n) => n.pullingMs <= 0 && n.upMs <= 0 && crosses(me, spot, n.seat, n.spot))?.id ?? null;
+    }
+    /** 線收回來的時候敲一下 */
+    private knock(): void {
+        const { crossing: id } = this;
+        if (!id || this.fishing.phase !== 'ready') return;
+        this.crossing = null;
+        this.knocks.set(id, (this.knocks.get(id) ?? 0) + 1);
+        this.out.push({ type: 'knock', id });
+    }
+    private calmDown(): void {
+        this.crossing = null;
+        this.knocks.clear();
+        this.scolded = false;
+    }
+    /** 誰受不了了。一張單最多一個，比賽、有人來下戰帖、停電的時候都不算 */
+    get fedUp(): NpcId | null {
+        if (this.scolded || this.match || this.duel || this.blackoutMs > 0 || !this.isFishing || this.fishing.phase !== 'ready') return null;
+        return this.npcs.find((n) => n.pullingMs <= 0 && (this.knocks.get(n.id) ?? 0) >= FED_UP)?.id ?? null;
+    }
+    /** 他開口唸人。`nth`：以前被他唸過幾次；`to`：要搬去哪，不搬是 `null` */
+    scold(id: NpcId): { nth: number; to: Seat | null } {
+        const { save } = this;
+        const n = this.npcs.find((k) => k.id === id)!;
+        const nth = save.scolds[id] ?? 0;
+        save.scolds[id] = nth + 1;
+        this.scolded = true;
+        const to = STAYS.includes(id) ? null : this.elsewhere();
+        if (to) Object.assign(n, { seat: to, spot: this.npcSpot(to), nextMs: this.nextPull(id), upMs: MOVE_MS });
+        return { nth, to };
+    }
+    /** 搬到玩家抬頭看得到的空位：越正對面越好，前兩名挑一個 */
+    private elsewhere(): Seat | null {
+        const me = this.seat!;
+        const off = (s: Seat) => Math.abs(Math.atan2((s.x - me.x) * Math.cos(me.yaw) - (s.z - me.z) * Math.sin(me.yaw), -(s.x - me.x) * Math.sin(me.yaw) - (s.z - me.z) * Math.cos(me.yaw)));
+        const free = SEATS.filter((s) => s.id !== me.id && !this.npcs.some((n) => n.seat.id === s.id) && Math.hypot(s.x - me.x, s.z - me.z) >= APART_M);
+        return free.length ? this.rng.pick(free.sort((a, b) => off(a) - off(b)).slice(0, 2)) : null;
+    }
+    /** 走到了，坐下 */
+    settled(id: NpcId): void {
+        const n = this.npcs.find((k) => k.id === id);
+        if (n) n.upMs = 0;
     }
 
     // ------ 跟鄰座比一場
@@ -700,7 +770,7 @@ export class Game {
         const { save } = this;
         this.duelAt = Infinity;
         if (save.ticketMs < DUEL_ASK_MS + DUEL_MS + DUEL_EXTRA_MS) return;
-        const here = (id: NpcId) => this.npcs.some((n) => n.id === id);
+        const here = (id: NpcId) => this.npcs.some((n) => n.id === id && n.upMs <= 0);
         // 東西還沒被你贏走的先來，名次爬得快的人才不會錯過前面那幾個
         const bets = stakes(save).filter((t) => here(t.who));
         const able = bets.length ? bets.map((t) => t.who) : DUEL_BY_RANK[Math.min(save.rank, DUEL_BY_RANK.length - 1)]!.filter(here);
@@ -843,6 +913,7 @@ export class Game {
         if (!this.isFishing) return;
         this.fishing.tick(ms);
         this.absorb();
+        this.knock();
         // 看戰利品的時候時間停著
         if (this.fishing.phase === 'landed') return;
         const { save } = this;
@@ -1054,6 +1125,8 @@ export class Game {
                 if (this.late) stats.night++;
             }
             if (e.type === 'noodle') {
+                // 已經纏成一團，不用再敲
+                this.crossing = null;
                 stats.noodles++;
                 this.award(this.save);
             }
@@ -1095,7 +1168,7 @@ export class Game {
 
     /** 丟這裡會跟別人的線纏在一起：他正在拉蝦的話線不在水裡 */
     snags(x: number, z: number): boolean {
-        return this.npcs.some((n) => n.pullingMs <= 0 && Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M);
+        return this.npcs.some((n) => n.pullingMs <= 0 && n.upMs <= 0 && Math.hypot(n.spot.x - x, n.spot.z - z) < NOODLE_M);
     }
 
     private lure(): SpeciesId | null {
@@ -1133,7 +1206,8 @@ export class Game {
         const { save } = this;
         const guests = !this.match && save.ways.includes('trade') ? offers(save).map((t) => t.who).filter((id) => id === 'teacher' || id === 'chef') : [];
         for (const id of [...others, ...guests]) list.push([id, take(free().id)]);
-        this.npcs = list.map(([id, seat]) => ({ id, seat, spot: this.npcSpot(seat), nextMs: this.rng.range(...NPC_EVERY[id]) * 0.6, pullingMs: 0 }));
+        this.npcs = list.map(([id, seat]) => ({ id, seat, spot: this.npcSpot(seat), nextMs: this.rng.range(...NPC_EVERY[id]) * 0.6, pullingMs: 0, upMs: 0 }));
+        this.calmDown();
     }
 
     private npcSpot(seat: Seat): { x: number; z: number } {
@@ -1154,6 +1228,10 @@ export class Game {
     }
     private tickNpcs(ms: number): void {
         for (const n of this.npcs) {
+            if (n.upMs > 0) {
+                n.upMs -= ms;
+                continue;
+            }
             // 你在看戰利品，跟你比的那個人也等一下
             if (this.duel?.on && this.duel.id === n.id && this.fishing.phase === 'landed') continue;
             if (n.pullingMs > 0) {

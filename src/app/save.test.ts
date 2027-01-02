@@ -103,6 +103,11 @@ describe('帶走與放入存檔', () => {
         expect([cleanName(unseen), cleanName(`${unseen}阿 ${unseen} 蝦`), cleanName(kin.repeat(9))]).toEqual(['', '阿 蝦', kin.repeat(6)]);
     });
 
+    it('以前沒有記被誰唸過，從零開始；記過的留著', () => {
+        expect(cleanSave({ ...newSave(), scolds: undefined })!.scolds).toEqual({});
+        expect(cleanSave({ ...newSave(), scolds: { pro: 2, kid: 'x', ghost: 5 } })!.scolds).toEqual({ pro: 2 });
+    });
+
     it('欄位壞掉的存檔不會讓金幣變成怪數字', () => {
         const save = cleanSave({ ...newSave(), coins: 'abc', rank: 99, bait: 'nope', net: [{ species: 'ghost', g: 5 }] });
         expect(save?.coins ?? 0).toSatisfy((n: number) => Number.isFinite(n) && n >= 0);

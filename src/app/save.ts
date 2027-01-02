@@ -4,10 +4,11 @@ import {
     type BaitId, type DrinkId, type SpeciesId,
 } from '../engine/balance.ts';
 import { DEEDS, FLAIR, FLAIR_KINDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair } from '../engine/deeds.ts';
-import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type Prize, type Save } from '../engine/game.ts';
+import { HOURS_KEPT, RIBBON_COINS, SAVE_VERSION, newSave, type NpcId, type Prize, type Save } from '../engine/game.ts';
 import { ALL_THINGS, FEASTS, STAKES, TRADES, WAY_IDS, isSnack, isThing, lacking, pickAsker, skinKey } from '../engine/ways.ts';
 import { CLOSET, cleanMe, wearKey, type Wear, type WearKind } from '../engine/look.ts';
 import { SEATS } from '../engine/pool.ts';
+import { SCOLDS } from './lines.ts';
 
 const KEY = 'taiwan-shrimp-fishing/save';
 const CODE_HEAD = 'SHRIMP1.';
@@ -166,6 +167,10 @@ export function cleanSave(raw: unknown): Save | null {
         clawPaid: Math.floor(num(s.clawPaid, 0, 0, CLAW.sure)),
         clawPlays: Math.floor(num(s.clawPlays, 0, 0, 1e6)),
         prizes: Array.isArray(s.prizes) ? s.prizes.flatMap(prize) : [],
+        scolds: Object.fromEntries((Object.keys(SCOLDS) as NpcId[]).flatMap((id) => {
+            const n = Math.floor(num(obj(s.scolds)[id], 0, 0, 1e6));
+            return n ? [[id, n]] : [];
+        })),
     };
     if (s.askFrom === undefined && save.ways.includes('trade')) save.asker = pickAsker(save);
     cashCard(save, s);

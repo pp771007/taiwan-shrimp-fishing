@@ -234,6 +234,16 @@ const PREY_SCALE = 1.25;
 /** 拉著的時候竿子往旁邊斜幾弧度，蝦才不會掛在他臉前面 */
 const PULL_LEAN = 0.24;
 
+/** 兩隻手各舉成什麼樣子：往前舉幾弧度、往外張幾弧度。0 是他的右手 */
+export type Gesture = (t: number) => readonly [readonly [number, number], readonly [number, number]];
+/** 釣蝦場的公用竿，握把在原點、竿尾朝上 */
+export function poleStick(): THREE.Group {
+    const rod = new Batch();
+    rod.add(cyl(0.004, 0.0115, 1.42, 8), '#2d2d33', { y: 0.69 }, 'plastic');
+    rod.add(cyl(0.0155, 0.0155, 0.2, 10), '#b98a5a');
+    return rod.build(false);
+}
+
 /** 脖子最多轉這麼多 */
 const HEED = 1.25;
 
@@ -288,6 +298,16 @@ export class Person {
     /** 側身：上半身轉幾弧度，腳和臉還是朝著走的方向 */
     turn = 0;
     private stride = 0;
+    /** 走路的人手上在比什麼；`null` 是跟著腳步擺 */
+    gesture: Gesture | null = null;
+    private readonly posed = [0, 0];
+    /** 腿彎到剩幾成長：正要站起來、正要坐下 */
+    knees = 1;
+    /** 坐著的人在唸：拿竿子點著講 */
+    private readonly held: [number, number][] = [[0, 0], [0, 0]];
+    private age = 0;
+    private gripe = 0;
+    private tapping = 0;
     /** 穿窄裙子步子小 */
     private gait = 1;
     private step = 0;
@@ -541,8 +561,13 @@ export class Person {
         this.joy = 0;
         this.sorry = secs;
     }
+    /** 坐著唸人：看著你，竿子跟著一點一點 */
+    grumble(at: THREE.Vector3, secs: number): void {
+        this.watch(at, secs);
+        this.gripe = secs;
+    }
     calm(): void {
-        this.joy = this.proud = this.sorry = 0;
+        this.joy = this.proud = this.sorry = this.gripe = 0;
     }
 
     tick(dt: number, t: number, pulling: boolean): void {
@@ -553,6 +578,8 @@ export class Person {
         this.sorry = Math.max(0, this.sorry - dt);
         this.raise = chase(this.raise, this.proud > 0 ? 1 : 0, 9, dt);
         this.droop = chase(this.droop, this.sorry > 0 ? 1 : 0, 5, dt);
+        this.gripe = Math.max(0, this.gripe - dt);
+        this.tapping = chase(this.tapping, this.gripe > 0 ? 1 : 0, 7, dt);
         this.torso.position.y = this.waist + Math.abs(Math.sin(p * 8)) * 0.045 * this.glee;
         this.pull = chase(this.pull, pulling ? 1 : 0, pulling ? 7 : 4, dt);
         this.nextLook -= dt;
@@ -573,7 +600,7 @@ export class Person {
         this.head.rotation.x += this.droop * 0.34;
         this.head.rotation.y += this.droop * Math.sin(t * 5) * 0.2;
         this.torso.rotation.x = 0.05 + this.lean - this.pull * 0.13 + this.droop * 0.2 - this.raise * 0.06;
-        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.56 + Math.sin(t * 11) * 0.14) * (1 - this.pull * 0.8) - this.droop * 0.1;
+        this.arms.rotation.x = -this.pull * 0.42 + Math.sin(p * 0.9) * 0.008 - this.raise * (0.56 + Math.sin(t * 11) * 0.14) * (1 - this.pull * 0.8) - this.droop * 0.1 - this.tapping * (0.2 + Math.abs(Math.sin(t * 7)) * 0.16);
         // 竿子往旁邊斜，才不會擋在他臉前面。掛著蝦的少斜、少舉一點，不然蝦會跑出畫面
         this.pole.rotation.y = this.raise * (0.68 - this.pull * 0.38 + Math.sin(t * 5.5) * (0.12 - this.pull * 0.08)) + this.pull * (1 - this.raise) * PULL_LEAN;
         // 手上沒竿子的才舉得起來
@@ -635,10 +662,20 @@ export class Person {
             leg.position.set(side * cos, HIP_Y, side * sin);
             leg.rotation.set(swing * SWING.leg * this.gait * (i ? -1 : 1), -turn, 0, 'YXZ');
         });
-        limbs.arms.forEach((arm, i) => (arm.rotation.x = swing * SWING.arm * (i ? 1 : -1)));
+        const pose = this.gesture?.(this.age);
+        this.age += dt;
+        limbs.arms.forEach((arm, i) => {
+            const [lift, out] = pose?.[i] ?? [0, 0];
+            const k = (this.posed[i] = chase(this.posed[i]!, pose ? 1 : 0, 10, dt));
+            this.held[i]![0] = chase(this.held[i]![0], lift, 16, dt);
+            this.held[i]![1] = chase(this.held[i]![1], out, 16, dt);
+            arm.rotation.x = swing * SWING.arm * (i ? 1 : -1) * (1 - k) - this.held[i]![0];
+            arm.rotation.z = this.held[i]![1] * (i ? 1 : -1);
+        });
+        for (const leg of limbs.legs) leg.scale.y = this.knees;
         // 兩腳併攏的時候最高，張開的時候身體低一點，腳底才踩得到地
-        torso.position.y = this.waist - (1 - Math.cos(swing * SWING.leg * this.gait)) * 0.42;
-        torso.rotation.set(0.05 * this.stride * cos, turn, swing * 0.035);
+        torso.position.y = this.waist - (1 - Math.cos(swing * SWING.leg * this.gait)) * 0.42 - (1 - this.knees) * (this.waist + HIP_Y * torso.scale.y - FLOOR_Y);
+        torso.rotation.set(0.05 * this.stride * cos + this.lean, turn, swing * 0.035);
         this.head.rotation.x -= 0.12;
         this.head.rotation.y -= turn;
     }

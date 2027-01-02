@@ -15,7 +15,7 @@ import Words from './Words.vue';
 import { clock, jin, rivalFaces } from './text.ts';
 
 const s = useSession();
-const { g, card, finale } = s;
+const { g, card, finale, scold } = s;
 const LOW_MS = 50_000;
 const FLY_MS = 480;
 /** 兩行字，第一次看到的人讀得完：中文字幕一秒最多九個字，再加上眼睛轉過去的時間 */
@@ -91,7 +91,7 @@ const watching = computed(() => g.value && s.watching && !finale.value);
             </div>
             <RaceBar v-if="race" :rows="race" :late="late" :calm="watching" />
             <DuelBar v-else-if="pk" v-bind="pk" :calm="watching" />
-            <div v-else-if="rival && !finale && !g.match" class="goal next" :class="{ telling }">
+            <div v-else-if="rival && !finale && !scold && !g.match" class="goal next" :class="{ telling }">
                 <span class="faces"><img v-for="f in rivalFaces(rival.id)" :key="f" :src="s.face(f)" alt="" /></span>
                 <div>
                     <p class="now">這小時 <b ref="num">{{ shown }}</b> 克</p>
@@ -102,7 +102,7 @@ const watching = computed(() => g.value && s.watching && !finale.value);
         </div>
 
         <Transition name="fade">
-            <div v-if="settled && !card && !fighting && !finale" class="tools">
+            <div v-if="settled && !card && !fighting && !finale && !scold" class="tools">
                 <button class="cell" @click="s.sheet.value = 'net'"><Icon name="net" /><span class="tape">蝦網</span><span v-if="g.save.net.length" class="count">{{ g.save.net.length }}</span></button>
                 <button class="cell" @click="s.sheet.value = 'gear'"><Icon name="rod" /><span class="tape">裝備</span><span class="count bait"><Icon :name="`bait:${g.save.bait}`" /><template v-if="uses">{{ uses }}</template></span></button>
                 <button v-if="g.save.sip || drinks" class="cell" data-bag="drink" @click="s.sheet.value = 'drinks'">

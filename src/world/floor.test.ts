@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { SEATS } from '../engine/pool.ts';
-import { LOADED_M, POUR_SPOTS, START, blocked, clear, route, standBehind, step } from './floor.ts';
+import { LOADED_M, POUR_SPOTS, START, blocked, clear, route, seatWay, standBehind, step } from './floor.ts';
 import { ROOM } from './layout.ts';
 
 test('地上點哪裡都走得過去，點到擋住的地方就走到旁邊', () => {
@@ -42,4 +42,15 @@ test('沿著走道走勾到椅子的角，自己閃過去；正面頂著椅子�
     const behind = push({ x: seat.x + 0.05, z: seat.z + 0.8 }, 0, -1, true);
     expect(behind.x).toBeCloseTo(seat.x + 0.05);
     expect(blocked(behind.x, behind.z)).toBe(false);
+});
+
+test('客人從哪張椅子都走得去坐別張，離開椅子以後不穿過東西', () => {
+    for (const from of SEATS) {
+        for (const to of SEATS) {
+            if (from === to) continue;
+            const way = seatWay(from, to);
+            expect(way.length, `${from.id + 1} 號到 ${to.id + 1} 號`).toBeGreaterThan(4);
+            for (const p of way.slice(2, -2)) expect(blocked(p.x, p.z), `${from.id + 1} 號到 ${to.id + 1} 號`).toBe(false);
+        }
+    }
 });

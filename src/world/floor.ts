@@ -40,6 +40,31 @@ export const START: Spot = { x: -1.9, z: -3.6 };
 const BEHIND_M = 0.4;
 export const standBehind = (s: Seat): Spot => ({ x: s.x + Math.sin(s.yaw) * BEHIND_M, z: s.z + Math.cos(s.yaw) * BEHIND_M });
 
+/** 客人站起來的地方：椅子跟池邊中間；從椅子旁邊繞出來，離椅子多遠 */
+const RISE = { front: 0.22, beside: 0.46, back: 0.42 };
+/** 站起來的地方，和左右兩條繞到椅子後面的路 */
+function exits(s: Seat): { front: Spot; ways: [Spot, Spot][] } {
+    const [bx, bz] = [Math.sin(s.yaw), Math.cos(s.yaw)];
+    const at = (back: number, aside: number): Spot => ({ x: s.x + bx * back + bz * aside, z: s.z + bz * back - bx * aside });
+    const ways = [-1, 1].map((side): [Spot, Spot] => [at(-RISE.front, side * RISE.beside), at(RISE.back, side * RISE.beside)]);
+    return { front: at(-RISE.front, 0), ways: ways.filter(([, out]) => !blocked(out.x, out.z)) };
+}
+/** 客人從這張椅子走去坐那張：第一點是站起來的地方，最後一點是坐下之前站的地方 */
+export function seatWay(from: Seat, to: Seat): Spot[] {
+    const [a, b] = [exits(from), exits(to)];
+    let best: { way: Spot[]; far: number } = { way: [], far: Infinity };
+    for (const [side, out] of a.ways) {
+        for (const [beside, back] of b.ways) {
+            const floor = route(out, back);
+            if (!floor.length) continue;
+            const way = [a.front, side, out, ...floor, beside, b.front];
+            const far = way.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - way[i - 1]!.x, p.z - way[i - 1]!.z) : 0), 0);
+            if (far < best.far) best = { way, far };
+        }
+    }
+    return best.way;
+}
+
 /** 老闆放蝦站的地方：兩張椅子中間，臉朝池子（`yaw`），往旁邊偏一點甩（`lean`） */
 export interface PourSpot extends Spot {
     yaw: number;
