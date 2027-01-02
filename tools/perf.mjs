@@ -1,4 +1,4 @@
-// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 走路 → 照鏡子 → 走到夾娃娃機 → 坐下 → 客人換位子 → 放蝦 → 下竿 → 上岸。有一段不夠順就以 1 結束。
+// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 走路 → 照鏡子 → 看門外下雨 → 走到夾娃娃機 → 坐下 → 客人換位子 → 放蝦 → 下竿 → 上岸。有一段不夠順就以 1 結束。
 // 用法：npm run perf。playwright 不在這個專案裡，裝在上一層資料夾；沒有的話 npm i --no-save playwright
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -21,6 +21,12 @@ const STEPS = [
     }],
     ['照鏡子', () => {
         window.session.world.stroll.yaw = 0.1;
+    }],
+    // 站在門口看外面下最大的雨
+    ['看雨', () => {
+        window.session.rain = () => 1;
+        window.session.world.stroll.go({ x: 0, z: 2.6 });
+        window.session.world.stroll.yaw = Math.PI;
     }],
     // 盒子上的照片這時候才一張一張洗
     ['娃娃機', () => window.session.toClaw()],
