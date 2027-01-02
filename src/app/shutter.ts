@@ -2,12 +2,12 @@
 
 /** 抓檔案佔整條的多少：跟 `index.html` 裡的一樣 */
 const FILES = 0.2;
-/** 每一步大約佔多久 */
-const STEPS = { shop: 32, brew: 8, paint: 30, plate: 5, booth: 5, photos: 20 } as const;
+/** 第一次來的時候每一步大約佔多久：電腦和放慢 4 倍的手機量出來的，取中間 */
+const STEPS = { shop: 48, brew: 27, paint: 10, photos: 15 } as const;
 export type Step = keyof typeof STEPS;
 const WHOLE = Object.values(STEPS).reduce((sum, n) => sum + n, 0);
-/** 還不知道這台多快的時候，先當後面全部要這麼久 */
-const GUESS_MS = 6000;
+/** 還不知道這台多快的時候，先當後面全部要這麼久：照慢的手機，快的會提早跳下一步，不會停著 */
+const GUESS_MS = 9000;
 const FULL_MS = 200;
 
 const door = document.getElementById('shutter')!;
