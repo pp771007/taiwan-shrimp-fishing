@@ -1,6 +1,6 @@
 /** 整間店：鐵皮屋、池子、櫃台、冰箱、烤台、電動、門口的夜市街 */
 import * as THREE from 'three';
-import { BUBBLES, POOL, SEATS } from '../engine/pool.ts';
+import { BUBBLES, POOL, SEATS, type Seat } from '../engine/pool.ts';
 import { almanac } from './almanac.ts';
 import { Counter } from './counter.ts';
 import { shiny } from './lamps.ts';
@@ -25,6 +25,7 @@ export interface Hall {
     charcoal: THREE.Object3D;
     /** 池邊的號碼牌，照座位排 */
     plates: THREE.Mesh[];
+    stools: Stools;
     /** 1 = 正常、0 = 停電 */
     setPower: (k: number) => void;
     /** 牆上的鐘、日曆、外面的天色是真的時間 */
@@ -347,7 +348,45 @@ function alongWalls(group: THREE.Group): void {
     }
 }
 
-function seats(group: THREE.Group): void {
+/** 池邊的椅子。全部捏成一塊省得一張一張畫，要挪哪張就只改那一張的點 */
+export class Stools {
+    private readonly home = new Map<number, { mesh: THREE.Mesh; at: number[]; x: number[]; z: number[] }[]>();
+    private readonly out = new Map<number, number>();
+    constructor(private readonly models: THREE.Group, private readonly shades: readonly THREE.Mesh[]) {}
+
+    /** 這張椅子離開原本的地方，往後退 `back` 公尺 */
+    slide(s: Seat, back: number): void {
+        if ((this.out.get(s.id) ?? 0) === back) return;
+        this.out.set(s.id, back);
+        const [dx, dz] = [Math.sin(s.yaw) * back, Math.cos(s.yaw) * back];
+        for (const { mesh, at, x, z } of this.partsOf(s)) {
+            const points = mesh.geometry.attributes.position as THREE.BufferAttribute;
+            at.forEach((i, k) => points.setX(i, x[k]! + dx).setZ(i, z[k]! + dz));
+            points.needsUpdate = true;
+        }
+        const shade = this.shades[s.id]!;
+        shade.position.x = s.x + dx;
+        shade.position.z = s.z + dz;
+        shade.updateMatrix();
+        shade.matrixWorldNeedsUpdate = true;
+    }
+    /** 哪些點是這張椅子的：椅子隔得夠開，看位置就分得出來 */
+    private partsOf(s: Seat) {
+        let parts = this.home.get(s.id);
+        if (!parts) {
+            parts = (this.models.children as THREE.Mesh[]).map((mesh) => {
+                const points = mesh.geometry.attributes.position!;
+                const at: number[] = [];
+                for (let i = 0; i < points.count; i++) if (Math.abs(points.getX(i) - s.x) < 0.3 && Math.abs(points.getZ(i) - s.z) < 0.3) at.push(i);
+                return { mesh, at, x: at.map((i) => points.getX(i)), z: at.map((i) => points.getZ(i)) };
+            });
+            this.home.set(s.id, parts);
+        }
+        return parts;
+    }
+}
+
+function seats(group: THREE.Group): Stools {
     const b = new Batch();
     const red = new Batch();
     const blue = new Batch();
@@ -356,12 +395,14 @@ function seats(group: THREE.Group): void {
     for (const s of SEATS) b.stamp(red, { x: s.x, y: FLOOR_Y, z: s.z, ry: s.yaw + (s.id % 3) * 0.06 - 0.05 });
     // 疊在牆角的備用椅
     for (let i = 0; i < 6; i++) b.stamp(i % 3 === 1 ? blue : red, { x: SPARES.x, y: FLOOR_Y + i * STACK_M, z: SPARES.z });
-    group.add(b.build());
-    for (const s of SEATS) {
+    const models = b.build();
+    group.add(models);
+    return new Stools(models, SEATS.map((s) => {
         const shade = blob(0.34, 0.34, 0.55);
         shade.position.set(s.x, FLOOR_Y + 0.004, s.z);
         group.add(shade);
-    }
+        return shade;
+    }));
 }
 
 function lights(group: THREE.Group): THREE.Mesh[] {
@@ -798,7 +839,7 @@ export function buildHall(): Hall {
     const tv = new Television();
     shell(group);
     const plates = pool(group);
-    seats(group);
+    const stools = seats(group);
     alongWalls(group);
     const { glow, hands } = wallThings(group, ticker, tv);
     const turnPage = calendar(group);
@@ -827,7 +868,7 @@ export function buildHall(): Hall {
 
     let power = 1;
     return {
-        group, ticker, tv, plates, counter, games, charcoal,
+        group, ticker, tv, plates, stools, counter, games, charcoal,
         setPower(k) {
             power = k;
             halos.forEach((h, i) => ((h.material as THREE.MeshBasicMaterial).opacity = full[i]! * k));

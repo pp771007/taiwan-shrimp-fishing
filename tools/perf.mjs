@@ -1,4 +1,4 @@
-// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 走路 → 照鏡子 → 走到夾娃娃機 → 坐下 → 放蝦 → 下竿 → 上岸。有一段不夠順就以 1 結束。
+// 順不順：電腦全螢幕、慢的手機，各走一遍首頁 → 走路 → 照鏡子 → 走到夾娃娃機 → 坐下 → 客人換位子 → 放蝦 → 下竿 → 上岸。有一段不夠順就以 1 結束。
 // 用法：npm run perf。playwright 不在這個專案裡，裝在上一層資料夾；沒有的話 npm i --no-save playwright
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -29,8 +29,14 @@ const STEPS = [
         const { game } = window.session;
         window.session.sit([1, 2, 3, 7, 10].find((i) => !game.npcs.some((n) => n.seat.id === i)));
     }],
+    // 你的線跨過去兩次，他站起來唸你、走去坐別的位子
+    ['換位子', () => {
+        const { game } = window.session;
+        game.knocks.set(game.npcs.find((n) => !['uncle', 'him', 'her'].includes(n.id)).id, 2);
+    }],
     // 跳過走過來那段，直接站定開始倒
     ['放蝦', () => {
+        window.session.skipScold();
         const { world } = window.session;
         const { pour } = world;
         pour.stop();

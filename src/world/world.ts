@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { rodOf } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
-import type { Game, GameEvent } from '../engine/game.ts';
+import type { Game, GameEvent, NpcId } from '../engine/game.ts';
 import { PLAIN, type Look } from '../engine/look.ts';
 import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts';
 import { Booth } from './booth.ts';
@@ -27,6 +27,7 @@ import { KING_PHOTO, honorRoll, kingPhoto, type RollEntry } from './signs.ts';
 import { frugal, rest } from './matrices.ts';
 import { Mirror } from './mirror.ts';
 import { Plate, STILL } from './plate.ts';
+import { Mover, walks } from './mover.ts';
 import { Stroll } from './stroll.ts';
 import { Walls } from './walls.ts';
 import { FLOAT_TOP } from './floats.ts';
@@ -244,6 +245,8 @@ export class World {
     private rehearsed = false;
     /** 選位子時在店裡走 */
     readonly stroll = new Stroll();
+    /** 被你煩到，起來換位子的人 */
+    private readonly mover = new Mover();
     private readonly mirror = new Mirror();
     /** 鏡頭停住的時候，不會動的只拍一次 */
     private readonly plate: Plate;
@@ -264,6 +267,8 @@ export class World {
     private look: Look | null = null;
     private due: ('walk' | 'sit')[] = [];
     private coming: Game['npcs'][number][] = [];
+    /** 會走路的身體還沒捏的客人 */
+    private legless: NpcId[] = [];
     private readonly marker: THREE.Group;
     private readonly hemi: THREE.HemisphereLight;
     private readonly sun: THREE.DirectionalLight;
@@ -346,6 +351,8 @@ export class World {
     private awe = 0;
     /** 剛跟誰比完：鏡頭轉過去看他 */
     private rival: Person | null = null;
+    /** 竿子敲到別人的竿子，還在抖 */
+    private rattle = 0;
     private hookedFor: readonly Catch[] | null = null;
     private readonly held = new THREE.Vector3();
 
@@ -404,12 +411,15 @@ export class World {
         this.roll.receiveShadow = true;
         this.hall.group.add(this.roll);
         for (const still of [this.hall.group, this.mirror.root]) catchLight(still, [this.signLight, this.warm]);
+        this.mover.onSat = (id, seat) => this.seated(id, seat);
+        this.mover.onStool = (seat, back) => this.hall.stools.slide(seat, back);
+        this.mover.onShade = () => void (this.renderer.shadowMap.needsUpdate = true);
         this.boss.root.position.set(BOSS_AT.x, BOSS_AT.y, BOSS_AT.z);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
         this.marker = this.makeMarker();
         scene.add(
-            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root, this.coals.root,
+            this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.mover.root, this.smoke.root, this.coals.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
         );
         rest(this.kingFrame, this.roll, this.mirror.root, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.crumbs.mesh);
@@ -529,9 +539,17 @@ export class World {
             this.place(person, guest.seat);
             this.scene.add(person.root);
             this.people.push({ person, seat: guest.seat });
+            if (walks(guest.id)) this.legless.push(guest.id);
             this.clearView();
             this.renderer.shadowMap.needsUpdate = true;
-        } else return false;
+        } else {
+            const id = this.legless.shift();
+            const twin = id && this.personOf(id);
+            if (!twin) return false;
+            const { root } = this.mover.prepare(id, twin);
+            if (this.rehearsed) this.rehearse(this.scene, this.camera, root);
+            return true;
+        }
         // 新的身體先畫過，不然站起來走的那一刻會頓。客人馬上就看得到，不用
         const body = mine === 'walk' ? this.stroll.me : mine ? this.me : null;
         if (body && this.rehearsed) this.rehearse(this.scene, this.camera, body.root);
@@ -584,6 +602,7 @@ export class World {
     setView(view: View): void {
         this.hall.counter.stop(this.boss);
         if (view === this.view) return;
+        this.mover.finish();
         const { pos, look, fov } = this.pose;
         this.hop = { pos: pos.clone(), ...facing(pos, look), fov, done: 0, secs: 0 };
         if (view === 'seats') this.stroll.enter(this.view === 'look' || this.view === 'grill' || this.view === 'claw' ? 'here' : (this.view === 'fish' && this.sat) || 'counter');
@@ -606,7 +625,7 @@ export class World {
         const [near, room] = this.view === 'counter' ? [COUNTER, 2] : this.view === 'title' ? [TITLE_EYE, 2.7] : [null, 0];
         this.away.clear();
         for (const p of this.people) {
-            p.person.root.visible = !near || Math.hypot(p.seat.x - near.x, p.seat.z - near.z) > room;
+            p.person.root.visible = this.mover.body !== null && this.mover.who === p.person.id ? false : !near || Math.hypot(p.seat.x - near.x, p.seat.z - near.z) > room;
             if (!p.person.root.visible) this.away.add(p.person.id);
         }
     }
@@ -741,7 +760,15 @@ export class World {
 
     private personOf(id: string) {
         if (id === 'boss') return this.pour.out ? this.pour.boss : this.boss;
-        return this.people.find((p) => p.person.id === id)?.person;
+        return (this.mover.who === id && this.mover.body) || this.people.find((p) => p.person.id === id)?.person;
+    }
+    /** 有人正在走去別的位子 */
+    get moving(): boolean {
+        return this.mover.who !== null;
+    }
+    /** 老闆不在櫃台：提著桶子在店裡走 */
+    get bossOut(): boolean {
+        return this.pour.out;
     }
 
     /** 老闆正在倒蝦，玩家坐著看 */
@@ -786,6 +813,11 @@ export class World {
         return this.camera.getWorldDirection(new THREE.Vector3()).z;
     }
 
+    /** 這張椅子有沒有在畫面裡，旁邊留一點 */
+    private looksAt(s: Seat): boolean {
+        const v = new THREE.Vector3(s.x, STOOL_Y, s.z).project(this.camera);
+        return v.z < 1 && Math.abs(v.x) < 1.4 && Math.abs(v.y) < 1.4;
+    }
     /** 這個人現在有沒有在畫面裡 */
     sees(id: string): boolean {
         const person = this.personOf(id);
@@ -807,9 +839,11 @@ export class World {
 
     syncPeople(): void {
         const want = this.game.npcs;
+        this.mover.finish();
         this.people = this.people.filter((p) => {
             const n = want.find((w) => w.id === p.person.id);
             if (!n) {
+                this.mover.drop(p.person.id as NpcId);
                 p.person.dispose();
                 return false;
             }
@@ -818,6 +852,7 @@ export class World {
             return true;
         });
         this.coming = want.filter((n) => !this.people.some((p) => p.person.id === n.id));
+        this.legless = this.legless.filter((id) => want.some((n) => n.id === id));
         this.makeAll();
         this.clearView();
         this.renderer.shadowMap.needsUpdate = true;
@@ -833,6 +868,10 @@ export class World {
                 break;
             case 'beat':
                 if (e.kind === 'take' || e.kind === 'dive' || e.kind === 'fake') this.water.ripple(x, z, 0.24);
+                break;
+            case 'knock':
+                this.rattle = 1;
+                this.personOf(e.id)?.watch(this.camera.position, 1.6);
                 break;
             case 'seen':
                 this.water.ripple(this.held.x, this.held.z, 0.6);
@@ -944,6 +983,31 @@ export class World {
         this.renderer.shadowMap.needsUpdate = true;
         this.rival?.watch(this.camera.position, FACE_OFF_S);
     }
+    /** 轉過去看他。要搬走的（`to`）先站起來；不搬的坐著唸 */
+    faceScold(id: NpcId, to: Seat | null): void {
+        const p = this.people.find((k) => k.person.id === id);
+        if (!p) return;
+        this.faceDuel(id);
+        if (to && this.mover.has(id)) this.mover.start(id, p.person, p.seat, to, this.camera.position);
+        else if (to) this.seated(id, to);
+        else p.person.grumble(this.camera.position, FACE_OFF_S);
+    }
+    /** 唸完了：要搬的人拿著竿子走掉 */
+    sendOff(): void {
+        this.mover.leave();
+    }
+    private seated(id: NpcId, to: Seat): void {
+        const p = this.people.find((k) => k.person.id === id);
+        if (p) {
+            this.place(p.person, to);
+            p.seat = to;
+        }
+        this.clearView();
+        this.renderer.shadowMap.needsUpdate = true;
+        this.onSettled(id);
+    }
+    /** 換位子的人坐好了 */
+    onSettled: (id: NpcId) => void = () => {};
     /** 輸贏蓋上去的那一刻，他的反應和旁邊的人的反應 */
     sealDuel(end: 'won' | 'lost' | 'draw', grand = false): void {
         const at = this.camera.position;
@@ -1058,9 +1122,17 @@ export class World {
             this.pour.tick(dt, t, {
                 free: this.view !== 'fish' || (!busy && !this.aiming),
                 keep: phase === 'soak' ? game.fishing.spot : null,
-                walker: this.view === 'seats' && this.stroll.me ? this.stroll.me.root.position : null,
+                walker: this.view === 'seats' && this.stroll.me ? this.stroll.me.root.position : this.mover.body?.root.position ?? null,
             }, this.water, this.drops, this.swarm);
+            this.mover.tick(dt, t);
+            const { astray } = this.mover;
+            if (astray && !this.looksAt(astray)) {
+                this.mover.tidy();
+                this.renderer.shadowMap.needsUpdate = true;
+            }
         }
+        // 站起來的那一刻，鏡頭改看站著的身體
+        if (this.rival && this.rival.id === this.mover.who) this.rival = this.mover.body ?? this.rival;
         this.neighbours.tick(dt, t, game.npcs, this.away);
         const { near } = this.stroll;
         for (const p of this.people) {
@@ -1384,6 +1456,8 @@ export class World {
                 if (!this.rival) Object.assign(target, swing(target, this.want.pos, this.turned));
             }
         }
+        this.rattle = Math.max(0, this.rattle - dt * 2.4);
+        target.addScaledVector(right, Math.sin(t * 62) * this.rattle * 0.09);
         this.nudged = chase(this.nudged, this.nudge, 12, dt);
         target.y += this.whip * 0.38 + this.nudged * 0.12;
         this.tip.lerp(target, 1 - Math.exp(-dt * (this.whip > 0.1 ? 16 : 8)));

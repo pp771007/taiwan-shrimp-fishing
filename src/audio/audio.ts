@@ -7,7 +7,7 @@ import { Truck } from './truck.ts';
 export type Sound =
     | 'tap' | 'open' | 'close' | 'deny' | 'buy' | 'coins' | 'equip' | 'sit' | 'weigh' | 'beep' | 'till'
     | 'step' | 'cast' | 'splash' | 'heave' | 'dump' | 'plop' | 'nibble' | 'two' | 'scatter' | 'gather'
-    | 'hook' | 'flick' | 'thrash' | 'kick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'claw' | 'stow'
+    | 'hook' | 'flick' | 'thrash' | 'kick' | 'grip' | 'free' | 'run' | 'burst' | 'slip' | 'reel' | 'tangle' | 'knock' | 'claw' | 'stow'
     | 'land' | 'double' | 'record' | 'hurrah' | 'fresh' | 'rank' | 'king' | 'omen'
     | 'gift' | 'unveil' | 'drink' | 'flip' | 'flare' | 'done' | 'burnt' | 'scrub'
     | 'chime' | 'bell' | 'powerOff' | 'powerOn' | 'whistle'
@@ -134,6 +134,13 @@ const PLAY: Record<Sound, (d: Desk) => void> = {
     reel: (d) => d.hiss({ f: 1900, to: 900, q: 1.2, dur: 0.18, gain: 0.34, attack: 0.03 }),
     tangle: (d) => {
         for (let i = 0; i < 5; i++) d.tone({ f: 330 + (i % 2) * 90, at: i * 0.07, dur: 0.07, gain: 0.12, type: 'square' });
+    },
+    // 竿子敲到竿子，叩叩兩聲
+    knock: (d) => {
+        for (const [at, gain] of [[0, 0.3], [0.15, 0.24]] as const) {
+            d.tone({ f: 620, to: 400, at, dur: 0.055, gain, type: 'triangle' });
+            d.hiss({ f: 1500, q: 2.5, at, dur: 0.025, gain: gain * 0.9 });
+        }
     },
     claw: (d) => {
         d.clip({ name: 'snap', rate: 1.3, gain: 0.5 });

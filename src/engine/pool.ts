@@ -59,6 +59,14 @@ export function clampCast(seat: Seat, feet: number, x: number, z: number): { x: 
     return { x: clamp(cx, -POOL.x + 0.22, POOL.x - 0.22), z: clamp(cz, -POOL.z + 0.22, POOL.z - 0.22) };
 }
 
+interface Point {
+    x: number;
+    z: number;
+}
+const sideOf = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+/** 線段 `a`–`b` 跟 `c`–`d` 有沒有交叉（從上面看） */
+export const crosses = (a: Point, b: Point, c: Point, d: Point): boolean => sideOf(a, b, c) * sideOf(a, b, d) < 0 && sideOf(c, d, a) * sideOf(c, d, b) < 0;
+
 const SHOALS = 4;
 const SHOAL_SPEED = 0.05;
 
