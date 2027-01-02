@@ -648,6 +648,13 @@ export class Person {
         this.catch.add(root);
     }
 
+    /** 手馬上擺成 `gesture` 現在的樣子，不用慢慢舉過去 */
+    strike(): void {
+        this.gesture?.(this.age).forEach(([lift, out], i) => {
+            this.posed[i] = 1;
+            this.held[i] = [lift, out];
+        });
+    }
     private walk(dt: number): void {
         this.stride = chase(this.stride, Math.min(1, this.pace / FULL_PACE), 12, dt);
         const before = Math.floor(this.step);
@@ -660,7 +667,8 @@ export class Person {
         limbs.legs.forEach((leg, i) => {
             const side = i ? HIP_X : -HIP_X;
             leg.position.set(side * cos, HIP_Y, side * sin);
-            leg.rotation.set(swing * SWING.leg * this.gait * (i ? -1 : 1), -turn, 0, 'YXZ');
+            // 身體往前彎的時候腿還是直的站著
+            leg.rotation.set(swing * SWING.leg * this.gait * (i ? -1 : 1) - this.lean, -turn, 0, 'YXZ');
         });
         const pose = this.gesture?.(this.age);
         this.age += dt;
