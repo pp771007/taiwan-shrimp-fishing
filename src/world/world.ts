@@ -19,7 +19,7 @@ import { CLAW_AT, COUNTER, FLOOR_Y, GRILL, ROLL, ROOM, STOOL_Y, TUBES } from './
 import { type PourSpot } from './floor.ts';
 import { Dog, Person, brewPortrait } from './people.ts';
 import { grasp } from './wardrobe.ts';
-import { glance, halfWidth, pourSpot } from './glance.ts';
+import { glance, halfWidth, overlook, pourSpot, swing } from './glance.ts';
 import { Pour, SHOW_MS } from './pour.ts';
 import { Shrimp } from './shrimp.ts';
 import { shelved } from './shelf.ts';
@@ -271,6 +271,8 @@ export class World {
     private readonly warm: THREE.PointLight;
 
     private readonly pose: Pose = { pos: new THREE.Vector3(0.4, 1.3, 4.9), look: new THREE.Vector3(0, 1.3, -5), fov: 58 };
+    /** 為了看到瞄準的圈，頭多轉了幾弧度 */
+    private turned = 0;
     private readonly want: Pose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 58 };
     private snap = true;
     private time = 0;
@@ -1244,7 +1246,9 @@ export class World {
         } else {
             const ahead = SEAT_BACK + 1.6;
             const mix = this.aiming || this.showing ? 0.62 : 0.4;
-            look.set(lerp(seat.x + fx * ahead, px, mix), 0.12, lerp(seat.z + fz * ahead, pz, mix));
+            const { x, z, turn } = overlook(pos, { x: seat.x + fx * ahead, z: seat.z + fz * ahead }, this.aim, mix, this.loungeHalf);
+            look.set(x, 0.12, z);
+            this.turned = turn;
             this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
         }
         if (this.rival) {
@@ -1257,11 +1261,9 @@ export class World {
         }
         // 老闆在倒蝦：抬頭轉過去看
         if (!this.pour.showing || this.aiming || f.phase === 'fight') return;
-        const [dx, dz] = [look.x - pos.x, look.z - pos.z];
-        const facing = Math.atan2(dx, dz);
-        const to = facing + glance(pos, facing, this.pour.stage, this.loungeHalf).turn;
-        const far = Math.hypot(dx, dz);
-        look.set(pos.x + Math.sin(to) * far, LOOK_UP_Y, pos.z + Math.cos(to) * far);
+        const facing = Math.atan2(look.x - pos.x, look.z - pos.z);
+        const { x, z } = swing(look, pos, glance(pos, facing, this.pour.stage, this.loungeHalf).turn);
+        look.set(x, LOOK_UP_Y, z);
         this.want.fov = tall ? LOUNGE_FOV.tall : LOUNGE_FOV.wide;
     }
 
@@ -1374,7 +1376,11 @@ export class World {
             if (phase === 'flying') {
                 const p = f.phaseT / f.phaseMs;
                 target.set(f.spot.x - fx * 0.2, 0.56 + (p < 0.3 ? 0.35 : 0.1), f.spot.z - fz * 0.2);
-            } else if (phase === 'landed' || this.rival) target.set(seat.x + fx * 0.9 + rx * 0.75, 0.3, seat.z + fz * 0.9 + rz * 0.75);
+            } else {
+                if (phase === 'landed' || this.rival) target.set(seat.x + fx * 0.9 + rx * 0.75, 0.3, seat.z + fz * 0.9 + rz * 0.75);
+                // 頭多轉了多少，竿子就跟著轉多少，吊著的浮標才不會留在畫面外
+                if (!this.rival) Object.assign(target, swing(target, this.want.pos, this.turned));
+            }
         }
         this.nudged = chase(this.nudged, this.nudge, 12, dt);
         target.y += this.whip * 0.38 + this.nudged * 0.12;

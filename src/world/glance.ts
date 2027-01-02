@@ -1,4 +1,4 @@
-/** 放蝦的時候老闆站哪裡倒、玩家的頭要轉多少：人跟落水的地方一定要在畫面裡 */
+/** 坐著的時候玩家的頭要轉多少：瞄準的圈、放蝦的老闆跟落水的地方，一定要在畫面裡 */
 import { POUR_SPOTS, type PourSpot, type Spot } from './floor.ts';
 
 /** 老闆甩蝦最多偏幾弧度、甩多遠 */
@@ -33,6 +33,23 @@ export function glance(eye: Spot, facing: number, stage: readonly [Spot, Spot], 
     const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
     const spill = Math.max(0, hi - lo - room * 2);
     return { turn: spill ? (lo + hi) / 2 : Math.max(hi - room, Math.min(lo + room, 0)), spill };
+}
+
+/** `p` 繞著 `around` 水平轉 `turn` 弧度 */
+export function swing(p: Spot, around: Spot, turn: number): Spot {
+    const [dx, dz] = [p.x - around.x, p.z - around.z];
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    return { x: around.x + dx * c + dz * s, z: around.z + dz * c - dx * s };
+}
+
+/**
+ * 手上沒線的時候看哪裡：正前方（`ahead`）往瞄準的圈偏 `mix`。
+ * 直的手機畫面窄，瞄旁邊的時候這樣還是看不到圈，就再多轉 `turn`，剛好看得到就停
+ */
+export function overlook(eye: Spot, ahead: Spot, aim: Spot, mix: number, half: number): Spot & { turn: number } {
+    const at = { x: ahead.x + (aim.x - ahead.x) * mix, z: ahead.z + (aim.z - ahead.z) * mix };
+    const { turn } = glance(eye, Math.atan2(at.x - eye.x, at.z - eye.z), [aim, aim], half);
+    return { ...swing(at, eye, turn), turn };
 }
 
 /** 挑玩家頭轉最少就看得到的那一岸。他等一下可能換個方向下竿，所以現在看的（`now`）跟正前方（`ahead`）都算 */
