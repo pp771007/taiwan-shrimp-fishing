@@ -7,18 +7,31 @@ import {
 import { DEEDS, PLAIN_FLAIR, hasFlair, type DeedId, type Flair, type FlairKind, type Skin } from './deeds.ts';
 import { Fishing, type Catch, type FishEvent, type FishingEnv } from './fishing.ts';
 import { GRILL_ROOM } from './grill.ts';
-import { CLOSET, PLAIN, wearKey, type Look, type Me, type Way, type Wear, type WearKind } from './look.ts';
+import { CLOSET, PLAIN, lookKey, wearKey, type Look, type Me, type Way, type Wear, type WearKind } from './look.ts';
 import { WAITS, WAY_IDS, feastReady, lacking, offers, spotted, stakes, skinKey, snacksIn, goodOf, type FeastId, type Good, type Trade, type WayId } from './ways.ts';
 import { Pool, SEATS, clampCast, crosses, reachOf, type Seat } from './pool.ts';
 import { Rng, clamp } from './rng.ts';
 
 export const SAVE_VERSION = 1;
 
+/** 釣到那一刻拍的照片。存的是拍了什麼，要看的時候再洗 */
+export interface Snap {
+    g: number;
+    color?: ColorId;
+    /** 哪一刻（毫秒） */
+    at: number;
+    /** 當時穿什麼：`Save.looks` 的第幾套 */
+    look: number;
+}
 export interface DexEntry {
     count: number;
     bestG: number;
     /** 釣過哪幾種顏色 */
     colors?: ColorId[];
+    /** 第一次釣到的那張。有照片以前就釣到的沒有 */
+    first?: Snap;
+    /** 後來更重的，留最重的那張 */
+    best?: Snap;
 }
 export interface Save {
     version: number;
@@ -43,6 +56,8 @@ export interface Save {
     /** 烤蝦台開放了沒 */
     grillOpen: boolean;
     dex: Partial<Record<SpeciesId, DexEntry>>;
+    /** 圖鑑照片裡穿過的每一套，同一套只記一次 */
+    looks: Look[];
     /** 這張單從開始到現在釣了多少 */
     trip: { g: number; count: number };
     /** 這一小時釣了多少、最重的是哪隻，還有幾隻彩帶蝦在池子裡。`before`：開始之前最好的一小時幾克 */
@@ -152,6 +167,17 @@ export function featOf({ dex, stats }: Save, c: Catch): Feat {
     };
 }
 
+/** 這一套是 `looks` 的第幾個。沒有照片在用的順便丟掉 */
+function wearing(save: Save): number {
+    const snaps = Object.values(save.dex).flatMap((e) => [e.first, e.best].filter((x) => x !== undefined));
+    const used = [...new Set(snaps.map((x) => x.look))];
+    save.looks = used.map((i) => save.looks[i]!);
+    for (const x of snaps) x.look = used.indexOf(x.look);
+    const key = lookKey(save.me.look);
+    const had = save.looks.findIndex((l) => lookKey(l) === key);
+    return had < 0 ? save.looks.push({ ...save.me.look }) - 1 : had;
+}
+
 /** 釣過變色的了 */
 export const knowsColor = ({ dex }: Save) => Object.values(dex).some((e) => e.colors?.length);
 
@@ -194,6 +220,7 @@ export function newSave(): Save {
         fedMs: 0,
         grillOpen: false,
         dex: {},
+        looks: [],
         trip: { g: 0, count: 0 },
         window: freshWindow(0),
         hours: [],
@@ -365,6 +392,8 @@ export class Game {
     blackoutMs = 0;
     /** 外面的時間是不是半夜 */
     late = false;
+    /** 現在是哪一刻（毫秒），照片上的日期用。由外面告訴它 */
+    now = 0;
     private blackoutAt = Infinity;
     private warned = false;
     private out: GameEvent[] = [];
@@ -867,7 +896,14 @@ export class Game {
                 // 第一隻變色的：老闆送一罐七彩汽水，之後才會在別的獎裡出現
                 if (!knowsColor(save)) this.gift(save, out, 'color');
             }
-            save.dex[c.species] = { count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g), ...(colors.length && { colors }) };
+            const now: DexEntry = { ...entry, count: (entry?.count ?? 0) + 1, bestG: Math.max(entry?.bestG ?? 0, c.g), ...(colors.length && { colors }) };
+            // 更重的蓋掉舊的那張，第一次的永遠留著
+            if (c.g > (entry?.bestG ?? 0)) {
+                delete now.best;
+                save.dex[c.species] = now;
+                now[entry ? 'best' : 'first'] = { g: c.g, ...(c.color && { color: c.color }), at: this.now, look: wearing(save) };
+            }
+            save.dex[c.species] = now;
             save.net.push(c);
             if (++save.stats.caught === EASY_CAUGHT) out.push({ type: 'grown' });
             save.stats.biggestG = Math.max(save.stats.biggestG, c.g);

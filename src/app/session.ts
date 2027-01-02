@@ -5,7 +5,7 @@ import { TRIP_S, route } from '../audio/truck.ts';
 import { rainAt } from '../world/weather.ts';
 import { HOUR_MS, RIVALS, SIZES, baitOf, colorOf, nameOf, speciesOf, type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type SpeciesId } from '../engine/balance.ts';
 import { PLAIN_FLAIR, isFlair, type FlairSkin, type Skin } from '../engine/deeds.ts';
-import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save } from '../engine/game.ts';
+import { EASY_CAUGHT, Game, HURRY_MS, featOf, lootOf, newSave, standings, type Feat, type GameEvent, type HourResult, type Match, type NpcId, type Placing, type Prize, type Save, type Snap } from '../engine/game.ts';
 import { SETTLE_MS, type BeatKind, type Catch, type Grade, type MissWhy } from '../engine/fishing.ts';
 import { Grill, isPretty, sideLook } from '../engine/grill.ts';
 import { CLOSET, coverOf, lookKey, put, rolledUp, wearOf, type Me, type Wear, type WearKind } from '../engine/look.ts';
@@ -14,7 +14,7 @@ import { goodOf, goods, isSnack, snackFor, stakes, type Good, type Trade } from 
 import { Rng } from '../engine/rng.ts';
 import type { Beat, Deal } from '../world/counter.ts';
 import { BLANK } from '../world/kit.ts';
-import { portrait, type Crop, type PersonId } from '../world/people.ts';
+import { portrait, trophy, type Crop, type PersonId } from '../world/people.ts';
 import { photograph } from '../world/shrimp.ts';
 import { SHOW_MS, type Stage } from '../world/pour.ts';
 import { showcase, type Shown } from '../world/showcase.ts';
@@ -333,6 +333,7 @@ export class Session {
     private calendar(): void {
         const { game } = this;
         const now = new Date();
+        game.now = now.getTime();
         game.late = now.getHours() < LATE_TILL;
         game.season = feastOf(now);
         game.unlock();
@@ -1511,6 +1512,13 @@ export class Session {
     photo(species: SpeciesId, color?: ColorId): string {
         const key = `${species}:${color ?? ''}`;
         void this.darkroom.wash(key, () => photograph(this.world.renderer, this.world.env, species, 360, color));
+        return this.darkroom.prints.get(key) ?? BLANK;
+    }
+    /** 圖鑑裡自己釣到的那一張 */
+    snap(species: SpeciesId, { g, color, look }: Snap): string {
+        const worn = this.game.save.looks[look]!;
+        const key = `snap:${species}:${g}:${color ?? ''}:${lookKey(worn)}`;
+        void this.darkroom.wash(key, () => trophy(this.world.renderer, this.world.env, { species, g, ...(color && { color }) }, worn, 360));
         return this.darkroom.prints.get(key) ?? BLANK;
     }
     face(id: PersonId | 'me'): string {

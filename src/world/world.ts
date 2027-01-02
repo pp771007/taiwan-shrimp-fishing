@@ -449,9 +449,11 @@ export class World {
         }
         // 獎品照片用的
         for (const kind of ['matte', 'plastic', 'glow'] as const) shoot.add(new THREE.Mesh(new THREE.PlaneGeometry(), finish(kind)));
+        const model = new Person('uncle', 'stand');
+        // 圖鑑裡人捧著蝦的那種照片，也在同一個棚拍
+        shoot.add(model.root);
         const photos = [brew(renderer, shoot, this.booth.camera)];
         this.scene.add(...spares);
-        const model = new Person('uncle', 'stand');
         photos.push(brewPortrait(renderer, model));
         model.root.visible = false;
         this.booth.scene.add(model.root);

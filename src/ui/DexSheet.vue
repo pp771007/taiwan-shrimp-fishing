@@ -3,7 +3,8 @@ import { computed, reactive, ref } from 'vue';
 import { useSession } from '../app/session.ts';
 import { COLORFUL, COLORS, SIZES, SPECIES, baitOf, colorOf, nameBits, sizeFrom, sizeRank, type ColorId, type Species, type SpeciesId } from '../engine/balance.ts';
 import { deedOf } from '../engine/deeds.ts';
-import { gateOf } from '../engine/game.ts';
+import { gateOf, type Snap } from '../engine/game.ts';
+import { BLANK } from '../world/kit.ts';
 import Icon from './Icon.vue';
 import Lack from './Lack.vue';
 import Pages from './Pages.vue';
@@ -49,6 +50,17 @@ const wayTo = (x: Species): string => {
         default: return '';
     }
 };
+/** 自己釣到的照片：第一次的，後來有更重的再一張 */
+const shotsOf = (x: Species) => {
+    const { first, best } = caught(x) ?? {};
+    return [{ name: '第一次', snap: first }, { name: '最重', snap: best }].filter((p): p is { name: string; snap: Snap } => p.snap !== undefined);
+};
+/** 一張要換一次衣服，翻到隔壁才洗 */
+const close = (x: Species) => Math.abs(SPECIES.indexOf(x) - SPECIES.findIndex((y) => y.id === open.value)) < 2;
+const dayOf = (at: number) => {
+    const d = new Date(at);
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('.');
+};
 const look = (x: Species) => {
     open.value = x.id;
     for (const { id } of SPECIES) delete inked[id];
@@ -77,11 +89,17 @@ const dip = (id: SpeciesId, c: ColorId) => {
             </template>
             <p v-else><Words :text="x.id === 'ribbon' ? ['放蝦的時候，', '有時候會混進來'] : ['已經在池子裡了']" /></p>
             <p v-if="x.loves" class="loves">愛吃<Icon :name="`bait:${x.loves}`" />{{ baitOf(x.loves).name }}</p>
-        </div><div v-else class="big" :style="back(x)">
+        </div><div v-else class="big" :class="{ own: shotsOf(x).length }" :style="back(x)">
             <img :src="s.photo(x.id, inked[x.id])" :alt="x.name" />
             <h3><Words :text="nameBits({ species: x.id, color: inked[x.id] })" /></h3>
             <div v-if="colorsOf(x).length" class="inks">
                 <button v-for="c in colorsOf(x)" :key="c.id" class="ink" :class="[`ink-${c.id}`, { on: inked[x.id] === c.id }]" :disabled="!has(x, c.id)" @click="dip(x.id, c.id)"><i />{{ c.name }}</button>
+            </div>
+            <div v-if="shotsOf(x).length" class="shots">
+                <figure v-for="p in shotsOf(x)" :key="p.name">
+                    <img :src="close(x) ? s.snap(x.id, p.snap) : BLANK" :alt="`${p.name}釣到的${x.name}`" />
+                    <figcaption><b>{{ p.name }}</b>{{ p.snap.g }} 克<time>{{ dayOf(p.snap.at) }}</time></figcaption>
+                </figure>
             </div>
             <p><Words :text="x.note" /></p>
             <p v-if="x.loves" class="loves">愛吃<Icon :name="`bait:${x.loves}`" />{{ baitOf(x.loves).name }}</p>
@@ -164,6 +182,17 @@ const dip = (id: SpeciesId, c: ColorId) => {
 .stamps .not { border-color: #b7b2a0; border-style: dashed; color: #8b8674; }
 .big img { width: 100%; max-height: 38vh; aspect-ratio: 1.3; margin-bottom: 8px; background: linear-gradient(var(--back)); object-fit: contain; }
 .big h3 { font-size: 31px; line-height: 1.2; }
+/* 自己的照片：小張的拍立得，日期寫在白邊 */
+.shots { display: flex; justify-content: center; gap: 12px; width: 100%; padding: 6px 0 8px; }
+.shots figure { flex: 0 1 190px; min-width: 0; margin: 0; padding: 6px 6px 5px; background: #fffefa; box-shadow: 0 2px 5px rgb(0 0 0 / 0.36); rotate: -1.6deg; }
+.shots figure + figure { rotate: 1.8deg; }
+.shots img { display: block; width: 100%; max-height: none; aspect-ratio: 1; margin: 0; object-fit: cover; }
+.shots time { width: 100%; color: var(--dim); font-size: 16px; }
+.shots figcaption { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; padding-top: 4px; font-size: 18px; line-height: 1.2; }
+.shots b { font-weight: 400; color: var(--red); }
 /* 矮的手機照片縮一點，名字才不用捲才看得到 */
 @media (max-height: 620px) { .big img { max-height: 24vh; } }
+/* 有自己的照片，上面那張讓一讓，不用捲就看得到底下還有 */
+.own > img { max-height: 24vh; }
+@media (max-height: 620px) { .own > img { max-height: 15vh; } }
 </style>

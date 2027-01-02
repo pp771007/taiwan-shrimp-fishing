@@ -3,7 +3,7 @@ import { cleanSave } from '../app/save.ts';
 import { COLORFUL, COLORS, HOUR_MS, SPECIES, baitOf, speciesOf, type BaitId, type DrinkId, type SpeciesId } from './balance.ts';
 import { deedOf } from './deeds.ts';
 import type { Catch, FishingEnv } from './fishing.ts';
-import { Game, gateOf, newSave, type Save } from './game.ts';
+import { Game, gateOf, newSave, type Save, type Snap } from './game.ts';
 import { SEATS } from './pool.ts';
 
 function seated(change: Partial<Save> = {}, seed = 5): Game {
@@ -110,6 +110,41 @@ describe('圖鑑', () => {
         delete old.grudge;
         expect(cleanSave(old)).toMatchObject({ grudge: true, dex: { male: { count: 3, bestG: 90 } } });
         expect(cleanSave({ ...old, stats: newSave().stats })!.grudge).toBe(false);
+    });
+
+    it('第一次釣到的、最重的各留一張照片，當時穿什麼就是什麼', () => {
+        const game = seated();
+        const catchAt = (now: number, g: number) => {
+            game.now = now;
+            keep(game, { species: 'male', g });
+        };
+        const shirt = (snap?: Snap) => game.save.looks[snap!.look]!.topColor;
+        game.save.me.look.topColor = 1;
+        catchAt(1000, 80);
+        expect(game.save.dex.male).toMatchObject({ first: { g: 80, at: 1000 } });
+        expect(game.save.dex.male!.best).toBeUndefined();
+        game.save.me.look.topColor = 2;
+        catchAt(2000, 70);
+        expect(game.save.dex.male!.best).toBeUndefined();
+        catchAt(3000, 90);
+        game.save.me.look.topColor = 3;
+        catchAt(4000, 100);
+        const { first, best } = game.save.dex.male!;
+        expect([first!.g, first!.at, shirt(first), best!.g, best!.at, shirt(best)]).toEqual([80, 1000, 1, 100, 4000, 3]);
+        // 被蓋掉的那張穿的不用留
+        catchAt(5000, 101);
+        expect(game.save.looks).toHaveLength(2);
+        expect(cleanSave(JSON.parse(JSON.stringify(game.save)))).toMatchObject({ dex: game.save.dex, looks: game.save.looks });
+    });
+
+    it('有照片以前就釣到的：破紀錄才有照片，不會冒充第一次；照片壞掉不影響進度', () => {
+        const game = seated({ dex: { male: { count: 3, bestG: 90 } } });
+        keep(game, { species: 'male', g: 80 });
+        expect(game.save.dex.male).toEqual({ count: 4, bestG: 90 });
+        keep(game, { species: 'male', g: 95 });
+        expect(game.save.dex.male!.first).toBeUndefined();
+        expect(game.save.dex.male!.best!.g).toBe(95);
+        expect(cleanSave({ ...game.save, looks: 'x' })!.dex.male).toEqual({ count: 5, bestG: 95 });
     });
 
     it('會變色的身上都沒有別的東西；藏起來的成就名稱不會寫在蝦子的說明裡', () => {
