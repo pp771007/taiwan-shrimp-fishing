@@ -88,7 +88,7 @@
 | 不能怪老闆，要怪自己 | 前輩教的：有放活蝦就只能怪釣技 |
 | 用買的比較便宜 | 釣客自己算過都知道 |
 
-握竿：食指伸直搭在竿子上、拇指貼著側面，兩指往竿尾指；另外三指從底下鬆鬆托著，竿子的尾巴從手腕底下穿過去。揚竿是手腕頓一下，不是整隻手臂往上抬。
+握竿：食指伸直搭在竿子上、拇指貼著側面，兩指往竿尾指；另外三指從底下鬆鬆托著，竿子的尾巴從手腕底下穿過去。揚竿是手腕頓一下，不是整隻手臂往上抬。逐格量過（目測）：揚竿教學（0:16.2）竿子 0.1 到 0.2 秒從 −5° 跳到 35°，前臂一直在 37° 左右；拉蝦側面（3:50 到 3:56）竿子從 25° 慢慢立到 72°，前 2 秒前臂幾乎沒動，蝦快出水才跟著抬。
 
 ## 蝦子
 
@@ -146,6 +146,7 @@
 - 第一人稱握竿：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
 - 揚竿的手腕：<https://www.youtube.com/watch?v=MA_Qy8Bcb1s>
 - 公竿怎麼拿：<https://www.youtube.com/watch?v=K29xvVrUK_A>
+- 揚竿之後竿子一下就立起來、手還在膝蓋旁邊（9:04、9:36）：<https://www.youtube.com/watch?v=bA2oJfPBJFQ>
 - 拉的時候竿子怎麼彎（側面，3:50 起）：<https://www.youtube.com/watch?v=rpWnRvqCrgg>
 - 揚竿那一下浮標和線怎麼離水（特寫，10:00 起）：<https://www.youtube.com/watch?v=tiiWlxMwMoo>
 - 竿尾對準浮標正上方拉、慢慢讓牠跳（4:00 起）：<https://www.youtube.com/watch?v=ppx5KMkuHQc>

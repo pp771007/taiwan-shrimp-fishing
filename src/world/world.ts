@@ -112,9 +112,12 @@ const LIFT_FROM_M = -0.3;
 /** 最沉的那種，中鉤那一下把線往下扯多少、竿子多彎多少 */
 const PLUNGE_M = 0.17;
 const HEFT_BEND = 0.3;
-/** 按著拉，手往上提多少；牠使招的時候手被扯下去多少（都是畫面半個高的幾成） */
-const HEAVE = 0.32;
-const WRENCH = { flick: 0.1, grip: 0.14, spring: 240, damp: 16 } as const;
+/** 手腕往上扳幾度（弧度）：揚竿、按著拉；牠彈的時候被扯下去、夾住池底時往下墜。真人揚竿那一下約 0.15 秒 */
+const COCK = { strike: 0.42, pull: 0.3, flick: 0.16, grip: 0.1, spring: 240, damp: 16 } as const;
+/** 揚竿那一下多久（秒） */
+const STRIKE_S = 0.15;
+/** 手腕在畫面上哪裡（離中間多遠，都是畫面半個寬、半個高的幾成），離鏡頭多遠（公尺） */
+const WRIST_AT = { x: 0.74, y: 0.6, z: 0.44 } as const;
 /** 往下墜撐多久才慢慢回來（秒） */
 const PLUNGE_S = 0.9;
 /** 雙弓的第二隻比第一隻低多少：長短鉤，一條子線長、一條短，所以牠晚一步出水 */
@@ -321,9 +324,11 @@ export class World {
     private haul = 0;
     /** 按著的時候手往上抬 */
     private heave = 0;
-    /** 蝦子把手扯下去多少、正在動多快：撐回來的時候會過頭一點再停 */
-    private wrench = 0;
-    private wrenching = 0;
+    /** 手腕扳起來多少、正在轉多快：撐回來的時候會過頭一點再停 */
+    private cock = 0;
+    private cocking = 0;
+    /** 揚竿揚到哪了，1 就是線已經拉直 */
+    private struck = 0;
     /** 蝦子一彈，把鉤子和竿尾一起往下扯多少 */
     private tug = 0;
     /** 鉤到的有多沉；兩隻的時候只算看得到的那隻，不然還沒出水就洩底 */
@@ -1422,23 +1427,25 @@ export class World {
         const right = new THREE.Vector3(m[0], m[1], m[2]);
         const up = new THREE.Vector3(m[4], m[5], m[6]);
         const fwd = new THREE.Vector3(-m[8]!, -m[9]!, -m[10]!);
-        const depth = 0.44;
+        const depth = WRIST_AT.z;
         const hh = Math.tan((this.camera.fov * Math.PI) / 360) * depth;
         const hw = Math.min(hh * this.camera.aspect, hh * 0.72);
         const phase = f.phase;
         // 看戰利品的時候手放下去，不要擋在蝦子前面
         this.lowered = chase(this.lowered, this.rival ? AWAY_HAND : phase === 'landed' ? 0.75 : phase === 'soak' || phase === 'bite' ? 0.14 : 0, 7, dt);
         this.heave = chase(this.heave, phase === 'fight' && f.holding ? 1 : 0, 9, dt);
-        this.brace(dt, phase === 'fight' ? f.fight!.move : null);
-        const grip = this.camera.position.clone().addScaledVector(fwd, depth).addScaledVector(right, hw * (0.56 + this.lowered * 0.25)).addScaledVector(up, -hh * (0.74 + this.lowered - this.heave * HEAVE + this.wrench));
+        // 前臂和手腕停在原地，出力的只有手腕
+        const wrist = this.camera.position.clone().addScaledVector(fwd, depth).addScaledVector(right, hw * (WRIST_AT.x + this.lowered * 0.25)).addScaledVector(up, -hh * (WRIST_AT.y + this.lowered));
 
         // 竿尾要去哪
         if (phase !== this.lastPhase) {
             this.bobFrom.copy(this.bob);
             this.lastPhase = phase;
+            this.struck = 0;
             this.remeasure();
         }
         this.whip = Math.max(0, this.whip - dt * 2.6);
+        this.flex(dt, phase === 'fight' ? f.fight!.move : null);
         const inWater = phase === 'soak' || phase === 'bite';
         const fighting = phase === 'fight';
         this.plunge = Math.max(0, this.plunge - dt / PLUNGE_S);
@@ -1476,15 +1483,18 @@ export class World {
         if (fighting) {
             const hook = this.knot();
             const across = Math.min(LINE_M * 0.7, Math.hypot(tip.x - hook.x, tip.z - hook.z));
-            tip.y = this.tip.y = hook.y + Math.sqrt(LINE_M ** 2 - across ** 2) - this.loose * SLACK_M;
+            // 揚竿是手腕頓一下，不是一格就跳上去
+            this.struck = Math.min(1, this.struck + dt / STRIKE_S);
+            const snap = smooth01(this.struck);
+            tip.y = this.tip.y = lerp(this.tip.y, hook.y + Math.sqrt(LINE_M ** 2 - across ** 2) - this.loose * SLACK_M, snap);
             // 快斷的時候整條線跟竿尾一起發抖
             if (f.fight!.red) tip.addScaledVector(right, Math.sin(t * 74) * 0.004);
-            load += this.heave * 0.16 + this.tug * 3 + this.whip * 0.3 + this.heft * HEFT_BEND;
+            load += (this.tug * 3 + this.whip * 0.3 + this.heft * HEFT_BEND) * snap;
         } else tip.y -= load * 0.2;
         const pull = fighting ? this.knot().sub(tip) : inWater ? this.bob.clone().sub(tip) : new THREE.Vector3(0, -1, 0);
         // 手肘在鏡頭外的右下角
         const elbow = this.camera.position.clone().addScaledVector(fwd, 0.16).addScaledVector(right, 0.24).addScaledVector(up, -0.4);
-        this.tackle.bend(grip, tip, pull.normalize(), load, elbow);
+        this.tackle.bend(wrist, tip, pull.normalize(), load, this.cock, elbow);
 
         this.water.murk(fighting || inWater ? this.hookAt() : null);
         this.drawHooked(dt, t, right, up, fwd);
@@ -1566,11 +1576,12 @@ export class World {
         if (this.held.y < 0.06 && Math.random() < dt * (busy ? 16 : 6)) this.water.ripple(this.held.x, this.held.z, busy ? 0.34 : 0.22);
     }
 
-    /** 手撐著：彈一下被扯下去，夾住池底是一直往下墜。快要使招的時候手不動，先看到的還是線 */
-    private brace(dt: number, move: MoveKind | null): void {
-        const to = move === 'flick' ? WRENCH.flick * mightOf(this.heft) : move === 'grip' ? WRENCH.grip : 0;
-        this.wrenching += ((to - this.wrench) * WRENCH.spring - this.wrenching * WRENCH.damp) * dt;
-        this.wrench += this.wrenching * dt;
+    /** 手腕出力：揚竿和按著拉往上扳；牠一彈被扯下去再撐回來。快要使招的時候手不動，先看到的還是線 */
+    private flex(dt: number, move: MoveKind | null): void {
+        const give = move === 'flick' ? COCK.flick * mightOf(this.heft) : move === 'grip' ? COCK.grip : 0;
+        const to = Math.max(this.heave * COCK.pull, this.whip * COCK.strike) - give;
+        this.cocking += ((to - this.cock) * COCK.spring - this.cocking * COCK.damp) * dt;
+        this.cock += this.cocking * dt;
     }
 
     private drawBob(dt: number, t: number, inWater: boolean, rx: number, rz: number): void {

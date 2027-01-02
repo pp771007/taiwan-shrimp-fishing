@@ -241,6 +241,8 @@ export class Tackle {
     private floatOn = floatModel('plain');
     private readonly mirror = new THREE.Group();
     readonly hand = new Hand();
+    /** 從手腕到握竿那一點，照上一格的手算 */
+    private readonly palm = new THREE.Vector3();
     /** 竿子尾巴的橡皮塞 */
     private readonly plug = new Batch().add(ball(GRIP_R * 1.08, 20), '#1d1e22', { s: [1, 1, 0.42] }).build(false);
     /** 竿尾，蝦子與線從這裡掛下去 */
@@ -388,10 +390,12 @@ export class Tackle {
     }
 
     /**
-     * `grip` 握把在哪、`tip` 竿尾在哪、`pull` 線把竿尾往哪個方向拉、`elbow` 手肘在哪；`load` 0 直的 … 1 彎到底。
+     * `wrist` 手腕在哪、`tip` 竿尾在哪、`pull` 線把竿尾往哪個方向拉、`elbow` 手肘在哪；`load` 0 直的 … 1 彎到底，`cock` 手腕往上扳多少（弧度）。
      * 手抬多高是算出來的：竿子照自己的硬度彎，彎完竿尾要剛好落在 `tip`
      */
-    bend(grip: THREE.Vector3, tip: THREE.Vector3, pull: THREE.Vector3, load: number, elbow: THREE.Vector3): void {
+    bend(wrist: THREE.Vector3, tip: THREE.Vector3, pull: THREE.Vector3, load: number, cock: number, elbow: THREE.Vector3): void {
+        // 轉的是手腕：手腕不動，握竿的那一點繞著它走
+        const grip = wrist.clone().add(this.palm);
         const chord = tip.clone().sub(grip);
         const reach = chord.length();
         chord.divideScalar(reach);
@@ -399,12 +403,16 @@ export class Tackle {
         const back = pull.clone().addScaledVector(chord, -pull.dot(chord)).negate();
         if (back.lengthSq() < 1e-6) back.copy(UP);
         back.normalize();
-        const turn = Math.min(load * CURL_MAX, chord.angleTo(pull));
+        const most = chord.angleTo(pull);
+        const turn = Math.min(load * CURL_MAX, most);
+        // 手腕往上扳，竿尾被蝦子拉著走不了，整支竿子就從握把開始彎
+        const even = Math.min(cock * 2, most - turn);
         const { bent } = this;
         let x = 0;
         let y = 0;
         for (let i = 1; i < ROD_SEGMENTS; i++) {
-            const a = turn * Math.pow((i - 0.5) / (ROD_SEGMENTS - 1), ROD_CURL[this.rodId]);
+            const s = (i - 0.5) / (ROD_SEGMENTS - 1);
+            const a = turn * Math.pow(s, ROD_CURL[this.rodId]) + even * s;
             x += Math.cos(a);
             y -= Math.sin(a);
             bent[i]!.set(x, y);
@@ -426,6 +434,7 @@ export class Tackle {
         this.plug.position.copy(this.points[0]!);
         this.plug.quaternion.setFromUnitVectors(ALONG, out);
         this.hand.hold(grip.clone().addScaledVector(out, whole * 0.05), out, elbow);
+        this.palm.copy(grip).sub(this.hand.wrist);
     }
 
     /** 竿尾到浮標那段線；`slack` 垂多少 */
