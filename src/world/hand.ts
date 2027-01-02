@@ -413,6 +413,10 @@ export class Hand {
         this.skin.color.setRGB(want.r / made.r, want.g / made.g, want.b / made.b);
     }
 
+    get wrist(): THREE.Vector3 {
+        return this.arm.position;
+    }
+
     /** `at` 握在竿子的哪一點、`out` 竿子往哪伸、`elbow` 手肘在哪：手跟著竿子轉，前臂朝著手肘，手腕自己折 */
     hold(at: THREE.Vector3, out: THREE.Vector3, elbow: THREE.Vector3): void {
         const { right, back, top, frame } = this;
