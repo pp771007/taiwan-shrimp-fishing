@@ -732,8 +732,8 @@ export class Game {
         if (this.scolded || this.match || this.duel || this.blackoutMs > 0 || !this.isFishing || this.fishing.phase !== 'ready') return null;
         return this.npcs.find((n) => n.pullingMs <= 0 && (this.knocks.get(n.id) ?? 0) >= FED_UP)?.id ?? null;
     }
-    /** 他開口唸人。`nth`：以前被他唸過幾次；`to`：要搬去哪，不搬是 `null` */
-    scold(id: NpcId): { nth: number; to: Seat | null } {
+    /** 他開口唸人。`nth`：以前被他唸過幾次；`to`：要搬去哪，不搬是 `null`；`out`：他不搬，叫你搬 */
+    scold(id: NpcId): { nth: number; to: Seat | null; out: boolean } {
         const { save } = this;
         const n = this.npcs.find((k) => k.id === id)!;
         const nth = save.scolds[id] ?? 0;
@@ -741,7 +741,7 @@ export class Game {
         this.scolded = true;
         const to = STAYS.includes(id) ? null : this.elsewhere();
         if (to) Object.assign(n, { seat: to, spot: this.npcSpot(to), nextMs: this.nextPull(id), upMs: MOVE_MS });
-        return { nth, to };
+        return { nth, to, out: id === 'uncle' };
     }
     /** 搬到玩家抬頭看得到的空位：越正對面越好，前兩名挑一個 */
     private elsewhere(): Seat | null {

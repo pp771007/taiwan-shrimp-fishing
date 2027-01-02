@@ -99,11 +99,12 @@ export interface Finale {
     /** 輸贏蓋上去了 */
     sealed: boolean;
 }
-/** 誰被你的線煩到，正在唸你。`moves`：唸完會走去別的位子 */
+/** 誰被你的線煩到，正在唸你。`moves`：唸完會走去別的位子；`out`：唸完換你離開座位 */
 export interface Scold {
     id: NpcId;
     text: string;
     moves: boolean;
+    out: boolean;
 }
 /** 示範的手在浮標旁邊做什麼 */
 export type Guide = 'drag' | 'hold' | 'release';
@@ -501,10 +502,10 @@ export class Session {
         if (!now) {
             const id = this.screen.value === 'fish' && this.idle && !this.covered && !this.owed && !this.flights.value.length && !this.hourSlip && !this.world.bossOut ? this.game.fedUp : null;
             if (!id) return;
-            const { nth, to } = this.game.scold(id);
+            const { nth, to, out } = this.game.scold(id);
             this.bubble.value = this.shout.value = null;
             this.scoldS = 0;
-            this.scold.value = { id, text: SCOLDS[id][nth % SCOLDS[id].length]!, moves: to !== null };
+            this.scold.value = { id, text: SCOLDS[id][nth % SCOLDS[id].length]!, moves: to !== null, out };
             this.world.faceScold(id, to);
             this.persist();
             return;
@@ -516,11 +517,19 @@ export class Session {
         const passes = (at: number) => was < at && this.scoldS >= at;
         if (passes(from)) this.speak(now.id, now.text);
         if (passes(till)) this.world.sendOff();
-        if (this.scoldS >= till + (now.moves ? SCOLD_S.leave : 0.2)) this.closeScold();
+        if (this.scoldS >= till + (now.moves ? SCOLD_S.leave : 0.2)) this.endScold();
     }
-    /** 點一下就不聽了，他自己會走 */
+    /** 點一下就不聽了，該走的照樣走 */
     skipScold(): void {
-        if (this.scoldS >= FINALE_MIN_S) this.closeScold();
+        if (this.scoldS >= FINALE_MIN_S) this.endScold();
+    }
+    private endScold(): void {
+        const out = this.scold.value?.out;
+        this.closeScold();
+        if (!out) return;
+        // 去櫃台再回來也不要自動坐回他旁邊
+        this.lastSeat.value = null;
+        this.toSeats();
     }
     private closeScold(): void {
         if (!this.scold.value) return;

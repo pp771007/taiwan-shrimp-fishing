@@ -59,7 +59,7 @@ describe('跨到別人的線', () => {
         expect(game.fedUp).toBeNull();
         game.duel = null;
         expect(game.fedUp).toBe(pro.id);
-        expect(game.scold('uncle').to).toBeNull();
+        expect(game.scold('uncle')).toMatchObject({ to: null, out: true });
     });
 
     it('換一張單重新算', () => {

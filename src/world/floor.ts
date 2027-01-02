@@ -41,6 +41,8 @@ const BEHIND_M = 0.4;
 export const standBehind = (s: Seat): Spot => ({ x: s.x + Math.sin(s.yaw) * BEHIND_M, z: s.z + Math.cos(s.yaw) * BEHIND_M });
 
 /** 客人站起來的地方：椅子跟池邊中間；從椅子旁邊繞出來，離椅子多遠 */
+/** 起身的時候用腳把椅子往後頂、坐下之前先拉開，退這麼多：池邊太窄，不退的話腳會卡在椅子裡 */
+export const STOOL_SLIDE_M = 0.24;
 const RISE = { front: 0.22, beside: 0.46, back: 0.42 };
 /** 站起來的地方，和左右兩條繞到椅子後面的路 */
 function exits(s: Seat): { front: Spot; ways: [Spot, Spot][] } {

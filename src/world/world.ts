@@ -412,7 +412,8 @@ export class World {
         this.hall.group.add(this.roll);
         for (const still of [this.hall.group, this.mirror.root]) catchLight(still, [this.signLight, this.warm]);
         this.mover.onSat = (id, seat) => this.seated(id, seat);
-        this.mover.onRise = () => void (this.renderer.shadowMap.needsUpdate = true);
+        this.mover.onStool = (seat, back) => this.hall.stools.slide(seat, back);
+        this.mover.onShade = () => void (this.renderer.shadowMap.needsUpdate = true);
         this.boss.root.position.set(BOSS_AT.x, BOSS_AT.y, BOSS_AT.z);
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
@@ -810,6 +811,11 @@ export class World {
         return this.camera.getWorldDirection(new THREE.Vector3()).z;
     }
 
+    /** 這張椅子有沒有在畫面裡，旁邊留一點 */
+    private looksAt(s: Seat): boolean {
+        const v = new THREE.Vector3(s.x, STOOL_Y, s.z).project(this.camera);
+        return v.z < 1 && Math.abs(v.x) < 1.4 && Math.abs(v.y) < 1.4;
+    }
     /** 這個人現在有沒有在畫面裡 */
     sees(id: string): boolean {
         const person = this.personOf(id);
@@ -1117,6 +1123,11 @@ export class World {
                 walker: this.view === 'seats' && this.stroll.me ? this.stroll.me.root.position : this.mover.body?.root.position ?? null,
             }, this.water, this.drops, this.swarm);
             this.mover.tick(dt, t);
+            const { astray } = this.mover;
+            if (astray && !this.looksAt(astray)) {
+                this.mover.tidy();
+                this.renderer.shadowMap.needsUpdate = true;
+            }
         }
         // 站起來的那一刻，鏡頭改看站著的身體
         if (this.rival && this.rival.id === this.mover.who) this.rival = this.mover.body ?? this.rival;

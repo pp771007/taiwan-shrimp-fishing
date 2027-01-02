@@ -2,14 +2,16 @@
 import * as THREE from 'three';
 import type { NpcId } from '../engine/game.ts';
 import type { Seat } from '../engine/pool.ts';
-import { seatWay, type Spot } from './floor.ts';
+import { STOOL_SLIDE_M, seatWay, type Spot } from './floor.ts';
 import { blob, chase, smooth01 } from './kit.ts';
 import { FLOOR_Y } from './layout.ts';
 import { Person, poleStick, type Gesture } from './people.ts';
 
-type Act = 'off' | 'rise' | 'talk' | 'walk' | 'greet' | 'sit';
-/** 往前傾、站直；走到了看你一眼；坐下 */
-const SECS = { lean: 0.42, up: 0.45, greet: 1.7, down: 0.75 } as const;
+type Act = 'off' | 'rise' | 'talk' | 'walk' | 'greet' | 'sit' | 'settle';
+/** 往前傾、站直；走到了看你一眼；坐下；坐下以後直起身子 */
+const SECS = { lean: 0.42, up: 0.45, greet: 1.7, down: 0.6, settle: 0.4 } as const;
+/** 椅子：身體往前傾到一半開始往後頂，花幾秒；走到旁邊的時候拉開，花幾秒 */
+const SLIDE = { from: 0.5, push: 0.28, pull: 0.3 } as const;
 const BOW = 0.62;
 /** 正要站起來的時候，腿剩幾成長 */
 const CROUCH = 0.84;
@@ -49,6 +51,8 @@ const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Mover {
     readonly root = new THREE.Group();
+    /** 把椅子往後挪幾公尺 */
+    onStool: (seat: Seat, back: number) => void = () => {};
     /** 坐下了 */
     onSat: (id: NpcId, seat: Seat) => void = () => {};
     private readonly bodies = new Map<NpcId, Person>();
@@ -57,7 +61,10 @@ export class Mover {
     private age = 0;
     private id: NpcId | null = null;
     private sitter: Person | null = null;
+    private from: Seat | null = null;
     private to: Seat | null = null;
+    /** 要去坐的那張拉開多少了，0 到 1 */
+    private pulled = 0;
     private way: Spot[] = [];
     private pace = 0;
     private face = 0;
@@ -100,13 +107,14 @@ export class Mover {
         return this.id;
     }
     get body(): Person | null {
-        return this.id && this.act !== 'off' && !(this.act === 'rise' && this.age < SECS.lean) ? this.bodies.get(this.id)! : null;
+        return this.id && this.act !== 'off' && this.act !== 'settle' && !(this.act === 'rise' && this.age < SECS.lean) ? this.bodies.get(this.id)! : null;
     }
 
     start(id: NpcId, sitter: Person, from: Seat, to: Seat, you: THREE.Vector3): void {
         this.stop();
         const way = seatWay(from, to);
-        Object.assign(this, { id, sitter, to });
+        this.tidy();
+        Object.assign(this, { id, sitter, from, to, pulled: 0 });
         this.way = way.slice(1);
         this.you.copy(you);
         this.face = sitter.root.rotation.y;
@@ -126,9 +134,24 @@ export class Mover {
     /** 沒人在看了，直接坐好 */
     finish(): void {
         const { id, to } = this;
-        if (!id || !to) return;
+        if (!id || !to) {
+            this.tidy();
+            return;
+        }
+        const sat = this.act === 'settle';
         this.stop();
-        this.onSat(id, to);
+        this.onStool(to, 0);
+        this.tidy();
+        if (!sat) this.onSat(id, to);
+    }
+    /** 空著的那張還擺在後面，靠回去。沒人扶著，所以要趁看不到的時候 */
+    tidy(): void {
+        if (this.from) this.onStool(this.from, 0);
+        this.from = null;
+    }
+    /** 人走了，還沒靠回去的椅子 */
+    get astray(): Seat | null {
+        return this.act === 'off' ? this.from : null;
     }
     stop(): void {
         const { id, sitter } = this;
@@ -158,6 +181,7 @@ export class Mover {
         switch (this.act) {
             case 'rise': {
                 const k = this.age / SECS.lean;
+                this.onStool(this.from!, STOOL_SLIDE_M * smooth01((this.age - SECS.lean * SLIDE.from) / SLIDE.push));
                 if (k < 1) {
                     sitter!.lean = BOW * smooth01(k);
                     return;
@@ -177,6 +201,9 @@ export class Mover {
                 break;
             case 'walk': {
                 this.show(body, sitter!);
+                this.onStool(this.from!, STOOL_SLIDE_M);
+                // 剩兩段路：繞到椅子旁邊、站到它前面
+                if (this.way.length <= 2) this.pull(dt);
                 body.lean = chase(body.lean, 0, 10, dt);
                 body.knees = chase(body.knees, 1, 10, dt);
                 body.gesture = this.age < 1.6 ? manner.leave : rest;
@@ -190,6 +217,7 @@ export class Mover {
             }
             case 'greet':
                 want = toYou;
+                this.pull(dt);
                 body.gesture = this.age > 0.25 ? manner.greet : rest;
                 if (this.age >= SECS.greet) this.turnTo('sit');
                 break;
@@ -199,11 +227,24 @@ export class Mover {
                 body.gesture = rest;
                 body.lean = BOW * smooth01(k);
                 body.knees = 1 - (1 - CROUCH) * smooth01(k);
+                if (k < 1) break;
+                body.root.visible = this.shade.visible = false;
+                sitter!.root.visible = true;
+                sitter!.lean = BOW;
+                this.turnTo('settle');
+                this.onSat(id, this.to!);
+                return;
+            }
+            case 'settle': {
+                // 坐著把椅子往前挪
+                const k = smooth01(Math.min(1, this.age / SECS.settle));
+                sitter!.lean = BOW * (1 - k);
+                this.onStool(this.to!, STOOL_SLIDE_M * (1 - k));
                 if (k === 1) {
-                    this.finish();
-                    return;
+                    this.stop();
+                    this.onShade();
                 }
-                break;
+                return;
             }
         }
         this.face += angle(want - this.face) * (1 - Math.exp(-TURN_RATE * dt));
@@ -215,15 +256,19 @@ export class Mover {
         this.shade.position.x = at.x;
         this.shade.position.z = at.z;
     }
+    private pull(dt: number): void {
+        this.pulled = Math.min(1, this.pulled + dt / SLIDE.pull);
+        this.onStool(this.to!, STOOL_SLIDE_M * smooth01(this.pulled));
+    }
     private show(body: Person, sitter: Person): void {
         if (body.root.visible) return;
         body.root.visible = this.shade.visible = true;
         sitter.root.visible = false;
         sitter.lean = 0;
-        this.onRise();
+        this.onShade();
     }
-    /** 坐著的身體換成站著的那一刻 */
-    onRise: () => void = () => {};
+    /** 影子要重畫：坐著的人站起來了、椅子挪好了 */
+    onShade: () => void = () => {};
     private stride(at: Spot, far: number): number {
         let left = far;
         while (this.way.length && left > 0) {

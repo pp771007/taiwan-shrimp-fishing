@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { SEATS } from '../engine/pool.ts';
-import { LOADED_M, POUR_SPOTS, START, blocked, clear, route, seatWay, standBehind, step } from './floor.ts';
-import { ROOM } from './layout.ts';
+import { SEATS, SEAT_BACK } from '../engine/pool.ts';
+import { LOADED_M, POUR_SPOTS, START, STOOL_SLIDE_M, blocked, clear, route, seatWay, standBehind, step } from './floor.ts';
+import { RIM_W, ROOM } from './layout.ts';
 
 test('地上點哪裡都走得過去，點到擋住的地方就走到旁邊', () => {
     const stuck: string[] = [];
@@ -42,6 +42,16 @@ test('沿著走道走勾到椅子的角，自己閃過去；正面頂著椅子�
     const behind = push({ x: seat.x + 0.05, z: seat.z + 0.8 }, 0, -1, true);
     expect(behind.x).toBeCloseTo(seat.x + 0.05);
     expect(blocked(behind.x, behind.z)).toBe(false);
+});
+
+test('椅子往後退開，站起來的人腳前腳後都有空位', () => {
+    for (const s of SEATS) {
+        const [stand] = seatWay(s, SEATS.find((o) => o !== s)!);
+        const ahead = (s.x - stand!.x) * Math.sin(s.yaw) + (s.z - stand!.z) * Math.cos(s.yaw);
+        // 椅腳在地上張開到 21 公分、鞋子前後各 13 公分；前面是池壁
+        expect(ahead + STOOL_SLIDE_M - 0.21).toBeGreaterThan(0.13);
+        expect(SEAT_BACK - RIM_W - ahead).toBeGreaterThan(0.13);
+    }
 });
 
 test('客人從哪張椅子都走得去坐別張，離開椅子以後不穿過東西', () => {
