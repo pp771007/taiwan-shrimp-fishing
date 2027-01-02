@@ -15,7 +15,7 @@ function land(game: Game): void {
     const s = game.seat!;
     const [x, z] = [0, 0.45, -0.45].map((side) => [s.x - Math.sin(s.yaw) * 1.6 + Math.cos(s.yaw) * side, s.z - Math.cos(s.yaw) * 1.6 - Math.sin(s.yaw) * side] as const).find((p) => !game.snags(...p))!;
     for (let i = 0; i < 60_000 && f.phase !== 'landed'; i++) {
-        if (f.phase === 'ready') game.cast(x, z, 1000);
+        if (f.phase === 'ready') game.cast(x, z);
         if (f.beat?.kind === 'take' && f.beatT > 700) f.strike();
         if (f.fight) f.setHold(!f.fight.red);
         game.tick(20);

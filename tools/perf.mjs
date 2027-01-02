@@ -41,7 +41,7 @@ const STEPS = [
     }],
     ['下竿', () => {
         const { game, world } = window.session;
-        game.cast(world.aim.x, world.aim.z, 1000);
+        game.cast(world.aim.x, world.aim.z);
         for (const n of game.npcs) n.nextMs = 1000;
     }],
     ['上岸', () => {

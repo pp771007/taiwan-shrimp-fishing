@@ -3,7 +3,7 @@
  * 不碰畫面。畫面每一格讀 `float`、`load`、`fight` 來畫，發生了什麼從 `events` 拿。
  */
 import {
-    BALANCE_SETTLE_MS, BALANCE_TANGLE_MAX, COLORFUL, COLORS, COLOR_BOOST, COLOR_CHANCE, FED_LIFT, LOVED, SPECIES, speciesOf,
+    COLORFUL, COLORS, COLOR_BOOST, COLOR_CHANCE, FED_LIFT, LOVED, SPECIES, speciesOf,
     type Bait, type BaitId, type ColorId, type DrinkId, type Hook, type MoveKind, type Rig, type Rod, type Species, type SpeciesId,
 } from './balance.ts';
 import type { DeedId } from './deeds.ts';
@@ -32,7 +32,7 @@ export interface Beat {
 }
 
 export type FishEvent =
-    | { type: 'cast' | 'splash' | 'reel' | 'tangle' | 'noodle' | 'stolen' | 'dissolved' | 'cut' | 'claw' }
+    | { type: 'cast' | 'splash' | 'reel' | 'noodle' | 'stolen' | 'dissolved' | 'cut' | 'claw' }
     /** 走掉了。`ate`：已經吃進去，是沒來得及拉 */
     | { type: 'left'; ate: boolean }
     /** `good`：抖得剛好，附近的蝦注意到了 */
@@ -239,7 +239,7 @@ export class Fishing {
     private slide = 0;
     /** 池子裡正在倒蝦，還要幾毫秒才會有蝦來咬 */
     private hushMs = 0;
-    private tangled: 'tangle' | 'noodle' | null = null;
+    private tangled = false;
     private env: FishingEnv | null = null;
     private readonly rng: Rng;
     private readonly pool: Pool;
@@ -278,18 +278,15 @@ export class Fishing {
         const max = this.env?.bait.dissolveMs;
         return max && this.phase === 'soak' ? clamp((this.soakMs - max + CRUMBLE_MS) / CRUMBLE_MS, 0, 1) : 0;
     }
-    /** `heldMs`：下竿前按住多久。天秤按不夠久會自己打結 */
-    cast(x: number, z: number, heldMs: number): boolean {
+    cast(x: number, z: number): boolean {
         if (this.phase !== 'ready') return false;
         const env = (this.env = this.getEnv());
         this.spot = clampCast(env.seat, env.rod.feet, x, z);
         const last = this.lastSpot;
         if (last && Math.hypot(last.x - this.spot.x, last.z - this.spot.z) >= SAME_SPOT_M) this.scatter();
         this.lastSpot = { ...this.spot };
-        const hurry = 1 - clamp(heldMs / BALANCE_SETTLE_MS, 0, 1);
         // 鎮店蝦的預兆都出現了，不可以輸給運氣
-        this.tangled = env.lure === 'king' ? null : env.rig.balance && this.rng.chance(hurry * BALANCE_TANGLE_MAX) ? 'tangle'
-            : this.rng.chance(env.noodle(this.spot.x, this.spot.z)) ? 'noodle' : null;
+        this.tangled = env.lure !== 'king' && this.rng.chance(env.noodle(this.spot.x, this.spot.z));
         this.enter('flying', FLY_MS);
         this.events.push({ type: 'cast' });
         return true;
@@ -420,7 +417,7 @@ export class Fishing {
     private splashDown(): void {
         this.events.push({ type: 'splash' });
         if (this.tangled) {
-            this.events.push({ type: this.tangled });
+            this.events.push({ type: 'noodle' });
             this.enter('busy', TANGLE_MS);
             return;
         }
