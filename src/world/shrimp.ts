@@ -448,18 +448,23 @@ export class Shrimp {
         this.cook.uUp.value = up;
     }
 
-    /** `wild` 0 安靜掛著 … 1 正在彈；`tuck` 1 在水裡被拉著走，兩支螯往後收 … 0 張開 */
-    tick(dt: number, t: number, wild: number, tuck = 0): void {
+    /**
+     * `wild` 0 安靜掛著 … 1 正在彈；`tuck` 1 在水裡被拉著走，兩支螯往後收 … 0 張開。
+     * `kick` 提在手上甩一下，尾巴捲多少；`wave` 1 兩支螯張開來揮
+     */
+    tick(dt: number, t: number, wild: number, tuck = 0, kick = 0, wave = 0): void {
         this.flap += dt * lerp(2.2, 30, wild);
-        const wave = Math.sin(this.flap + this.seed);
-        const snap = wild > 0.05 ? Math.pow(0.5 + 0.5 * wave, 1.6) * wild : 0;
-        this.pose(0.34 + 0.05 * Math.sin(t * 1.7) + snap * 0.95);
+        const beat = Math.sin(this.flap + this.seed);
+        // 抱著東西的螯不能張開，東西會浮在半空
+        const open = this.species === 'remote' || this.species === 'marble' ? 0 : wave;
+        const snap = wild > 0.05 ? Math.pow(0.5 + 0.5 * beat, 1.6) * wild : 0;
+        this.pose(0.34 + 0.05 * Math.sin(t * 1.7) + Math.max(snap, kick) * 0.95);
         this.claws.forEach((c, i) => {
             const s = i ? 1 : -1;
-            c.rotation.y = s * lerp(0.5 + 0.16 * Math.sin(t * 1.9 + i * 2.1) + wild * 0.4 * Math.sin(this.flap * 0.7 + i), 2.75, tuck);
-            c.rotation.x = 0.3 + 0.16 * Math.sin(t * 1.4 + i) - wild * 0.4 * Math.sin(this.flap * 0.6 + i * 2);
+            c.rotation.y = s * lerp(0.5 + 0.16 * Math.sin(t * 1.9 + i * 2.1) + wild * 0.4 * Math.sin(this.flap * 0.7 + i) + open * (0.22 * Math.sin(t * 1.5 + i * 2.4) + kick * 0.3), 2.75, tuck);
+            c.rotation.x = 0.3 + 0.16 * Math.sin(t * 1.4 + i) - wild * 0.4 * Math.sin(this.flap * 0.6 + i * 2) + open * (0.34 * Math.sin(t * 1.15 + i * 1.9) - kick * 0.5);
         });
-        this.feelers.rotation.set(0.12 * Math.sin(t * 1.1) + wild * 0.25 * wave, 0.1 * Math.sin(t * 0.8), 0);
+        this.feelers.rotation.set(0.12 * Math.sin(t * 1.1) + wild * 0.25 * beat + kick * 0.3, 0.1 * Math.sin(t * 0.8), 0);
     }
 
     get clear(): boolean {

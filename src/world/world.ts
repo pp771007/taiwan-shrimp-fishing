@@ -8,7 +8,8 @@ import { POOL, SEATS, SEAT_BACK, clampCast, type Seat } from '../engine/pool.ts'
 import { Booth } from './booth.ts';
 import { Confetti, Crumbs, Drops, Foam, Guests, Neighbours, Rays, Smoke, Swarm, type Scout } from './fx.ts';
 import { buildHall, halo, type Hall } from './hall.ts';
-import { heftOf } from './heft.ts';
+import { heftOf, mightOf } from './heft.ts';
+import { Kick } from './kick.ts';
 import { brew, chase, finish, lerp, onWall, scatter, smooth01, studio, texturedPlane } from './kit.ts';
 import { BOSS_AT, onCounter, type Deal } from './counter.ts';
 import { catchLight } from './lamps.ts';
@@ -331,6 +332,10 @@ export class World {
     private readonly away = new Set<string>();
     private lastPhase = '';
     private hooked: Shrimp[] = [];
+    /** 提在手上的每一隻：什麼時候甩尾、甩完還在怎麼晃 */
+    private kicks: { kick: Kick; might: number; swing: number; speed: number }[] = [];
+    /** 提在手上的蝦甩了一下 */
+    onKick: (might: number) => void = () => {};
     /** 兩隻分開多少：0 只看得到一隻 … 1 各掛各的 */
     private split = 0;
     /** 天秤的橫桿斜多少、正在往哪邊盪 */
@@ -859,12 +864,14 @@ export class World {
                 this.water.ripple(this.held.x, this.held.z, 0.6);
                 this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 18, 1.4);
                 break;
-            case 'flick':
+            case 'flick': {
+                const { heft } = this;
                 if (this.held.y < 0.12) {
-                    this.water.ripple(this.held.x, this.held.z, 0.5);
-                    this.drops.burst(this.held.x, 0, this.held.z, 12, 1.2);
-                } else this.drops.burst(this.held.x, this.held.y - 0.12, this.held.z, 7, 0.9);
+                    this.water.ripple(this.held.x, this.held.z, 0.5 + heft * 0.35);
+                    this.drops.burst(this.held.x, 0, this.held.z, 12 + Math.round(heft * 24), 1.2 + heft * 0.7, undefined, 1 + heft * 0.3);
+                } else this.drops.burst(this.held.x, this.held.y - 0.12, this.held.z, 7 + Math.round(heft * 16), 0.9 + heft * 0.5, undefined, 1 + heft * 0.3);
                 break;
+            }
             case 'run':
                 this.water.ripple(this.held.x, this.held.z, 0.5);
                 this.drops.burst(this.held.x, Math.max(0, this.held.y), this.held.z, 10, 1.1);
@@ -1459,8 +1466,8 @@ export class World {
         const { fx, fz, rx, rz } = axes(seat);
         const at = this.reeledTo(seat);
         this.haul = chase(this.haul, move === 'run' ? dir * RUN_M : 0, move === 'run' ? 4 : 2.5, dt);
-        // 一彈就往下扯一把，放開才慢慢回來；夾住池底是一直往下墜
-        const yank = move === 'flick' ? 0.075 + Math.sin(t * 38) * 0.025 : move === 'grip' ? 0.045 : fight.warning ? 0.012 + Math.sin(t * 44) * 0.01 : 0;
+        // 一彈就往下扯一把，越大隻扯得越深，放開才慢慢回來；夾住池底是一直往下墜
+        const yank = move === 'flick' ? (0.075 + Math.sin(t * 38) * 0.025) * mightOf(this.heft) : move === 'grip' ? 0.045 : fight.warning ? 0.012 + Math.sin(t * 44) * 0.01 : 0;
         this.tug = chase(this.tug, yank, yank > this.tug ? 30 : 11, dt);
         const strain = fight.tension / fight.breakAt;
         // 手在拉，線就是直的；放開夠久才會軟
@@ -1569,13 +1576,16 @@ export class World {
                 }
             }
         }
-        if (f.phase !== 'landed') this.glory = false;
+        if (f.phase !== 'landed') {
+            this.glory = false;
+            this.kicks = [];
+        } else if (list && !this.kicks.length) this.kicks = list.map(({ g }) => ({ kick: new Kick(Math.random), might: mightOf(heftOf(g)), swing: 0, speed: 0 }));
         this.shine(dt, up, fwd);
         if (!list) return;
         const landed = f.phase === 'landed';
         const both = landed || f.fight!.out;
         this.split = chase(this.split, both ? 1 : 0, 9, dt);
-        const wild = landed ? 0.16 * Math.max(0, Math.sin(t * 2.3)) + Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.move === 'flick' ? 1 : f.fight!.move === 'run' ? 0.7 : f.fight!.warning ? 0.5 : 0.12;
+        const wild = landed ? Math.max(0, 0.9 - f.phaseT / 700) : f.fight!.move === 'flick' ? 1 : f.fight!.move === 'run' ? 0.7 : f.fight!.warning ? 0.5 : 0.12;
         const face = Math.atan2(-fwd.x, -fwd.z);
         const { rig } = this.tackle;
         const flicking = !landed && f.fight!.move === 'flick';
@@ -1606,7 +1616,7 @@ export class World {
                 const want = this.camera.position.clone().addScaledVector(fwd, dist).addScaledVector(up, half * (beside ? 0.2 : rig.arm ? 0.34 : 0.52) + two * rig.arm * Math.sin(this.tilt)).addScaledVector(right, half * across - spare);
                 holder.position.lerp(want, 1 - Math.exp(-dt * 9));
                 holder.rotation.y = face + Math.PI / 2 * (two > 0 ? -1 : 1) + Math.sin(t * 0.8 + i) * 0.6;
-                holder.rotation.z = Math.sin(t * 2.1 + i) * 0.05;
+                holder.rotation.z = Math.sin(t * 2.1 + i) * 0.05 + this.kickOut(i, dt, holder);
             } else {
                 // 還沒出水之前只給看一隻，第二隻是驚喜
                 holder.visible = both || i === 0;
@@ -1615,13 +1625,30 @@ export class World {
                 // 長短鉤的兩隻掛在同一點，要自己分開，一高一低
                 if (two && !rig.arm) holder.position.addScaledVector(right, two * 0.07 * this.split).y -= (0.03 + i * SECOND_LOWER_M) * this.split;
                 holder.rotation.y = face + Math.PI / 2 + Math.sin(t * 1.7 + i * 2) * 1.1;
-                holder.rotation.z = Math.sin(t * 9 + i) * 0.16 * wild;
+                holder.rotation.z = Math.sin(t * 9 + i) * 0.16 * wild * mightOf(this.heft);
             }
             s.root.rotation.x = -Math.PI / 2;
             // 鉤在嘴上：嘴巴對齊掛著的點
             s.root.position.set(0, -0.52 * size, 0);
-            s.tick(dt, t + i * 1.3, wild, landed ? 0 : 1 - smooth01((holder.position.y + 0.04) / 0.1));
+            s.tick(dt, t + i * 1.3, wild, landed ? 0 : 1 - smooth01((holder.position.y + 0.04) / 0.1), this.kicks[i]?.kick.curl, landed ? 1 - wild : 0);
         });
+    }
+
+    /** 提在手上的這隻甩尾：尾巴一捲，整隻盪出去，水珠從尾巴飛出來。回傳現在盪開幾弧度 */
+    private kickOut(i: number, dt: number, holder: THREE.Object3D): number {
+        const k = this.kicks[i]!;
+        if (k.kick.tick(dt)) {
+            k.speed += (i % 2 ? -1 : 1) * 1.7 * k.might;
+            const tail = holder.position;
+            this.drops.burst(tail.x, tail.y - this.hooked[i]!.root.scale.x * 0.95, tail.z, Math.round(12 * k.might), 0.8 + k.might * 0.2, undefined, 0.75);
+            this.onKick(k.might);
+        }
+        const step = Math.min(dt, 0.04);
+        k.speed += (k.swing * -60 - k.speed * 3.4) * step;
+        k.swing += k.speed * step;
+        // 身體一縮，線跟著被往上提一下
+        holder.position.y += k.kick.curl * 0.4 * k.might * dt;
+        return k.swing;
     }
 
     /** 光芒打在提到眼前的那隻後面 */
