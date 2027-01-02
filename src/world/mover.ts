@@ -10,9 +10,9 @@ import { Person, poleStick, type Gesture } from './people.ts';
 type Act = 'off' | 'rise' | 'talk' | 'walk' | 'greet' | 'sit' | 'settle';
 /** 往前傾、站直；走到了看你一眼；坐下；坐下以後直起身子 */
 const SECS = { lean: 0.42, up: 0.45, greet: 1.7, down: 0.6, settle: 0.4 } as const;
-/** 椅子：身體往前傾到一半開始往後頂，花幾秒；走到旁邊的時候拉開，花幾秒 */
-const SLIDE = { from: 0.5, push: 0.28, pull: 0.3 } as const;
-const BOW = 0.62;
+/** 椅子：身體往前傾到一半開始往後頂，花幾秒；走到旁邊的時候拉開，花幾秒；屁股一碰到就挪回原位 */
+const SLIDE = { from: 0.5, push: 0.28, pull: 0.3, tuck: 0.25 } as const;
+const BOW = 0.48;
 /** 正要站起來的時候，腿剩幾成長 */
 const CROUCH = 0.84;
 /** 走得再遠也不要走超過幾秒 */
@@ -24,6 +24,8 @@ const CARRY = [0.95, 0.12] as const;
 const wave = (t: number, per: number) => Math.sin(t * per);
 const only = (left: (t: number) => readonly [number, number]): Gesture => (t) => [CARRY, left(t)];
 const rest = only(() => [0, 0.05]);
+/** 身體往前傾的時候拿竿子的手跟著收回來，不然手和竿子會插進池壁 */
+const bowed = (lean: number): Gesture => () => [[CARRY[0] - lean * 0.9, CARRY[1]], [lean * 0.3, 0.05]];
 
 /** 每個人的樣子：走多快、講話時比什麼、走開那幾步比什麼、坐下之前比什麼；`hop` 氣到跳腳 */
 interface Manner {
@@ -43,7 +45,7 @@ const MANNERS: Partial<Record<NpcId, Manner>> = {
     // 手指頭點著唸，到了再點兩下
     teacher: { pace: 1.9, talk: only((t) => [1.95 + wave(t, 9) * 0.26, 0.05]), leave: rest, greet: only((t) => [1.6 + Math.max(0, wave(t, 9)) * 0.35, 0]) },
     // 兩手一攤，走開搖搖手，到了拍拍肚子
-    chef: { pace: 1.6, talk: (t) => [[0.55, 0.6 + wave(t, 4) * 0.12], [0.55, 0.85 + wave(t, 4) * 0.12]], leave: only((t) => [1.3, 0.35 + wave(t, 10) * 0.3]), greet: only((t) => [0.72 + wave(t, 11) * 0.1, -0.55]) },
+    chef: { pace: 1.6, talk: (t) => [[1.0, 0.45 + wave(t, 4) * 0.12], [0.9, 0.85 + wave(t, 4) * 0.12]], leave: only((t) => [1.3, 0.35 + wave(t, 10) * 0.3]), greet: only((t) => [0.72 + wave(t, 11) * 0.1, -0.55]) },
 };
 export const walks = (id: string): id is NpcId => id in MANNERS;
 
@@ -82,7 +84,7 @@ export class Mover {
         const body = new Person(id, 'walk', undefined, twin);
         const stick = poleStick();
         // 手掌的位置，竿子往後斜靠在肩膀上
-        stick.position.set(-0.08, -0.25, 0.06);
+        stick.position.set(-0.08, -0.21, 0.06);
         stick.rotation.set(CARRY[0] - 0.3, 0, 0.1);
         body.hands[0]!.add(stick);
         body.gaze = 0.4;
@@ -189,8 +191,11 @@ export class Mover {
                 const up = smooth01((this.age - SECS.lean) / SECS.up);
                 this.show(body, sitter!);
                 body.lean = BOW * (1 - up);
+                body.gesture = bowed(body.lean);
+                if (up < 0.85) body.strike();
                 body.knees = CROUCH + (1 - CROUCH) * up;
-                want = toYou;
+                // 先直起身子再轉：彎著腰轉，竿子會掃過池壁
+                if (up > 0.85) want = toYou;
                 if (this.age >= SECS.lean + SECS.up) this.turnTo('talk');
                 break;
             }
@@ -224,8 +229,8 @@ export class Mover {
             case 'sit': {
                 const k = Math.min(1, this.age / SECS.down);
                 want = this.to!.yaw + Math.PI;
-                body.gesture = rest;
                 body.lean = BOW * smooth01(k);
+                body.gesture = bowed(body.lean);
                 body.knees = 1 - (1 - CROUCH) * smooth01(k);
                 if (k < 1) break;
                 body.root.visible = this.shade.visible = false;
@@ -239,7 +244,7 @@ export class Mover {
                 // 坐著把椅子往前挪
                 const k = smooth01(Math.min(1, this.age / SECS.settle));
                 sitter!.lean = BOW * (1 - k);
-                this.onStool(this.to!, STOOL_SLIDE_M * (1 - k));
+                this.onStool(this.to!, STOOL_SLIDE_M * (1 - Math.min(1, this.age / SLIDE.tuck)) ** 2);
                 if (k === 1) {
                     this.stop();
                     this.onShade();
