@@ -212,6 +212,7 @@ function tempers(skill: Skill, gear: keyof typeof GEARS) {
         const game = new Game(newSave(), 8000 + i * 7);
         veteran(game);
         Object.assign(game.save, GEARS[gear], { rank: 7, ticketMs: HOUR_MS, deeds: SPECIES.flatMap((s) => s.deed ?? []), grudge: true });
+        game.raining = true;
         game.save.baits[game.save.bait] = 999;
         game.sit(rng.pick(SEATS.filter((s) => !game.npcs.some((n) => n.seat.id === s.id))).id);
         let on: { id: string; ms: number } | null = null;
