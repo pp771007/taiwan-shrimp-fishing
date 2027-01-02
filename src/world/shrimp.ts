@@ -31,7 +31,7 @@ interface Look {
     glow?: string;
     /** 有一邊已經熟了 */
     half?: boolean;
-    extra?: 'ribbon' | 'remote' | 'chain' | 'king' | 'hook' | 'marble' | 'line' | 'spots';
+    extra?: 'ribbon' | 'remote' | 'chain' | 'king' | 'hook' | 'marble' | 'line' | 'spots' | 'leaf';
 }
 const LOOKS: Record<SpeciesId, Look> = {
     female: { shell: '#7f9f96', band: '#5b7d78', belly: '#e0b795', claw: '#7a96a8', clawLen: 0.62, clawFat: 0.8, fat: 1, tail: '#d98a5e' },
@@ -49,6 +49,7 @@ const LOOKS: Record<SpeciesId, Look> = {
     cray: { shell: '#47563c', band: '#2a3526', belly: '#a58a62', claw: '#1f6aa0', clawLen: 1, clawFat: 1.5, fat: 1.2, tail: '#5f5a3c', arms: 'broad' },
     lobster: { shell: '#8f4526', band: '#5d2712', belly: '#d8a06a', claw: '#8f4526', clawLen: 0.5, clawFat: 0.8, fat: 1.3, tail: '#b8622e', arms: 'none', spiny: true },
     grudge: { shell: '#5d7f8a', band: '#3d5962', belly: '#d89f7c', claw: '#35609c', clawLen: 1.12, clawFat: 1.1, fat: 1.04, tail: '#c9603c', extra: 'hook' },
+    leaf: { shell: '#9a8f62', band: '#6b6238', belly: '#e3c79a', claw: '#a8783c', clawLen: 0.9, clawFat: 0.9, fat: 0.98, tail: '#c9743f', extra: 'leaf' },
     half: { shell: '#7f9f96', band: '#5b7d78', belly: '#e0b795', claw: '#7a96a8', clawLen: 0.66, clawFat: 0.85, fat: 1.04, tail: '#d98a5e', half: true },
     boxer: { shell: '#8a6f5c', band: '#5f4a3c', belly: '#e0b58c', claw: '#c98a4a', clawLen: 0.95, clawFat: 1.05, fat: 1.08, tail: '#d9784a', arms: 'glove' },
     marble: { shell: '#9fc4c4', band: '#6fa0a6', belly: '#f0dcc8', claw: '#7fb0c0', clawLen: 0.8, clawFat: 0.85, fat: 1, alpha: 0.9, tail: '#6fc4cf', extra: 'marble' },
@@ -406,6 +407,54 @@ export class Shrimp {
             b.add(cyl(0.022, 0.03, 0.055, 14), '#ff4a2e', { x: 0.15, y: 0.2, z: 0.16, rz: -0.5 }, 'plastic');
             b.add(cyl(0.03, 0.02, 0.055, 14), '#fff8e7', { x: 0.124, y: 0.152, z: 0.16, rz: -0.5 }, 'plastic');
             b.add(cyl(0.006, 0.006, 0.07, 7), '#ffd23f', { x: 0.178, y: 0.252, z: 0.16, rz: -0.5 }, 'plastic');
+        } else if (kind === 'leaf') {
+            // 姑婆芋的葉子當傘：葉柄夾在兩支螯中間，葉子往後蓋住頭
+            const rim = new THREE.Shape();
+            rim.moveTo(0, -0.05);
+            rim.bezierCurveTo(0.05, -0.17, 0.25, -0.16, 0.24, 0.03);
+            rim.bezierCurveTo(0.23, 0.2, 0.07, 0.3, 0, 0.44);
+            rim.bezierCurveTo(-0.07, 0.3, -0.23, 0.2, -0.24, 0.03);
+            rim.bezierCurveTo(-0.25, -0.16, -0.05, -0.17, 0, -0.05);
+            // 兩邊往下垂，像一頂傘。中間要有點才彎得下去
+            const sag = (x: number, y: number) => -1.5 * x * x - 0.55 * Math.max(0, y) ** 2;
+            const grid = new THREE.PlaneGeometry(0.5, 0.62, 20, 24).translate(0, 0.14, 0);
+            const edge = rim.getPoints(24);
+            const at = grid.attributes.position!;
+            for (let i = 0; i < at.count; i++) {
+                const [x, y] = [at.getX(i), at.getY(i)];
+                // 超出葉緣的收到葉緣上
+                const mid = 0.03;
+                const a = Math.atan2(y - mid, x);
+                let out = 0;
+                for (let k = 1; k < edge.length; k++) {
+                    const [p, q] = [edge[k - 1]!, edge[k]!];
+                    const [dx, dy] = [q.x - p.x, q.y - p.y];
+                    const det = Math.cos(a) * dy - Math.sin(a) * dx;
+                    if (Math.abs(det) < 1e-9) continue;
+                    const far = (p.x * dy - (p.y - mid) * dx) / det;
+                    const along = (p.x * Math.sin(a) - (p.y - mid) * Math.cos(a)) / det;
+                    if (far > 0 && along >= -1e-6 && along <= 1 + 1e-6) out = Math.max(out, far);
+                }
+                const far = Math.min(Math.hypot(x, y - mid), out);
+                const [nx, ny] = [Math.cos(a) * far, mid + Math.sin(a) * far];
+                at.setXYZ(i, nx, ny, sag(nx, ny));
+            }
+            grid.computeVertexNormals();
+            const leafAt: Place = { y: 0.36, z: 0.42, rx: -Math.PI / 2 - 0.18, s: [1.25, 1.25, 1.25] };
+            b.add(grid, '#4f9a3c', leafAt, 'plastic');
+            // 背面：翻過來再貼一張
+            const under = grid.clone();
+            under.setIndex([...under.index!.array].reverse());
+            under.computeVertexNormals();
+            b.add(under, '#7fb860', { ...leafAt, y: 0.357 }, 'plastic');
+            const vein = (x: number, y: number): [number, number, number] => [x, y, sag(x, y) + 0.003];
+            b.add(tube([vein(0, -0.04), vein(0, 0.14), vein(0, 0.42)], 0.006, 14, 5), '#b9dc8f', leafAt, 'plastic');
+            for (const s of [-1, 1]) for (const [y, tx, ty] of [[0, 0.17, -0.06], [0.05, 0.2, 0.08], [0.14, 0.14, 0.22]] as const) b.add(tube([vein(0, y), vein(s * tx * 0.5, (y + ty) / 2), vein(s * tx, ty)], 0.0035, 10, 4), '#b9dc8f', leafAt, 'plastic');
+            b.add(tube([[0, 0.35, 0.44], [0.01, 0.2, 0.62], [0, 0.03, 0.66], [0.01, -0.07, 0.62]], 0.013, 18, 7), '#8fbf5a', {}, 'plastic');
+            // 葉子上的雨珠
+            for (const [x, y, r] of [[0.1, 0.1, 0.016], [-0.13, 0.02, 0.02], [0.05, 0.26, 0.012], [-0.06, 0.2, 0.015], [0.16, -0.04, 0.013]] as const) {
+                b.add(ball(r, 10), '#dff4ff', { x: x * 1.25, y: leafAt.y! + 1.25 * (sag(x, y) - Math.sin(0.18) * y) + 0.004, z: leafAt.z! - 1.25 * Math.cos(0.18) * y, s: [1, 0.6, 1] }, 'plastic');
+            }
         } else if (kind === 'spots') {
             for (const s of [-1, 1]) for (let i = 0; i < 7; i++) b.add(ball(0.0155 - i * 0.0009, 9), i % 2 ? '#7dffe0' : '#c8fff2', { x: s * (0.1 - Math.abs(i - 2) * 0.006) * fat, y: 0.045 + 0.018 * Math.sin(i * 1.4), z: 0.05 + i * 0.056 }, 'glow');
         } else {

@@ -1,6 +1,6 @@
 /** 一整間蝦場：錢、時間、座位、鄰座、裝備、高手榜。釣一隻蝦的過程在 `fishing.ts` */
 import {
-    BUYBACK, CLAW, COLORS, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, GRUDGE, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE, TRADE_EVERY_CAUGHT, TRADE_FROM_CAUGHT,
+    BUYBACK, CLAW, COLORS, DRINKS, DRINK_MS, DUEL_FROM_CAUGHT, FED_MS, GRILL_FROM_COINS, GRUDGE, HOUR_MS, JIN_G, KING, MATCH_FEE, MATCH_MS, MATCH_PRIZE, MATCH_RIVALS, RENEW_PRICE, SHELTER, TRADE_EVERY_CAUGHT, TRADE_FROM_CAUGHT,
     RIVALS, START_COINS, TICKETS, baitOf, colorOf, hookOf, rigOf, rodOf, sizeRank, speciesOf,
     type BaitId, type ColorId, type DrinkId, type HookId, type RigId, type RodId, type Species, type SpeciesId,
 } from './balance.ts';
@@ -182,11 +182,12 @@ function wearing(save: Save): number {
 export const knowsColor = ({ dex }: Save) => Object.values(dex).some((e) => e.colors?.length);
 
 /** 這一種現在不會來：要先做到什麼。`null` 是已經在池子裡了 */
-export type Gate = 'rank' | 'deed' | 'champion' | 'snap' | null;
+export type Gate = 'rank' | 'deed' | 'champion' | 'snap' | 'rain' | null;
 export function gateOf({ id, fromRank, deed }: Species, save: Save): Gate {
     if (save.dex[id]) return null;
     if (id === 'king') return save.champion ? null : 'champion';
     if (id === 'grudge') return save.grudge ? null : 'snap';
+    if (id === 'leaf') return 'rain';
     if (deed) return save.deeds.includes(deed) ? null : 'deed';
     return fromRank > save.rank ? 'rank' : null;
 }
@@ -392,6 +393,8 @@ export class Game {
     blackoutMs = 0;
     /** 外面的時間是不是半夜 */
     late = false;
+    /** 外面在下雨 */
+    raining = false;
     /** 現在是哪一刻（毫秒），照片上的日期用。由外面告訴它 */
     now = 0;
     private blackoutAt = Infinity;
@@ -1218,6 +1221,7 @@ export class Game {
         }
         // 新手常常斷線，先不來
         if (save.grudge && this.seasoned > 0 && this.rng.chance(save.dex.grudge ? GRUDGE.again : GRUDGE.first)) return 'grudge';
+        if (this.raining && this.seasoned > 0 && this.rng.chance(save.dex.leaf ? SHELTER.again : SHELTER.first)) return 'leaf';
         return save.window.ribbons > 0 && this.rng.chance(RIBBON_PER_CAST) ? 'ribbon' : null;
     }
 

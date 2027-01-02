@@ -338,6 +338,7 @@ export class Session {
         game.season = feastOf(now);
         game.unlock();
         const rain = this.rain(now);
+        game.raining = rain > 0;
         this.world.hall.rain(rain, this.watching);
         this.audio.rain(rain, this.watching || this.world.pouring || game.blackoutMs > 0 || game.fishing.stalked);
     }

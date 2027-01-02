@@ -24,7 +24,7 @@ const LORE = SPECIES.findIndex((x) => x.id === 'ribbon');
 const AREAS = [{ name: '池子裡的', list: SPECIES.slice(0, LORE) }, { name: '有來歷的', list: SPECIES.slice(LORE) }];
 /** 有來歷的，照片背景也各有各的：夜光蝦要暗的才看得到亮 */
 const BACKS: Partial<Record<SpeciesId, string>> = {
-    ribbon: '#ffd9e4, #f08fb0', grudge: '#f4c7b4, #c0574a', half: '#ffe3a0, #e8873c', boxer: '#fff0a8, #e9b431', marble: '#e4f4ff, #7fb4e6',
+    ribbon: '#ffd9e4, #f08fb0', grudge: '#f4c7b4, #c0574a', leaf: '#dbe6ee, #6f8ba3', half: '#ffe3a0, #e8873c', boxer: '#fff0a8, #e9b431', marble: '#e4f4ff, #7fb4e6',
     noodle: '#f7ead0, #c8a66c', glow: '#16233a, #05080f', rainbow: '#fffdf4, #d8c8f4', king: '#ffe9a0, #b5651f',
 };
 const back = ({ id }: Species) => ({ '--back': BACKS[id] ?? '#bfe3dc, #57a094' });
@@ -47,6 +47,7 @@ const wayTo = (x: Species): string => {
         case 'deed': return secret(x) ? '？？？' : deedOf(x.deed!).how;
         case 'champion': return '蝦王賽冠軍';
         case 'snap': return '線斷過一次';
+        case 'rain': return '下雨的時候';
         default: return '';
     }
 };

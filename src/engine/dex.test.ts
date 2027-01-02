@@ -105,6 +105,24 @@ describe('圖鑑', () => {
         expect([game.save.grudge, lured()]).toEqual([false, 0]);
     });
 
+    it('躲雨蝦：外面下雨才來，一場雨多半碰得到一次；雨停了就不來，蝦王賽也不來', () => {
+        const game = seated({ stats: { ...newSave().stats, caught: 40 } });
+        const share = () => {
+            const inside = game as unknown as { lure(): SpeciesId | null };
+            return Array.from({ length: 2000 }, () => inside.lure()).filter((id) => id === 'leaf').length / 2000;
+        };
+        expect([share(), gateOf(speciesOf('leaf'), game.save)]).toEqual([0, 'rain']);
+        game.raining = true;
+        const first = share();
+        // 一場雨大概夠下四十竿
+        expect(1 - (1 - first) ** 40).toBeGreaterThan(0.8);
+        keep(game, { species: 'leaf', g: 70 });
+        expect(gateOf(speciesOf('leaf'), game.save)).toBeNull();
+        expect(share()).toBeLessThan(first / 2);
+        game.raining = false;
+        expect(share()).toBe(0);
+    });
+
     it('舊的存檔：以前斷過線的，那隻也在；沒有新的那幾種也讀得進來', () => {
         const old: Record<string, unknown> = { ...newSave(), dex: { male: { count: 3, bestG: 90 } }, stats: { ...newSave().stats, caught: 90, snaps: 4 } };
         delete old.grudge;

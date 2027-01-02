@@ -14,7 +14,7 @@ export const LIANG_PER_JIN = 16;
 
 export type SpeciesId =
     | 'female' | 'roe' | 'male' | 'blue' | 'soft' | 'kuruma' | 'ribbon' | 'remote' | 'bigbro' | 'king'
-    | 'stub' | 'tiger' | 'cray' | 'lobster' | 'grudge' | 'boxer' | 'half' | 'marble' | 'rainbow' | 'glow' | 'noodle';
+    | 'stub' | 'tiger' | 'cray' | 'lobster' | 'grudge' | 'boxer' | 'half' | 'marble' | 'rainbow' | 'glow' | 'noodle' | 'leaf';
 
 /** 拉扯時會使的招：彈尾巴（線馬上就斷）、夾住池底（拉久一點才拔得開）、拖著線跑（線緊得快） */
 export type MoveKind = 'flick' | 'grip' | 'run';
@@ -68,6 +68,7 @@ export const SPECIES: readonly Species[] = [
     { id: 'lobster', name: '龍蝦', note: '沒有螯，兩根鬚比身體還長。', grams: [260, 400], pricePerJin: 1150, weight: 0.5, fromRank: 7, loves: 'shrimpMeat', cunning: 0.7, strength: 1.65, moves: { flick: 1, run: 1.4 }, every: [850, 1400], flickFor: [420, 640], combo: [2, 2], frail: 1, male: false, big: true },
     { id: 'ribbon', name: '彩帶蝦', note: '老闆親手綁的，釣到就有獎。', grams: [70, 120], pricePerJin: 320, weight: 0, fromRank: 0, cunning: 0.4, strength: 1, moves: { flick: 1, grip: 0.6 }, every: [1000, 1700], flickFor: [380, 560], combo: [1, 1], frail: 1, male: true, big: false },
     { id: 'grudge', name: '冤家蝦', note: '嘴邊掛的，是你上次斷掉的鉤子。', grams: [90, 150], pricePerJin: 420, weight: 0, fromRank: 0, cunning: 0.6, strength: 1.15, moves: { flick: 1, grip: 0.6, run: 0.8 }, every: [1000, 1600], flickFor: [380, 560], combo: [1, 2], frail: 1, male: true, big: false },
+    { id: 'leaf', name: '躲雨蝦', note: '外面下雨，牠撐著葉子自己走進來的。', grams: [55, 95], pricePerJin: 480, weight: 0, fromRank: 0, cunning: 0.3, strength: 0.95, moves: { flick: 1, run: 0.8 }, every: [1100, 1800], flickFor: [340, 500], combo: [1, 1], frail: 1, male: true, big: false },
     { id: 'half', name: '半熟蝦', note: '從烤網上跳回池子，一邊已經熟了。', grams: [45, 80], pricePerJin: 680, weight: 2, fromRank: 0, deed: 'feast', loves: 'liver', cunning: 0.2, strength: 0.7, moves: { flick: 1 }, every: [1700, 2600], flickFor: [240, 360], combo: [1, 1], frail: 1, male: false, big: false },
     { id: 'boxer', name: '拳擊蝦', note: '聽說你贏了隔壁三場，牠不服氣。', grams: [80, 130], pricePerJin: 430, weight: 2, fromRank: 0, deed: 'duels', loves: 'pork', cunning: 0.4, strength: 1.25, moves: { flick: 1 }, every: [1100, 1700], flickFor: [260, 380], combo: [2, 3], frail: 1, male: true, big: false },
     { id: 'marble', name: '彈珠蝦', note: '撿到汽水瓶裡的彈珠，抱著不放。', grams: [50, 90], pricePerJin: 640, weight: 2, fromRank: 0, deed: 'drinks', loves: 'gut', cunning: 0.3, strength: 0.95, moves: { flick: 1, run: 0.6 }, every: [1200, 1900], flickFor: [320, 480], combo: [1, 1], frail: 1, male: false, big: false },
@@ -81,6 +82,8 @@ export const SPECIES: readonly Species[] = [
 export const LOVED = 3;
 /** 帶著你的鉤子跑掉的那隻：線斷過才有，還沒釣過的時候比較常回來。每次下竿的機率 */
 export const GRUDGE = { first: 0.1, again: 0.02 };
+/** 走進來躲雨的那隻：外面在下雨才有。一場雨大概夠下四十竿，還沒釣過的時候多半碰得到。每次下竿的機率 */
+export const SHELTER = { first: 0.06, again: 0.02 };
 
 export const speciesOf = (id: SpeciesId): Species => SPECIES.find((s) => s.id === id)!;
 
