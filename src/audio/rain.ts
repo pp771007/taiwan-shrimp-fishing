@@ -21,8 +21,8 @@ const LEAD_S = 0.25;
  * 兩段不一樣長，疊起來要很久才會重複
  */
 const LAYERS = {
-    patter: { secs: 9.7, each: 26, decay: 0.022, rms: 0.011 },
-    roar: { secs: 7.3, each: 2600, decay: 0.009, rms: 0.021 },
+    patter: { secs: 9.7, each: 26, decay: 0.022, rms: 0.0075 },
+    roar: { secs: 7.3, each: 2600, decay: 0.009, rms: 0.0135 },
 } as const;
 type Layer = keyof typeof LAYERS;
 /** 眼睛在浮標上、停電、鎮店蝦靠近的時候退到後面 */
