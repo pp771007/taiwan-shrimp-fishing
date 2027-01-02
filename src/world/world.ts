@@ -423,8 +423,9 @@ export class World {
 
     // ------ 給外面用的
 
-    /** 開店前先把所有材質編好（連坐下後才出現的手和竿子），第一次坐下才不會頓 */
-    async warmUp(): Promise<void> {
+    /** 開店前先把所有材質編好（連坐下後才出現的手和竿子），第一次坐下才不會頓。`next`：每做一步之前叫一次，鐵門上的進度條才會動 */
+    async warmUp(next: (step: 'brew' | 'paint') => Promise<void>): Promise<void> {
+        await next('brew');
         // 實心、半透明各留一隻看不見的，編好的才不會被回收。公蝦常常第一隻就來，也先捏好；網子裡上次留下的，隨時會拿去烤
         const early: Pick<Catch, 'species' | 'color'>[] = [{ species: 'female' }, { species: 'male' }, { species: 'soft' }, ...this.game.save.net];
         const spares: THREE.Object3D[] = [];
@@ -449,6 +450,7 @@ export class World {
             if (o instanceof THREE.Light) o.layers.enable(FRESH);
         });
         await Promise.all([...photos, renderer.compileAsync(this.scene, this.camera), renderer.compileAsync(this.booth.scene, this.booth.camera)]);
+        await next('paint');
         this.rehearse(this.scene, this.camera);
         this.plate.rehearse(this.renderer, this.scene, this.camera);
         this.rehearse(this.booth.scene, this.booth.camera);
