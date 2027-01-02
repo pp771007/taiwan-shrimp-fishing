@@ -738,7 +738,6 @@ export class Session {
                 this.showAgain('strike');
                 audio.play('burst');
                 break;
-            case 'tangle': this.yell('打結了', 'bad', '天秤要按到圈圈滿'); audio.play('tangle'); break;
             case 'noodle': this.yell('炒米粉', 'bad', '跟隔壁的線纏住了'); audio.play('tangle'); break;
             case 'stock':
                 audio.announce(6);

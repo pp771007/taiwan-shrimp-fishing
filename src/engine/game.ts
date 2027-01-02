@@ -672,9 +672,9 @@ export class Game {
 
     // ------ 釣
 
-    cast(x: number, z: number, heldMs: number): boolean {
+    cast(x: number, z: number): boolean {
         if (!this.isFishing) return false;
-        if (!this.fishing.cast(x, z, heldMs)) return false;
+        if (!this.fishing.cast(x, z)) return false;
         this.save.stats.casts++;
         return true;
     }

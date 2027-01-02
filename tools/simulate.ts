@@ -52,7 +52,7 @@ function playHour(game: Game, skill: Skill, rng: Rng, onMinute?: () => void, onS
                     if (spot && game.pool.density(spot.x, spot.z) + 2 * f.gathered * GATHER_SPEED > best.d) best = { ...spot, d: 0 };
                 }
                 spot = best;
-                game.cast(best.x, best.z, 1000);
+                game.cast(best.x, best.z);
                 idle = rng.range(...skill.idle);
                 act = -1;
             }

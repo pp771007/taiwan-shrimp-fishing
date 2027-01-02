@@ -31,7 +31,7 @@ function pull(f: Fishing): void {
 }
 function fight(game: Game): void {
     while (game.fishing.phase !== 'fight') {
-        if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
+        if (game.fishing.phase === 'ready') game.cast(...ahead(game));
         if (game.fishing.beat?.kind === 'take' && game.fishing.beatT > 700) game.fishing.strike();
         game.tick(20);
     }
@@ -39,7 +39,7 @@ function fight(game: Game): void {
 function catchOne(game: Game): void {
     for (let i = 0; i < 30_000 && game.fishing.phase !== 'landed'; i++) {
         const f = game.fishing;
-        if (f.phase === 'ready') game.cast(...ahead(game), 1000);
+        if (f.phase === 'ready') game.cast(...ahead(game));
         if (f.beat?.kind === 'take' && f.beatT > 700) f.strike();
         pull(f);
         game.tick(20);
@@ -164,7 +164,7 @@ describe('釣', () => {
         const game = seated();
         const seen = run(game, () => {
             const f = game.fishing;
-            if (f.phase === 'ready') game.cast(...ahead(game), 1000);
+            if (f.phase === 'ready') game.cast(...ahead(game));
             if (f.beat?.kind === 'take' && f.beatT > 700) f.strike();
             if (f.phase === 'fight') f.setHold(true);
             if (f.phase === 'landed') game.stow();
@@ -177,7 +177,7 @@ describe('釣', () => {
         const game = seated();
         const f = game.fishing;
         run(game, () => {
-            if (f.phase === 'ready') game.cast(...ahead(game), 1000);
+            if (f.phase === 'ready') game.cast(...ahead(game));
             if (f.beat?.kind === 'take' && f.beatT > 700) f.strike();
             return f.phase === 'fight';
         });
@@ -197,7 +197,7 @@ describe('釣', () => {
 
     it('線已經在水裡才喝，這一竿也有用', () => {
         const game = seated({ drinks: { energy: 1 } });
-        game.cast(...ahead(game), 1000);
+        game.cast(...ahead(game));
         run(game, () => game.fishing.phase === 'soak');
         game.drink('energy');
         run(game, () => game.fishing.beat?.kind === 'take');
@@ -206,7 +206,7 @@ describe('釣', () => {
 
     it('蝦子在吃的時候換成免費的餌，照樣扣鉤子上那一份', () => {
         const game = seated({ bait: 'liver', baits: { liver: 5 } });
-        game.cast(...ahead(game), 1000);
+        game.cast(...ahead(game));
         run(game, () => game.fishing.phase === 'bite' && game.fishing.phaseT > 400);
         game.useBait('dry');
         game.fishing.strike();
@@ -219,7 +219,7 @@ describe('釣', () => {
         game.tick(20);
         game.save.window.ribbons = 2;
         for (let i = 0; i < 60; i++) {
-            game.cast(...ahead(game), 1000);
+            game.cast(...ahead(game));
             game.fishing.reset();
         }
         expect(game.save.window.ribbons).toBe(2);
@@ -279,7 +279,7 @@ describe('釣', () => {
         for (let seed = 1; seed <= 120; seed++) {
             const game = seated({ rank: 6, stats: { ...newSave().stats, caught: 90 } }, seed);
             for (let t = 0; t < 60_000; t += 50) {
-                if (game.fishing.phase === 'ready') game.cast(...ahead(game), 1000);
+                if (game.fishing.phase === 'ready') game.cast(...ahead(game));
                 game.tick(50);
                 far = Math.max(far, Math.abs(game.fishing.float.slide));
             }
@@ -349,7 +349,7 @@ describe('釣', () => {
                 const game = seated({ rig }, seed);
                 const f = game.fishing;
                 while (!f.fight) {
-                    if (f.phase === 'ready') game.cast(...ahead(game), 1000);
+                    if (f.phase === 'ready') game.cast(...ahead(game));
                     if (f.beat?.kind === 'take' && f.beatT > waitMs) f.strike();
                     game.tick(20);
                 }
@@ -422,12 +422,12 @@ describe('釣', () => {
         }
         expect(f.gathered).toBeGreaterThan(1);
         const near = f.gathered;
-        game.cast(...ahead(game), 1000);
+        game.cast(...ahead(game));
         // 時間到、當場續一小時：人沒離開，蝦也還在
         f.reset();
         expect([f.gathered, f.streak]).toEqual([near, 3]);
         const [x, z] = ahead(game);
-        game.cast(x - Math.cos(game.seat!.yaw) * 1.2, z + Math.sin(game.seat!.yaw) * 1.2, 1000);
+        game.cast(x - Math.cos(game.seat!.yaw) * 1.2, z + Math.sin(game.seat!.yaw) * 1.2);
         expect([f.gathered, f.streak]).toEqual([0, 0]);
 
         f.reset();
@@ -458,7 +458,7 @@ describe('釣', () => {
 
     it('再按一次已經在用的餌，不會把線收回來', () => {
         const game = seated();
-        game.cast(...ahead(game), 1000);
+        game.cast(...ahead(game));
         run(game, () => game.fishing.phase === 'soak');
         game.useBait(game.save.bait);
         expect(game.fishing.phase).toBe('soak');
@@ -469,7 +469,7 @@ describe('釣', () => {
         for (let seed = 0; seed < 40; seed++) {
             const game = seated({ stats: { ...newSave().stats, caught: 90 } }, seed);
             const f = game.fishing;
-            game.cast(...ahead(game), 1000);
+            game.cast(...ahead(game));
             run(game, () => f.phase === 'bite' || f.phase === 'ready');
             for (; f.phase === 'bite'; game.tick(20)) {
                 const { sink } = f.float;
@@ -501,7 +501,7 @@ describe('釣', () => {
     it('線在水裡才停電，蝦子一樣變大膽', () => {
         const waited = (dark: boolean) => {
             const game = seated();
-            game.cast(...ahead(game), 1000);
+            game.cast(...ahead(game));
             run(game, () => game.fishing.phase === 'soak');
             if (dark) game.blackoutMs = 60_000;
             const from = game.save.playedMs;
@@ -516,7 +516,7 @@ describe('釣', () => {
         let instant = 0;
         for (let seed = 0; seed < SEEDS; seed++) {
             const game = seated({ rig: 'balance30', bait: 'greenTail', baits: { greenTail: 9 } }, seed);
-            game.cast(...ahead(game), 1000);
+            game.cast(...ahead(game));
             run(game, () => game.fishing.phase !== 'flying');
             const from = game.save.playedMs;
             run(game, () => game.fishing.phase !== 'soak');
@@ -538,7 +538,7 @@ describe('釣', () => {
         for (let seed = 0; seed < 40; seed++) {
             const game = seated({ bait: 'pork', baits: { pork: 9 } }, seed);
             const f = game.fishing;
-            game.cast(...ahead(game), 1000);
+            game.cast(...ahead(game));
             run(game, () => f.eating);
             Object.assign(f, { gathered: 4, streak: 4 });
             run(game, () => !f.eating);
@@ -548,26 +548,11 @@ describe('釣', () => {
         }
         throw new Error('沒遇到餌還在的');
     });
-
-    it('天秤下竿太快會打結，按夠久就不會', () => {
-        const tangles = (heldMs: number) => {
-            let n = 0;
-            for (let seed = 0; seed < 40; seed++) {
-                const game = seated({ rig: 'balance15' }, seed);
-                game.npcs = [];
-                game.cast(...ahead(game), heldMs);
-                if (run(game, () => game.fishing.phase !== 'flying').some((e) => e.type === 'tangle')) n++;
-            }
-            return n;
-        };
-        expect(tangles(0)).toBeGreaterThan(10);
-        expect(tangles(1000)).toBe(0);
-    });
 });
 
 it('老闆倒蝦的時候沒有蝦來咬，倒完就會', () => {
     const game = seated();
-    game.cast(...ahead(game), 1000);
+    game.cast(...ahead(game));
     run(game, () => game.fishing.phase === 'soak');
     game.fishing.hush(30_000);
     for (let t = 0; t < 29_000; t += 20) {
@@ -644,7 +629,7 @@ describe('高手榜、蝦王賽與鎮店蝦', () => {
             const game = seated({ champion, rank: 8 });
             let n = 0;
             for (let i = 0; i < 200; i++) {
-                game.cast(...ahead(game), 1000);
+                game.cast(...ahead(game));
                 game.fishing.reset();
                 n += game.drain().filter((e) => e.type === 'omen').length;
             }
@@ -689,7 +674,7 @@ describe('鄰座的戰帖', () => {
 
     it('還沒回他蝦就來吃，他會等你忙完', () => {
         const game = asked();
-        game.cast(...ahead(game), 1000);
+        game.cast(...ahead(game));
         run(game, () => game.fishing.phase === 'soak');
         Object.assign(game.fishing, { waitLeft: 1 });
         run(game, () => game.fishing.phase === 'bite');
@@ -798,7 +783,7 @@ describe('鄰座的戰帖', () => {
     it('哨音響了線還泡著，就收竿比完', () => {
         const game = start();
         land(game);
-        game.cast(...ahead(game), 1000);
+        game.cast(...ahead(game));
         run(game, () => game.fishing.phase === 'soak');
         game.duel!.leftMs = 1;
         game.tick(20);

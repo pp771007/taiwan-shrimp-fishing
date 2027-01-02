@@ -1,6 +1,6 @@
 /** 把店、人、手上的傢伙、鏡頭接到一局遊戲上。規則一律問 `Game`，這裡只負責看起來怎樣 */
 import * as THREE from 'three';
-import { BALANCE_SETTLE_MS, rigOf, rodOf } from '../engine/balance.ts';
+import { rodOf } from '../engine/balance.ts';
 import type { Catch } from '../engine/fishing.ts';
 import type { Game, GameEvent } from '../engine/game.ts';
 import { PLAIN, type Look } from '../engine/look.ts';
@@ -209,8 +209,6 @@ export class World {
     /** 示範的手正在幫他瞄準、正在幫他揚竿（0 … 1）：動的是真的竿子 */
     showing = false;
     nudge = 0;
-    /** 天秤按了多久 */
-    aimHeld = 0;
 
     private readonly water = new Water();
     private readonly drops = new Drops();
@@ -267,7 +265,6 @@ export class World {
     private due: ('walk' | 'sit')[] = [];
     private coming: Game['npcs'][number][] = [];
     private readonly marker: THREE.Group;
-    private readonly settleRing: THREE.Mesh;
     private readonly hemi: THREE.HemisphereLight;
     private readonly sun: THREE.DirectionalLight;
     private readonly signLight: THREE.PointLight;
@@ -409,7 +406,6 @@ export class World {
         this.dog.root.position.set(2.55, FLOOR_Y, ROOM.z - 1.0);
         this.dog.root.rotation.y = -2.2;
         this.marker = this.makeMarker();
-        this.settleRing = this.marker.children[1] as THREE.Mesh;
         scene.add(
             this.hall.group, this.water.mesh, this.drops.mesh, this.foam.mesh, this.swarm.mesh, this.guests.mesh, this.confetti.mesh, this.rays.mesh, this.crumbs.mesh, this.pour.root, this.smoke.root, this.coals.root,
             this.tackle.root, this.neighbours.root, this.boss.root, this.dog.root, this.marker, this.stroll.root, this.mirror.root,
@@ -1171,11 +1167,6 @@ export class World {
             const pulse = this.aiming || this.showing ? 1.12 : 1 + Math.sin(t * 3.4) * 0.06;
             this.marker.children[0]!.scale.setScalar(pulse);
             this.marker.children[0]!.rotation.y += dt * 0.7;
-            const balance = rigOf(this.game.save.rig).balance;
-            this.settleRing.visible = balance && this.aiming;
-            const k = Math.min(1, this.aimHeld / BALANCE_SETTLE_MS);
-            this.settleRing.geometry.setDrawRange(0, Math.floor(k * 48) * 6);
-            (this.settleRing.material as THREE.MeshBasicMaterial).color.set(k >= 1 ? '#6dff8d' : '#ffd23f');
         }
     }
 
@@ -1747,9 +1738,7 @@ export class World {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.018, 18).rotateX(-Math.PI / 2), mat);
         dot.renderOrder = 6;
         dash.add(dot);
-        const settle = new THREE.Mesh(new THREE.RingGeometry(0.142, 0.168, 48, 1, Math.PI / 2, -Math.PI * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-        settle.renderOrder = 6;
-        g.add(dash, settle);
+        g.add(dash);
         const glow = halo('#fff3b0', 0.5, 0.5, 0.22);
         glow.rotation.x = -Math.PI / 2;
         g.add(glow);

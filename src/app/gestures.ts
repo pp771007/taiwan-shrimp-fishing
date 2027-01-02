@@ -59,7 +59,7 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
         const held = performance.now() - downAt;
         if (world.aiming) {
             world.aiming = false;
-            if (!hasty || Math.hypot(x - from.x, y - from.y) > MOVE_PX) session.game.cast(world.aim.x, world.aim.z, held);
+            if (!hasty || Math.hypot(x - from.x, y - from.y) > MOVE_PX) session.game.cast(world.aim.x, world.aim.z);
         } else if (f.phase === 'landed') {
             // 拉上岸那一下還按著的手指放開不算，要另外再點
             if (downAt > (session.card.value?.at ?? 0)) session.stow();
@@ -159,7 +159,6 @@ export function attachGestures(session: Session, stage: HTMLElement): void {
     });
 
     session.onFrame.add((dt) => {
-        world.aimHeld = world.aiming ? performance.now() - downAt : 0;
         if (!playing()) return;
         if (keys.size && fishing().phase === 'ready') {
             const step = KEY_AIM_PX * dt;
